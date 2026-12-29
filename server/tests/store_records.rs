@@ -4,9 +4,9 @@ use serde_json::json;
 use std::sync::Arc;
 use workoutd::clock::FixedClock;
 use workoutd::protocol::ChangesResponse;
+use workoutd::slices::db::Store;
 use workoutd::slices::db::seams::with_connection;
 use workoutd::slices::records::Records;
-use workoutd::store::Store;
 
 /// The records owner on a fresh store, its clock at `T0`.
 struct Owner {

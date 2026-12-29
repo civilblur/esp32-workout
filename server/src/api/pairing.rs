@@ -40,7 +40,11 @@ pub async fn issue_code(
     auth: WebSession,
     State(state): State<AppState>,
 ) -> Result<Response, ApiError> {
-    let (code, expires_at_ms) = state.devices.issue_code(&auth).map_err(device_error)?;
+    let (code, expires_at_ms) = state
+        .slices
+        .devices
+        .issue_code(&auth)
+        .map_err(device_error)?;
     Ok((
         StatusCode::CREATED,
         Json(json!({"code": code, "expires_at_ms": expires_at_ms})),
@@ -53,6 +57,7 @@ pub async fn pair(
     JsonBody(req): JsonBody<PairRequest>,
 ) -> Result<Response, ApiError> {
     let (token, id) = state
+        .slices
         .devices
         .pair(&req.code, &req.name)
         .map_err(device_error)?;
@@ -67,7 +72,11 @@ pub async fn device(
     auth: DeviceAuth,
     State(state): State<AppState>,
 ) -> Result<Json<Value>, ApiError> {
-    let name = state.devices.name(auth.device_id())?.unwrap_or_default();
+    let name = state
+        .slices
+        .devices
+        .name(auth.device_id())?
+        .unwrap_or_default();
     Ok(Json(json!({"device_id": auth.device_id(), "name": name})))
 }
 
@@ -75,7 +84,7 @@ pub async fn list(
     _auth: WebSession,
     State(state): State<AppState>,
 ) -> Result<Json<Value>, ApiError> {
-    let rows = state.devices.list()?;
+    let rows = state.slices.devices.list()?;
     Ok(Json(json!({"devices": rows})))
 }
 
@@ -84,7 +93,7 @@ pub async fn revoke(
     State(state): State<AppState>,
     PathParam(id): PathParam<i64>,
 ) -> Result<StatusCode, ApiError> {
-    if state.devices.revoke(id)? {
+    if state.slices.devices.revoke(id)? {
         Ok(StatusCode::NO_CONTENT)
     } else {
         Err(ApiError::new(

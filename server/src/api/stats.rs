@@ -42,7 +42,7 @@ pub async fn training_days(
     QueryParams(q): QueryParams<StatsQuery>,
 ) -> Result<Json<TrainingDays>, ApiError> {
     let (range, today) = parse(q)?;
-    Ok(Json(state.stats.training_days(range, today)?))
+    Ok(Json(state.slices.stats.training_days(range, today)?))
 }
 
 pub async fn muscle_groups(
@@ -51,7 +51,7 @@ pub async fn muscle_groups(
     QueryParams(q): QueryParams<StatsQuery>,
 ) -> Result<Json<MuscleGroups>, ApiError> {
     let (range, today) = parse(q)?;
-    Ok(Json(state.stats.muscle_groups(range, today)?))
+    Ok(Json(state.slices.stats.muscle_groups(range, today)?))
 }
 
 pub async fn exercises(
@@ -60,7 +60,7 @@ pub async fn exercises(
     QueryParams(q): QueryParams<StatsQuery>,
 ) -> Result<Json<ExerciseList>, ApiError> {
     let (range, today) = parse(q)?;
-    Ok(Json(state.stats.exercise_list(range, today)?))
+    Ok(Json(state.slices.stats.exercise_list(range, today)?))
 }
 
 pub async fn exercise(
@@ -71,6 +71,7 @@ pub async fn exercise(
 ) -> Result<Json<ExerciseSeries>, ApiError> {
     let (range, today) = parse(q)?;
     state
+        .slices
         .stats
         .exercise_series(&id, range, today)?
         .map(Json)

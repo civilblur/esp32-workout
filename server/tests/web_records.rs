@@ -43,6 +43,7 @@ async fn push(app: &TestApp, token: &str, req: &workoutd::protocol::PushRequest)
 
 fn stored(app: &TestApp, id: &str) -> workoutd::protocol::PulledRecord {
     app.state
+        .slices
         .records
         .get(id)
         .unwrap()
@@ -50,15 +51,15 @@ fn stored(app: &TestApp, id: &str) -> workoutd::protocol::PulledRecord {
 }
 
 fn max_no(app: &TestApp) -> i64 {
-    app.state.records.max_change_no().unwrap()
+    app.state.slices.records.max_change_no().unwrap()
 }
 
 fn count(app: &TestApp) -> i64 {
-    app.state.records.count().unwrap()
+    app.state.slices.records.count().unwrap()
 }
 
 fn server_writer(app: &TestApp) -> String {
-    app.state.store.server_writer().unwrap()
+    app.state.slices.db.server_writer().unwrap()
 }
 
 /// The seed Bench press's data with another name.
@@ -712,7 +713,7 @@ async fn write_that_cannot_win_rolls_back_the_whole_batch() {
         hidden: false,
         data: json!({"name": "End"}),
     };
-    workoutd::slices::records::seams::apply_versions(&app.state.records, &[end]).unwrap();
+    workoutd::slices::records::seams::apply_versions(&app.state.slices.records, &[end]).unwrap();
     let before = stored(&app, &id);
     let (n, max) = (count(&app), max_no(&app));
 

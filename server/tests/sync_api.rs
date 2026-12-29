@@ -22,7 +22,7 @@ async fn pull(app: &TestApp, auth: &Auth, since: i64, exclude: Option<&str>) -> 
 }
 
 fn max_no(app: &TestApp) -> i64 {
-    app.state.records.max_change_no().unwrap()
+    app.state.slices.records.max_change_no().unwrap()
 }
 
 fn fixture_push() -> PushRequest {
@@ -80,7 +80,7 @@ async fn push_needs_a_device_token() {
 async fn server_writer_is_reserved() {
     let app = TestApp::new();
     let token = app.device_token("dev").await;
-    let sw = app.state.store.server_writer().unwrap();
+    let sw = app.state.slices.db.server_writer().unwrap();
     let r = push(
         &app,
         &token,
@@ -102,7 +102,7 @@ async fn push_fixture_then_pull_it_back() {
         .as_str()
         .unwrap()
         .to_string();
-    workoutd::slices::db::seams::meta_set(&app.state.store, "db_id", &db).unwrap();
+    workoutd::slices::db::seams::meta_set(&app.state.slices.db, "db_id", &db).unwrap();
     let r = push(&app, &token, &fixture_push()).await;
     assert_eq!(r.status, 200, "{}", r.text);
     assert_eq!(r.json, fixture("push-response.json"));
@@ -138,14 +138,14 @@ async fn resent_batch_after_lost_ack_changes_nothing() {
         (Some(3), Some(3))
     );
     let m = max_no(&app);
-    let n = app.state.records.count().unwrap();
+    let n = app.state.slices.records.count().unwrap();
     let r = push(&app, &token, &req).await;
     assert_eq!(r.status, 200);
     assert_eq!(r.json["acked_seq"], 3);
     assert_eq!(r.json["stored"], 0);
     assert_eq!(r.json["kept"], 3);
     assert_eq!(max_no(&app), m);
-    assert_eq!(app.state.records.count().unwrap(), n);
+    assert_eq!(app.state.slices.records.count().unwrap(), n);
     let r = pull(&app, &Auth::Bearer(token), m, None).await;
     assert_eq!(r.json["records"].as_array().unwrap().len(), 0);
 }
@@ -167,7 +167,7 @@ async fn future_dated_record_is_stored_and_flagged() {
     assert_eq!(r.status, 200, "{}", r.text);
     assert_eq!(r.json["future"], 1);
     assert_eq!(r.json["server_time_ms"], T0);
-    let got = app.state.records.get(&x).unwrap().unwrap();
+    let got = app.state.slices.records.get(&x).unwrap().unwrap();
     assert_eq!(got.record.changed_at_ms, T0 + year);
     let r = push(
         &app,
@@ -220,7 +220,7 @@ async fn two_devices_converge_whatever_the_order() {
     let r = push(a2, ta2, &batch(W_A, vec![va.clone()])).await;
     assert_eq!(r.json["kept"], 1);
     for (app, _, _) in &apps {
-        let got = app.state.records.get(&x).unwrap().unwrap();
+        let got = app.state.slices.records.get(&x).unwrap().unwrap();
         assert_eq!(got.record.writer, W_B);
         assert_eq!(got.record.data, json!({"v": "b"}));
     }
@@ -391,8 +391,12 @@ async fn ha_options_keep_the_latest() {
 async fn unparsable_ha_options_is_a_500() {
     let app = TestApp::new();
     let cookie = app.account_cookie().await;
-    workoutd::slices::home_assistant::seams::put_options_body_now(&app.state.ha, "{not json", T0)
-        .unwrap();
+    workoutd::slices::home_assistant::seams::put_options_body_now(
+        &app.state.slices.ha,
+        "{not json",
+        T0,
+    )
+    .unwrap();
     let r = app
         .call("GET", "/api/v1/ha-options", None, &Auth::Cookie(cookie))
         .await;

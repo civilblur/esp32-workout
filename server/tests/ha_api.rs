@@ -78,7 +78,7 @@ async fn start(script: Script, logged_in: bool) -> Ha {
     }
     let mut app = TestApp::new();
     app.state = app.state.clone().with_ha(
-        HaState::new(app.state.store.clone(), Some(dir), None)
+        HaState::new(app.state.slices.db.clone(), Some(dir), None)
             .allowing_loopback_for_tests()
             .with_public_url(Some(PUBLIC_URL.into())),
     );
@@ -91,7 +91,7 @@ async fn start(script: Script, logged_in: bool) -> Ha {
         json!({"media_player": {"entity_id": MP, "name": "Living room"}}),
     );
     r.seq = None;
-    workoutd::slices::records::seams::apply_versions(&app.state.records, &[r]).unwrap();
+    workoutd::slices::records::seams::apply_versions(&app.state.slices.records, &[r]).unwrap();
     let cookie = app.account_cookie().await;
     let events = app.state.ha_client.subscribe();
     app.state.start_ha();
@@ -749,7 +749,7 @@ async fn text(ws: &mut Ws) -> Value {
 }
 
 fn max_no(app: &TestApp) -> i64 {
-    app.state.records.max_change_no().unwrap()
+    app.state.slices.records.max_change_no().unwrap()
 }
 
 fn commit(app: &TestApp, n: u32) {
@@ -761,7 +761,7 @@ fn commit(app: &TestApp, n: u32) {
         i64::from(n),
         json!({"routine_id": null, "variant": null, "started_at_ms": T0, "day": "2026-12-24"}),
     );
-    workoutd::slices::records::seams::apply_versions(&app.state.records, &[record]).unwrap();
+    workoutd::slices::records::seams::apply_versions(&app.state.slices.records, &[record]).unwrap();
 }
 
 fn changes(app: &TestApp) -> Value {
@@ -1212,7 +1212,7 @@ async fn a_rest_alarm_test_that_cant_be_played_is_refused_before_home_assistant(
 #[tokio::test(start_paused = true)]
 async fn a_rest_alarm_test_without_a_public_url_says_so() {
     let mut h = connected(playing()).await;
-    let ha = HaState::new(h.app.state.store.clone(), None, None).with_public_url(None);
+    let ha = HaState::new(h.app.state.slices.db.clone(), None, None).with_public_url(None);
     assert_eq!(ha.public_url, None);
     h.app.state = h.app.state.clone().with_ha(ha);
     let r = h

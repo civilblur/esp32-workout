@@ -53,7 +53,7 @@ async fn a_request_that_cannot_get_a_hash_slot_is_503_busy() {
     drop(held);
     // none of them counted as a wrong guess
     assert_eq!(
-        workoutd::slices::accounts::seams::login_limiter(&app.state.accounts).len(),
+        workoutd::slices::accounts::seams::login_limiter(&app.state.slices.accounts).len(),
         0
     );
     let r = login("owner").await;

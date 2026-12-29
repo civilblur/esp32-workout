@@ -13,7 +13,7 @@ pub mod seams;
 #[cfg(test)]
 pub(in crate::slices) mod test_support;
 
-pub(crate) use credential::sealed;
+pub(in crate::slices) use credential::sealed;
 pub use credential::{Credential, Reader};
 pub use error::StoreError;
 
@@ -107,7 +107,7 @@ impl Store {
     /// Recovers a poisoned lock (R29). Never hold the guard across an `.await`. Panics with "store lock taken twice
     /// on one thread" when this thread already holds this store: a plan or a credential check that calls an entry
     /// point fails in its first test instead of deadlocking.
-    pub fn lock(&self) -> Locked<'_> {
+    pub(in crate::slices) fn lock(&self) -> Locked<'_> {
         let key = self as *const Store as usize;
         HELD.with(|held| {
             if held.borrow().contains(&key) {
@@ -130,18 +130,22 @@ impl Store {
     }
 }
 
-pub(crate) fn schema_version(c: &Connection) -> Result<i64, StoreError> {
+pub(in crate::slices) fn schema_version(c: &Connection) -> Result<i64, StoreError> {
     Ok(c.query_row("PRAGMA user_version", [], |r| r.get(0))?)
 }
 
-pub(crate) fn meta_get(c: &Connection, key: &str) -> Result<Option<String>, StoreError> {
+pub(in crate::slices) fn meta_get(c: &Connection, key: &str) -> Result<Option<String>, StoreError> {
     Ok(
         c.query_row("SELECT value FROM meta WHERE key = ?1", [key], |r| r.get(0))
             .optional()?,
     )
 }
 
-pub(crate) fn meta_set(c: &Connection, key: &str, value: &str) -> Result<(), StoreError> {
+pub(in crate::slices) fn meta_set(
+    c: &Connection,
+    key: &str,
+    value: &str,
+) -> Result<(), StoreError> {
     c.execute(
         "INSERT INTO meta (key, value) VALUES (?1, ?2) \
          ON CONFLICT(key) DO UPDATE SET value = excluded.value",
@@ -151,7 +155,7 @@ pub(crate) fn meta_set(c: &Connection, key: &str, value: &str) -> Result<(), Sto
 }
 
 /// `Store::server_writer` on a connection already locked.
-pub(crate) fn server_writer_in(c: &Connection) -> Result<String, StoreError> {
+pub(in crate::slices) fn server_writer_in(c: &Connection) -> Result<String, StoreError> {
     if let Some(w) = meta_get(c, "server_writer")? {
         return Ok(w);
     }
@@ -161,7 +165,7 @@ pub(crate) fn server_writer_in(c: &Connection) -> Result<String, StoreError> {
 }
 
 /// `Store::db_id` on a connection already locked.
-pub(crate) fn db_id_in(c: &Connection) -> Result<String, StoreError> {
+pub(in crate::slices) fn db_id_in(c: &Connection) -> Result<String, StoreError> {
     if let Some(id) = meta_get(c, "db_id")? {
         return Ok(id);
     }

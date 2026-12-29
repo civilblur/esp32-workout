@@ -46,7 +46,7 @@ pub async fn push(
 ) -> Result<Json<PushResponse>, ApiError> {
     let JsonBody(req) = body.map_err(too_large)?;
     // The reply is built only after the batch has committed (R42).
-    match state.records.push(&req) {
+    match state.slices.records.push(&req) {
         Ok(reply) => Ok(Json(reply)),
         Err(PushError::Invalid(inv)) => Err(invalid(inv)),
         Err(PushError::Store(e)) => Err(e.into()),
@@ -83,6 +83,7 @@ pub async fn changes(
         return Err(bad("bad_writer", "exclude_writer is not an id"));
     }
     let page = state
+        .slices
         .records
         .changes(since, limit as usize, q.exclude_writer.as_deref())?;
     Ok(Json(page))
@@ -93,7 +94,7 @@ pub async fn put_ha_options(
     State(state): State<AppState>,
     JsonBody(v): JsonBody<Value>,
 ) -> Result<StatusCode, ApiError> {
-    match state.ha.put_device_options(&v, state.clock.now_ms()) {
+    match state.slices.ha.put_device_options(&v, state.clock.now_ms()) {
         Ok(()) => Ok(StatusCode::NO_CONTENT),
         Err(HaOptionsError::NotAnObject) => Err(ApiError::new(
             StatusCode::UNPROCESSABLE_ENTITY,
@@ -108,7 +109,7 @@ pub async fn get_ha_options(
     _auth: AnyAuth,
     State(state): State<AppState>,
 ) -> Result<Json<Value>, ApiError> {
-    Ok(Json(match state.ha.device_options()? {
+    Ok(Json(match state.slices.ha.device_options()? {
         Some((options, at)) => json!({"options": options, "updated_at_ms": at}),
         None => json!({"options": null, "updated_at_ms": null}),
     }))

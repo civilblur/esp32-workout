@@ -62,6 +62,7 @@ fn device_from(parts: &Parts, state: &AppState) -> Result<DeviceAuth, ApiError> 
         return Err(ApiError::unauthorized());
     }
     state
+        .slices
         .devices
         .authenticate(token)?
         .ok_or_else(ApiError::unauthorized)
@@ -73,6 +74,7 @@ fn account_from(parts: &Parts, state: &AppState) -> Result<WebSession, ApiError>
         return Err(ApiError::unauthorized());
     }
     state
+        .slices
         .accounts
         .authenticate(&token)?
         .ok_or_else(ApiError::unauthorized)

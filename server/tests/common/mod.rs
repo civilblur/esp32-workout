@@ -11,7 +11,7 @@ use std::sync::atomic::{AtomicI64, AtomicU64, Ordering};
 use tower::ServiceExt;
 use workoutd::api::{AppState, router};
 use workoutd::clock::FixedClock;
-use workoutd::store::Store;
+use workoutd::slices::db::Store;
 
 /// 2026-12-24T10:00:00Z, a Thursday.
 pub const T0: i64 = 1_798_106_400_000;
@@ -41,7 +41,7 @@ impl TestApp {
     /// A fresh in-memory server with the seed data entered, as on a first start.
     pub fn new() -> TestApp {
         let app = TestApp::unseeded();
-        app.state.records.apply_seed().unwrap();
+        app.state.slices.records.apply_seed().unwrap();
         app
     }
 
@@ -86,13 +86,14 @@ impl TestApp {
                     "set_no": i + 1, "weight_g": weight_g, "reps": reps, "logged_at_ms": at}),
             ));
         }
-        workoutd::slices::records::seams::apply_versions(&self.state.records, &records).unwrap();
+        workoutd::slices::records::seams::apply_versions(&self.state.slices.records, &records)
+            .unwrap();
         session_id
     }
 
     /// The one-time setup token of a server with no account yet.
     pub fn setup_token(&self) -> String {
-        workoutd::slices::accounts::seams::setup_token(&self.state.accounts)
+        workoutd::slices::accounts::seams::setup_token(&self.state.slices.accounts)
             .expect("server has a setup token")
     }
 

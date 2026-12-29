@@ -1,11 +1,10 @@
 //! The sealed credential (GLOSSARY "Credential check"): what authorised a request, checked again by the owner inside
-//! its lock. Only slices implement it (`sealed` is visible inside the crate until the legacy extractors have moved,
-//! then only inside `crate::slices`).
+//! its lock. Only slices implement it: `sealed` is visible only inside `crate::slices`.
 
 use super::StoreError;
 use rusqlite::Connection;
 
-pub(crate) mod sealed {
+pub(in crate::slices) mod sealed {
     pub trait Sealed {}
 }
 
@@ -15,14 +14,11 @@ pub struct Reader<'a> {
 }
 
 impl<'a> Reader<'a> {
-    /// `pub(crate)` while handlers outside the slices still check a credential under their own lock (until plan 1
-    /// Task 10).
-    pub(crate) fn new(c: &'a Connection) -> Reader<'a> {
+    pub(in crate::slices) fn new(c: &'a Connection) -> Reader<'a> {
         Reader { c }
     }
 
-    /// The connection; `pub(crate)` while the legacy extractors in `src/auth.rs` check sessions with it.
-    pub(crate) fn conn(&self) -> &Connection {
+    pub(in crate::slices) fn conn(&self) -> &Connection {
         self.c
     }
 }

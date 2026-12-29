@@ -7,12 +7,12 @@ use workoutd::api::{AppState, router};
 use workoutd::clock::SystemClock;
 use workoutd::config::Config;
 use workoutd::day::Day;
+use workoutd::slices::db::Store;
 use workoutd::slices::db::StoreError;
 use workoutd::slices::db::backup::{
     Backup, backup_if_changed, private_files, private_or_safe_dir, prune,
 };
-use workoutd::slices::home_assistant::HaState;
-use workoutd::store::Store;
+use workoutd::slices::{HaConfig, Slices};
 
 const BACKUP_EVERY: Duration = Duration::from_secs(24 * 60 * 60);
 const BACKUPS_KEPT: usize = 7;
@@ -43,16 +43,16 @@ async fn main() -> Result<(), Box<dyn Error>> {
     let store = Store::open(&config.db_path())?;
     let clock = Arc::new(SystemClock);
 
-    let state = AppState::new(store, clock);
-    let ha = HaState::new(
-        state.store.clone(),
-        Some(config.data_dir.clone()),
-        config.ha_login.clone(),
-    )
-    .with_public_url(config.public_url.clone());
-    let state = state.with_ha(ha);
-    state.records.apply_seed()?;
-    if let Some(t) = state.accounts.setup_token_to_print() {
+    let ha = HaConfig {
+        data_dir: Some(config.data_dir.clone()),
+        env_login: config.ha_login.clone(),
+        public_url: config.public_url.clone(),
+    };
+    let setup_token = std::env::var("WORKOUTD_SETUP_TOKEN").ok();
+    let slices = Slices::new(store, clock.clone(), ha, setup_token)?;
+    let state = AppState::from_slices(slices, clock);
+    state.slices.records.apply_seed()?;
+    if let Some(t) = state.slices.accounts.setup_token_to_print() {
         // The one secret ever logged: the owner reads it from `docker logs` to create the first account.
         eprintln!("setup token: {t}");
     }
@@ -76,7 +76,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
     state.start_ha();
     // The env login (when set, no web login saved and no session file of that Home Assistant and user): in the
     // background, so a Home Assistant that starts after the server is waited for.
-    let (ha, ha_clock) = (state.ha.clone(), state.clock.clone());
+    let (ha, ha_clock) = (state.slices.ha.clone(), state.clock.clone());
     tokio::spawn(async move { ha.env_login_at_start(&*ha_clock).await });
     axum::serve(listener, router(state))
         .with_graceful_shutdown(async move {
@@ -95,7 +95,7 @@ async fn backup_daily(state: AppState, config: Config) {
     ticks.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     loop {
         ticks.tick().await;
-        let (store, dir) = (state.store.clone(), config.backup_dir());
+        let (store, dir) = (state.slices.db.clone(), config.backup_dir());
         let day = Day::from_ms_utc(state.clock.now_ms()).to_string();
         let done = tokio::task::spawn_blocking(move || backup(&store, &dir, &day)).await;
         match done {

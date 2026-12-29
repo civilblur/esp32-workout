@@ -126,7 +126,7 @@ async fn start(s: Setup) -> Conn {
         password: Secret::from(fake_ha::PASSWORD),
     });
     let mut app = TestApp::new();
-    let mut ha = HaState::new(app.state.store.clone(), Some(dir.clone()), env);
+    let mut ha = HaState::new(app.state.slices.db.clone(), Some(dir.clone()), env);
     if let Some(code) = s.env_error {
         ha = ha.with_env_error_for_tests(code);
     }
@@ -164,7 +164,7 @@ fn set_player(app: &TestApp, player: Option<&str>, hidden: bool, n: i64) {
     );
     r.seq = None;
     r.hidden = hidden;
-    workoutd::slices::records::seams::apply_versions(&app.state.records, &[r]).unwrap();
+    workoutd::slices::records::seams::apply_versions(&app.state.slices.records, &[r]).unwrap();
 }
 
 /// Writes the `ha_settings` record with a media player and a volume control (version `n`).
@@ -180,7 +180,7 @@ fn set_player_and_volume(app: &TestApp, player: &str, volume: Value, n: i64) {
         data,
     );
     r.seq = None;
-    workoutd::slices::records::seams::apply_versions(&app.state.records, &[r]).unwrap();
+    workoutd::slices::records::seams::apply_versions(&app.state.slices.records, &[r]).unwrap();
 }
 
 impl Conn {
@@ -397,7 +397,7 @@ async fn the_volume_control_is_watched_with_the_media_player() {
             "media_volume": {"entity_id": MP2, "name": "Amp"}}),
     );
     r.seq = None;
-    workoutd::slices::records::seams::apply_versions(&c.app.state.records, &[r]).unwrap();
+    workoutd::slices::records::seams::apply_versions(&c.app.state.slices.records, &[r]).unwrap();
     c.fake
         .wait_until("the unsubscribe", |f| f.ws().unsubscribes.len() == 3)
         .await;
@@ -769,7 +769,7 @@ async fn rest_errors_are_logged_out_unreachable_and_timeout() {
     session_file::write(&dir, &session_at(&dead, FRESH)).unwrap();
     let mut app = TestApp::new();
     app.state = app.state.clone().with_ha(
-        HaState::new(app.state.store.clone(), Some(dir), None).allowing_loopback_for_tests(),
+        HaState::new(app.state.slices.db.clone(), Some(dir), None).allowing_loopback_for_tests(),
     );
     let mut events = app.state.ha_client.subscribe();
     app.state.start_ha();
@@ -1638,7 +1638,7 @@ async fn a_session_at_a_name_connects_to_its_checked_address() {
 /// TRY AGAIN, straight to `HaState::retry` (its web session alive).
 async fn retry(c: &Conn) -> workoutd::slices::home_assistant::Retry {
     let clock: Arc<dyn workoutd::clock::Clock> = c.app.clock.clone();
-    within("TRY AGAIN", c.app.state.ha.retry(clock, || true)).await
+    within("TRY AGAIN", c.app.state.slices.ha.retry(clock, || true)).await
 }
 
 #[tokio::test(start_paused = true)]
@@ -1697,7 +1697,12 @@ async fn env_refused() -> Conn {
         ..Setup::default()
     })
     .await;
-    c.app.state.ha.env_login_at_start(&*c.app.clock).await;
+    c.app
+        .state
+        .slices
+        .ha
+        .env_login_at_start(&*c.app.clock)
+        .await;
     assert_eq!(c.fake.calls_to("/auth/login_flow").len(), 1);
     c
 }
@@ -1757,7 +1762,7 @@ async fn try_again_while_the_env_login_runs_starts_nothing_more() {
         ..Setup::default()
     })
     .await;
-    let (ha, clock) = (c.app.state.ha.clone(), c.app.clock.clone());
+    let (ha, clock) = (c.app.state.slices.ha.clone(), c.app.clock.clone());
     let env = tokio::spawn(async move { ha.env_login_at_start(&*clock).await });
     c.fake
         .wait_until("the token step", |f| !f.calls_to("/auth/token").is_empty())

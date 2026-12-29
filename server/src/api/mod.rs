@@ -1,15 +1,11 @@
 use crate::api::error::ApiError;
 use crate::clock::Clock;
 use crate::protocol::{MAX_BODY_BYTES, MAX_HA_OPTIONS_BYTES, MAX_PICTURE_BYTES};
-use crate::slices::accounts::Accounts;
-use crate::slices::devices::Devices;
+use crate::slices::HaConfig;
+use crate::slices::Slices;
+use crate::slices::db::Store;
 use crate::slices::home_assistant::HaState;
 use crate::slices::home_assistant::client::HaHandle;
-use crate::slices::pictures::Pictures;
-use crate::slices::records::Records;
-use crate::slices::stats::Stats;
-use crate::slices::streams::Streams;
-use crate::store::Store;
 use axum::Router;
 use axum::extract::{DefaultBodyLimit, State};
 use axum::http::{HeaderValue, StatusCode};
@@ -35,24 +31,11 @@ pub mod web;
 
 #[derive(Clone)]
 pub struct AppState {
-    pub store: Arc<Store>,
-    /// The owner of `records` and the changes channel.
-    pub records: Arc<Records>,
+    /// Every slice: the handlers reach the data only through their entry points.
+    pub slices: Slices,
     pub clock: Arc<dyn Clock>,
-    /// Owner of devices and the pairing code.
-    pub devices: Arc<Devices>,
-    /// The data points behind the graphs.
-    pub stats: Arc<Stats>,
-    /// Owner of the uploaded exercise pictures.
-    pub pictures: Arc<Pictures>,
-    /// The open changes channel streams.
-    pub streams: Arc<Streams>,
-    /// Owner of accounts and web sessions, the login limiter and the setup token.
-    pub accounts: Arc<Accounts>,
-    /// The web Home Assistant login: its pending login, the env login and the session file.
-    pub ha: Arc<HaState>,
-    /// The Home Assistant connection task's handle (the same as `ha.connection`): status, events, calls. Its task
-    /// runs once `start_ha` is called (`main`, and the tests that connect).
+    /// The Home Assistant connection task's handle (the same as `slices.ha.connection`): status, events, calls. Its
+    /// task runs once `start_ha` is called (`main`, and the tests that connect).
     pub ha_client: HaHandle,
 }
 
@@ -62,39 +45,26 @@ const CREDENTIALS_LIMIT: usize = 4096;
 const HA_ACTION_LIMIT: usize = 4096;
 
 impl AppState {
+    /// A server over `store` with no Home Assistant settings: the tests' harness.
     pub fn new(store: Store, clock: Arc<dyn Clock>) -> AppState {
-        let store = Arc::new(store);
-        let ha = HaState::new(store.clone(), None, None);
-        let records = Arc::new(Records::new(store.clone(), clock.clone()).expect("records open"));
-        let stats = Arc::new(Stats::new(records.clone(), clock.clone()));
-        let pictures = Arc::new(Pictures::new(store.clone(), clock.clone()));
-        let streams = Arc::new(Streams::new(store.clone(), clock.clone()));
-        let accounts = Accounts::new(
-            store.clone(),
-            clock.clone(),
-            streams.clone(),
-            std::env::var("WORKOUTD_SETUP_TOKEN").ok(),
-        )
-        .expect("accounts open");
-        let devices = Arc::new(Devices::new(store.clone(), clock.clone(), streams.clone()));
+        let setup_token = std::env::var("WORKOUTD_SETUP_TOKEN").ok();
+        let slices = Slices::new(store, clock.clone(), HaConfig::default(), setup_token)
+            .expect("the slices open");
+        AppState::from_slices(slices, clock)
+    }
+
+    pub fn from_slices(slices: Slices, clock: Arc<dyn Clock>) -> AppState {
         AppState {
-            records,
-            stats,
-            pictures,
-            accounts: Arc::new(accounts),
-            store,
+            ha_client: slices.ha.connection.clone(),
+            slices,
             clock,
-            devices,
-            streams,
-            ha_client: ha.connection.clone(),
-            ha: Arc::new(ha),
         }
     }
 
-    /// The Home Assistant side with its data folder and the env login (`main`; tests that log in).
+    /// The Home Assistant side with its data folder and the env login (tests that log in).
     pub fn with_ha(mut self, ha: HaState) -> AppState {
         self.ha_client = ha.connection.clone();
-        self.ha = Arc::new(ha);
+        self.slices.ha = Arc::new(ha);
         self
     }
 
@@ -102,8 +72,8 @@ impl AppState {
     /// every login. Needs a tokio runtime.
     pub fn start_ha(&self) {
         crate::slices::home_assistant::client::spawn(
-            self.ha.clone(),
-            self.records.clone(),
+            self.slices.ha.clone(),
+            self.slices.records.clone(),
             self.clock.clone(),
         );
     }

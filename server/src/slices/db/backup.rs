@@ -92,7 +92,7 @@ pub fn private_files(db: &Path, backups: &Path) -> Result<(), String> {
 }
 
 /// 0600 unless group and others already have nothing. Only a regular file is touched: a symlink is never followed.
-pub(crate) fn private_file(file: &Path) -> std::io::Result<()> {
+pub(in crate::slices) fn private_file(file: &Path) -> std::io::Result<()> {
     #[cfg(unix)]
     {
         use std::os::unix::fs::PermissionsExt;

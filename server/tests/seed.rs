@@ -4,9 +4,9 @@ use serde_json::{Value, json};
 use std::sync::Arc;
 use workoutd::ids::{SEED_WRITER, seed_id};
 use workoutd::protocol::MAX_HOW_BYTES;
+use workoutd::slices::db::Store;
 use workoutd::slices::db::seams::with_connection;
 use workoutd::slices::records::seams::{apply_versions, seed_records};
-use workoutd::store::Store;
 
 const EXERCISES: [(&str, &str); 15] = [
     ("front-squats", "3dc2b587efdd71d81810a42c910d4fd0"),
@@ -286,7 +286,7 @@ fn a_new_seed_record_reaches_a_seeded_database() {
 #[tokio::test]
 async fn a_new_device_pulls_the_seed() {
     let app = TestApp::new();
-    let page = app.state.records.changes(0, 500, None).unwrap();
+    let page = app.state.slices.records.changes(0, 500, None).unwrap();
     assert_eq!(page.records.len(), 23);
     assert_eq!(page.next, 23);
     assert!(!page.more);

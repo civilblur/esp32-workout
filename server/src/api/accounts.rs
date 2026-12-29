@@ -98,7 +98,7 @@ fn opened(status: StatusCode, o: Opened) -> Response {
 }
 
 pub async fn setup_status(State(state): State<AppState>) -> Result<Json<Value>, ApiError> {
-    let needs_setup = state.accounts.needs_setup()?;
+    let needs_setup = state.slices.accounts.needs_setup()?;
     Ok(Json(json!({"needs_setup": needs_setup})))
 }
 
@@ -117,6 +117,7 @@ pub async fn setup(
 ) -> Result<Response, ApiError> {
     let old = cookie_value(&headers, SESSION_COOKIE);
     let o = state
+        .slices
         .accounts
         .setup(b.username, b.password, b.setup_token, old.as_deref())
         .await
@@ -131,6 +132,7 @@ pub async fn login(
 ) -> Result<Response, ApiError> {
     let old = cookie_value(&headers, SESSION_COOKIE);
     let o = state
+        .slices
         .accounts
         .login(c.username, c.password, old.as_deref())
         .await
@@ -144,7 +146,7 @@ pub async fn logout(
     headers: HeaderMap,
 ) -> Result<Response, ApiError> {
     if let Some(token) = cookie_value(&headers, SESSION_COOKIE) {
-        state.accounts.logout(&token)?;
+        state.slices.accounts.logout(&token)?;
     }
     Ok(with_cookie(StatusCode::NO_CONTENT, cleared_cookie(), None))
 }
@@ -157,7 +159,7 @@ pub async fn list(
     _auth: WebSession,
     State(state): State<AppState>,
 ) -> Result<Json<Value>, ApiError> {
-    let names = state.accounts.list()?;
+    let names = state.slices.accounts.list()?;
     Ok(Json(json!({"accounts": names})))
 }
 
@@ -167,6 +169,7 @@ pub async fn create(
     JsonBody(c): JsonBody<Credentials>,
 ) -> Result<Response, ApiError> {
     let name = state
+        .slices
         .accounts
         .create(&auth, c.username, c.password)
         .await
@@ -187,6 +190,7 @@ pub async fn change_password(
     JsonBody(b): JsonBody<PasswordChange>,
 ) -> Result<StatusCode, ApiError> {
     state
+        .slices
         .accounts
         .change_password(&auth, b.current_password, b.new_password)
         .await
@@ -201,6 +205,7 @@ pub async fn remove(
     PathParam(username): PathParam<String>,
 ) -> Result<StatusCode, ApiError> {
     state
+        .slices
         .accounts
         .remove(&auth, &username)
         .map_err(account_error)?;

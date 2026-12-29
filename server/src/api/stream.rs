@@ -47,7 +47,7 @@ fn open_place(state: &AppState, auth: &AnyAuth) -> Result<Place, ApiError> {
         AnyAuth::Device(d) => (Owner::Device(d.device_id()), d),
         AnyAuth::Account(a) => (Owner::Session(a.session_hash().to_string()), a),
     };
-    state.streams.open(owner, who).map_err(|e| match e {
+    state.slices.streams.open(owner, who).map_err(|e| match e {
         OpenError::Unauthorized => ApiError::unauthorized(),
         OpenError::Busy => ApiError::new(
             StatusCode::SERVICE_UNAVAILABLE,
@@ -126,7 +126,7 @@ async fn serve(
     web: bool,
 ) {
     let expired = || expires_at_ms.is_some_and(|at| state.clock.now_ms() >= at);
-    let mut changes = state.records.subscribe_changes();
+    let mut changes = state.slices.records.subscribe_changes();
     // The first message says where the store is now.
     changes.mark_changed();
     let mut due = false;

@@ -40,7 +40,7 @@ impl From<HaError> for ApiError {
 
 /// The request's web session still live (the owner checks it under the store lock): else 401.
 fn require_session(state: &AppState, auth: &Web) -> Result<(), ApiError> {
-    if state.ha.session_live(auth, state.clock.now_ms())? {
+    if state.slices.ha.session_live(auth, state.clock.now_ms())? {
         Ok(())
     } else {
         Err(ApiError::unauthorized())
@@ -48,7 +48,7 @@ fn require_session(state: &AppState, auth: &Web) -> Result<(), ApiError> {
 }
 
 pub async fn status(_auth: Web, State(state): State<AppState>) -> Json<Value> {
-    Json(state.ha.status())
+    Json(state.slices.ha.status())
 }
 
 pub async fn login(
@@ -57,6 +57,7 @@ pub async fn login(
     JsonBody(body): JsonBody<LoginBody>,
 ) -> Result<Json<Value>, ApiError> {
     let result = state
+        .slices
         .ha
         .web_login(
             &auth,
@@ -74,12 +75,16 @@ pub async fn code(
     State(state): State<AppState>,
     JsonBody(body): JsonBody<CodeBody>,
 ) -> Result<Json<Value>, ApiError> {
-    let result = state.ha.web_code(&auth, &body.code, &*state.clock).await?;
+    let result = state
+        .slices
+        .ha
+        .web_code(&auth, &body.code, &*state.clock)
+        .await?;
     Ok(Json(json!({"result": result.as_str()})))
 }
 
 pub async fn logout(auth: Web, State(state): State<AppState>) -> Result<StatusCode, ApiError> {
-    state.ha.logout(&auth, state.clock.clone()).await?;
+    state.slices.ha.logout(&auth, state.clock.clone()).await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
@@ -109,8 +114,8 @@ fn call_error(e: HaCallError) -> ApiError {
 /// ended (up to 15 s) with what it did; the page reads the status after it. At most one attempt per 5 s.
 pub async fn retry(auth: Web, State(state): State<AppState>) -> Result<Json<Value>, ApiError> {
     require_session(&state, &auth)?;
-    let alive = state.ha.session_check(&auth, state.clock.clone());
-    let done = state.ha.retry(state.clock.clone(), alive).await;
+    let alive = state.slices.ha.session_check(&auth, state.clock.clone());
+    let done = state.slices.ha.retry(state.clock.clone(), alive).await;
     if done == Retry::SessionEnded {
         return Err(ApiError::unauthorized());
     }
@@ -145,6 +150,7 @@ pub async fn options(
     // Checked at dispatch and again before replying (read-only: a fetch that waits in the queue changes nothing).
     require_session(&state, &auth)?;
     let reply = state
+        .slices
         .ha
         .options
         .list(&state.ha_client, &*state.clock, kind, refresh)
@@ -177,7 +183,7 @@ pub async fn action(
     // The web session may have ended while the body was read, or end while the call waits in the connection task's
     // queue: checked now, and again by the task just before it sends (an ended session sends nothing: 401).
     require_session(&state, &auth)?;
-    let alive = state.ha.session_check(&auth, state.clock.clone());
+    let alive = state.slices.ha.session_check(&auth, state.clock.clone());
     state
         .ha_client
         .call_while(call, alive)
@@ -193,7 +199,7 @@ pub async fn rest_alarm_test(
     State(state): State<AppState>,
     JsonBody(body): JsonBody<RestAlarmTest>,
 ) -> Result<StatusCode, ApiError> {
-    let base_url = state.ha.public_url.as_deref().ok_or_else(|| {
+    let base_url = state.slices.ha.public_url.as_deref().ok_or_else(|| {
         ApiError::new(
             StatusCode::CONFLICT,
             "no_public_url",
@@ -212,14 +218,14 @@ pub async fn rest_alarm_test(
     })?;
     require_session(&state, &auth)?;
     let taken_ms = state.clock.now_ms();
-    if !state.ha.take_rest_alarm_test(taken_ms) {
+    if !state.slices.ha.take_rest_alarm_test(taken_ms) {
         return Err(ApiError::new(
             StatusCode::TOO_MANY_REQUESTS,
             "rate_limited",
             "one test every 3 s",
         ));
     }
-    let alive = state.ha.session_check(&auth, state.clock.clone());
+    let alive = state.slices.ha.session_check(&auth, state.clock.clone());
     // A call never sent gives its slot back: logged out, the session gone, or refused before sending (status 0).
     // Not after a timeout or a lost connection, which may have reached Home Assistant and be playing.
     if let Err(e) = state.ha_client.call_while(call, alive).await {
@@ -230,7 +236,7 @@ pub async fn rest_alarm_test(
                 | HaCallError::Refused { status: 0, .. }
         );
         if is_unsent {
-            state.ha.release_rest_alarm_test(taken_ms);
+            state.slices.ha.release_rest_alarm_test(taken_ms);
         }
         return Err(call_error(e));
     }

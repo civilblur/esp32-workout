@@ -65,9 +65,7 @@ pub struct SessionHash {
 }
 
 impl SessionHash {
-    /// `pub(crate)` while Home Assistant's login slot is outside the slices (plan 1 Task 9), then
-    /// `pub(in crate::slices)`.
-    pub(crate) fn new(hash: String) -> SessionHash {
+    pub(in crate::slices) fn new(hash: String) -> SessionHash {
         SessionHash { hash }
     }
 }

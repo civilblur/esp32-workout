@@ -1,25 +1,26 @@
 mod common;
 use common::temp_dir;
 use workoutd::ids::{SEED_WRITER, is_id, seed_id};
+use workoutd::slices::db::Store;
 use workoutd::slices::db::StoreError;
-use workoutd::slices::db::seams::{meta_get, schema_version};
-use workoutd::store::Store;
+use workoutd::slices::db::seams::{meta_get, schema_version, with_connection};
 
 #[test]
 fn fresh_database_is_migrated_with_wal() {
     let s = Store::open(&temp_dir().join("w.db")).unwrap();
     assert_eq!(schema_version(&s).unwrap(), 2);
-    let c = s.lock();
-    let jm: String = c
-        .query_row("PRAGMA journal_mode", [], |r| r.get(0))
-        .unwrap();
-    assert_eq!(jm, "wal");
-    let sy: i64 = c.query_row("PRAGMA synchronous", [], |r| r.get(0)).unwrap();
-    assert_eq!(sy, 2);
-    let fk: i64 = c
-        .query_row("PRAGMA foreign_keys", [], |r| r.get(0))
-        .unwrap();
-    assert_eq!(fk, 1);
+    with_connection(&s, |c| {
+        let jm: String = c
+            .query_row("PRAGMA journal_mode", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(jm, "wal");
+        let sy: i64 = c.query_row("PRAGMA synchronous", [], |r| r.get(0)).unwrap();
+        assert_eq!(sy, 2);
+        let fk: i64 = c
+            .query_row("PRAGMA foreign_keys", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(fk, 1);
+    });
 }
 
 #[test]
@@ -63,10 +64,10 @@ fn a_version_1_database_gains_the_pictures_table() {
         .unwrap();
     let s = Store::open(&p).unwrap();
     assert_eq!(schema_version(&s).unwrap(), 2);
-    let c = s.lock();
-    let rows: i64 = c
-        .query_row("SELECT count(*) FROM pictures", [], |r| r.get(0))
-        .unwrap();
+    let rows: i64 = with_connection(&s, |c| {
+        c.query_row("SELECT count(*) FROM pictures", [], |r| r.get(0))
+    })
+    .unwrap();
     assert_eq!(rows, 0);
 }
 
@@ -75,7 +76,7 @@ fn newer_database_is_refused() {
     let p = temp_dir().join("w.db");
     {
         let s = Store::open(&p).unwrap();
-        s.lock().execute_batch("PRAGMA user_version = 3").unwrap();
+        with_connection(&s, |c| c.execute_batch("PRAGMA user_version = 3")).unwrap();
     }
     assert!(matches!(Store::open(&p), Err(StoreError::Migration(_))));
 }

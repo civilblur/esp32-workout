@@ -11,6 +11,7 @@ use workoutd::api::extract::PathParam;
 use workoutd::api::{accounts as account_api, pairing as pairing_api, router};
 use workoutd::slices::accounts::WebSession;
 use workoutd::slices::accounts::seams::web_session;
+use workoutd::slices::db::seams::with_connection;
 
 async fn login(app: &TestApp, user: &str, password: &str) -> String {
     let r = app
@@ -73,7 +74,7 @@ async fn remove(app: &TestApp, by: &str, name: &str) {
 /// What the auth extractor made of a cookie, to hand to a handler after the session has ended.
 fn auth_of(app: &TestApp, cookie: &str) -> WebSession {
     let token = cookie.strip_prefix("sibyl_session=").unwrap();
-    web_session(&app.state.accounts, token)
+    web_session(&app.state.slices.accounts, token)
 }
 
 #[tokio::test]
@@ -164,7 +165,7 @@ async fn two_accounts_removing_each_other_leave_one() {
             .await
             .expect_err("refused");
         assert_eq!((err.status.as_u16(), err.code), (401, "unauthorized"));
-        let names = app.state.accounts.list().unwrap();
+        let names = app.state.slices.accounts.list().unwrap();
         assert_eq!(names, std::slice::from_ref(&survivor));
         login(&app, &survivor, "secret1").await;
     }
@@ -178,12 +179,9 @@ async fn a_write_whose_session_ended_stores_nothing() {
     let id = hex_id(1);
     let body = json!({"records": [{"id": id, "kind": "exercise", "hidden": false,
         "data": {"name": "Row"}, "base_change_no": 0}]});
-    let store = app.state.store.clone();
+    let store = app.state.slices.db.clone();
     let body = Full::new(Bytes::from(serde_json::to_vec(&body).unwrap())).map_frame(move |f| {
-        store
-            .lock()
-            .execute("DELETE FROM web_sessions", [])
-            .unwrap();
+        with_connection(&store, |c| c.execute("DELETE FROM web_sessions", [])).unwrap();
         f
     });
     let req = Request::builder()
@@ -198,13 +196,11 @@ async fn a_write_whose_session_ended_stores_nothing() {
     let bytes = resp.into_body().collect().await.unwrap().to_bytes();
     let json: Value = serde_json::from_slice(&bytes).unwrap();
     assert_eq!(json["error"], "unauthorized");
-    let stored: i64 = app
-        .state
-        .store
-        .lock()
-        .query_row("SELECT COUNT(*) FROM records WHERE id = ?1", [&id], |r| {
+    let stored: i64 = with_connection(&app.state.slices.db, |c| {
+        c.query_row("SELECT COUNT(*) FROM records WHERE id = ?1", [&id], |r| {
             r.get(0)
         })
-        .unwrap();
+    })
+    .unwrap();
     assert_eq!(stored, 0);
 }

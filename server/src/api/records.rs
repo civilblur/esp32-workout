@@ -19,7 +19,7 @@ pub async fn write(
 ) -> Result<Json<WebWriteResponse>, ApiError> {
     let JsonBody(req) = body.map_err(too_large)?;
     // The owner checks the session again under its lock: the body was read after auth.
-    match state.records.write_web(&req, &auth) {
+    match state.slices.records.write_web(&req, &auth) {
         Ok(reply) => Ok(Json(reply)),
         Err(e) => Err(write_error(e)),
     }

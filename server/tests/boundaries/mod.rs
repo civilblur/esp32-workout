@@ -69,10 +69,6 @@ pub const OWNERS: &[(&str, &str)] = &[
 /// from `sqlite_schema`) to tell whether anything changed since the newest copy (spec rule 3).
 pub const READ_ALL: &[&str] = &["src/slices/db/backup.rs"];
 
-/// Paths still allowed to break rules 1–4 and 8 while they move into the slices (a folder ends with `/`). Each task
-/// that moves one removes it; Task 10 deletes the list.
-pub const LEGACY: &[&str] = &["src/store/", "src/api/", "src/main.rs"];
-
 /// Rule 3's keywords: a table name comes after one of them.
 const TABLE_KEYWORDS: &[&str] = &["FROM", "INTO", "UPDATE", "JOIN", "TABLE", "EXISTS"];
 /// Rule 4's keywords: a literal that starts with one of them is SQL.
@@ -128,16 +124,6 @@ fn role(path: &str) -> Role<'_> {
         return Role::Adapter("mcp");
     }
     Role::Kernel
-}
-
-fn is_legacy(path: &str) -> bool {
-    LEGACY.iter().any(|e| {
-        if e.ends_with('/') {
-            path.starts_with(e)
-        } else {
-            path == *e
-        }
-    })
 }
 
 fn is_ident(c: char) -> bool {
@@ -359,16 +345,13 @@ pub fn check(files: &[SourceFile], migrations: &[SourceFile]) -> Vec<String> {
 fn check_file(f: &SourceFile, out: &mut Vec<String>) {
     let path = f.path.as_str();
     let role = role(path);
-    let legacy = is_legacy(path);
     let code = code_only(&f.text);
-    if !legacy {
-        rule1(path, role, &code, out);
-        rule2(path, role, &code, out);
-        let literals = string_literals(&f.text);
-        rule3(path, &literals, out);
-        rule4(path, &code, &literals, out);
-        rule8(path, role, &code, out);
-    }
+    rule1(path, role, &code, out);
+    rule2(path, role, &code, out);
+    let literals = string_literals(&f.text);
+    rule3(path, &literals, out);
+    rule4(path, &code, &literals, out);
+    rule8(path, role, &code, out);
     rule5(path, &code, out);
     rule6(path, role, &code, out);
 }
@@ -409,6 +392,16 @@ fn rule1(path: &str, role: Role<'_>, code: &str, out: &mut Vec<String>) {
         from
     };
     for b in used {
+        // An item of `src/slices/mod.rs` (`Slices`, `HaConfig`): the adapters build the slices with it; a slice
+        // naming it would reach every other slice.
+        if b.starts_with(char::is_uppercase) {
+            if matches!(role, Role::Slice(_)) {
+                out.push(format!(
+                    "{path}: {label} may not use the slices root's {b} (rule 1)"
+                ));
+            }
+            continue;
+        }
         if !allowed(from, &b) {
             let msg = format!("{path}: {label} may not use {b} (rule 1)");
             if !out.contains(&msg) {

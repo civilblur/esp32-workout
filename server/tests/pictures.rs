@@ -10,6 +10,7 @@ use tower::ServiceExt;
 use workoutd::api::router;
 use workoutd::ids::sha256_hex;
 use workoutd::protocol::{MAX_PICTURE_BYTES, MAX_PICTURES_BYTES};
+use workoutd::slices::db::seams::with_connection;
 use workoutd::slices::pictures::seams as pictures;
 
 /// The smallest thing that passes for a JPEG: its first and last marker.
@@ -42,7 +43,7 @@ async fn signed_in() -> (TestApp, Auth) {
 }
 
 fn total(app: &TestApp) -> i64 {
-    pictures::total_bytes(&app.state.pictures).unwrap()
+    pictures::total_bytes(&app.state.slices.pictures).unwrap()
 }
 
 #[tokio::test]
@@ -102,12 +103,10 @@ async fn same_bytes_same_id() {
     let second = upload(&app, &cookie, "image/jpeg", JPEG).await;
     assert_eq!((first.status, second.status), (201, 200), "{}", second.text);
     assert_eq!(first.json, second.json);
-    let rows: i64 = app
-        .state
-        .store
-        .lock()
-        .query_row("SELECT count(*) FROM pictures", [], |r| r.get(0))
-        .unwrap();
+    let rows: i64 = with_connection(&app.state.slices.db, |c| {
+        c.query_row("SELECT count(*) FROM pictures", [], |r| r.get(0))
+    })
+    .unwrap();
     assert_eq!(rows, 1);
 }
 
@@ -184,7 +183,7 @@ async fn full() {
             } else {
                 MAX_PICTURE_BYTES
             };
-            pictures::put_now(&app.state.pictures, &jpeg_of(len, n as u16)).unwrap();
+            pictures::put_now(&app.state.slices.pictures, &jpeg_of(len, n as u16)).unwrap();
         }
     }
 

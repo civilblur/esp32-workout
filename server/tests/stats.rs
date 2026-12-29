@@ -26,7 +26,7 @@ async fn authed(app: &TestApp) -> Auth {
 }
 
 fn apply(app: &TestApp, records: Vec<workoutd::protocol::Record>) {
-    workoutd::slices::records::seams::apply_versions(&app.state.records, &records).unwrap();
+    workoutd::slices::records::seams::apply_versions(&app.state.slices.records, &records).unwrap();
 }
 
 #[test]
@@ -60,7 +60,12 @@ async fn training_days_count_start_days_once() {
     app.log_session("2026-11-30", &[(&bench(), 60000, 8)]);
     app.log_session("2026-11-23", &[]);
     {
-        let [sets, sessions] = app.state.records.all_of_kinds(["set", "session"]).unwrap();
+        let [sets, sessions] = app
+            .state
+            .slices
+            .records
+            .all_of_kinds(["set", "session"])
+            .unwrap();
         let hide: Vec<_> = sets
             .into_iter()
             .map(|p| p.record)
@@ -79,7 +84,7 @@ async fn training_days_count_start_days_once() {
         h.changed_at_ms += 1000;
         h.writer = W_DEV.to_string();
         h.seq = Some(9000);
-        workoutd::slices::records::seams::apply_versions(&app.state.records, &[h]).unwrap();
+        workoutd::slices::records::seams::apply_versions(&app.state.slices.records, &[h]).unwrap();
     }
     let r = get(
         &app,

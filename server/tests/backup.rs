@@ -5,10 +5,11 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::Arc;
 use workoutd::config::Config;
+use workoutd::slices::db::Store;
 use workoutd::slices::db::backup::{Backup, backup_if_changed, backup_once, private_files, prune};
+use workoutd::slices::db::seams::with_connection;
 use workoutd::slices::pictures::{Pictures, seams as pictures};
 use workoutd::slices::records::seams::{apply_versions, seed_records};
-use workoutd::store::Store;
 
 fn config(vars: &[(&str, &str)]) -> Result<Config, String> {
     let m: HashMap<&str, &str> = vars.iter().copied().collect();
@@ -360,13 +361,12 @@ mod devices {
 /// A store with an account, a device, a web session and Home Assistant options, so the bookkeeping columns are there.
 fn store_with_everything(dir: &std::path::Path) -> Arc<Store> {
     let store = Arc::new(Store::open(&dir.join("workout.db")).unwrap());
-    {
-        let c = store.lock();
-        let account = accounts::create(&c, "owner", "phc-hash", T0).unwrap();
-        accounts::create_session(&c, account, "session-1", T0 + 1000);
-        devices::create(&c, "kitchen", "device-token-hash", T0);
-        ha_options::put(&c, r#"{"light":"light.gym"}"#, T0);
-    }
+    with_connection(&store, |c| {
+        let account = accounts::create(c, "owner", "phc-hash", T0).unwrap();
+        accounts::create_session(c, account, "session-1", T0 + 1000);
+        devices::create(c, "kitchen", "device-token-hash", T0);
+        ha_options::put(c, r#"{"light":"light.gym"}"#, T0);
+    });
     store
 }
 
@@ -431,13 +431,17 @@ fn a_data_change_is_written() {
     written(backup_if_changed(&store, &backups, "2026-12-25").unwrap());
 
     // Settings, accounts and devices count too.
-    ha_options::put(&store.lock(), r#"{"light":"light.garage"}"#, T0);
+    with_connection(&store, |c| {
+        ha_options::put(c, r#"{"light":"light.garage"}"#, T0)
+    });
     written(backup_if_changed(&store, &backups, "2026-12-26").unwrap());
-    accounts::create(&store.lock(), "guest", "phc-hash", T0);
+    with_connection(&store, |c| accounts::create(c, "guest", "phc-hash", T0));
     written(backup_if_changed(&store, &backups, "2026-12-27").unwrap());
-    let id = devices::create(&store.lock(), "garage", "other-token-hash", T0);
+    let id = with_connection(&store, |c| {
+        devices::create(c, "garage", "other-token-hash", T0)
+    });
     written(backup_if_changed(&store, &backups, "2026-12-28").unwrap());
-    devices::revoke(&store.lock(), id, T0 + 5);
+    with_connection(&store, |c| devices::revoke(c, id, T0 + 5));
     written(backup_if_changed(&store, &backups, "2026-12-29").unwrap());
     let (_, _) = pictures::put_now(&pictures_of(&store), &[0xFF, 0xD8, 0xFF, 0xD9]).unwrap();
     written(backup_if_changed(&store, &backups, "2026-12-30").unwrap());
@@ -451,16 +455,15 @@ fn a_bookkeeping_change_is_skipped() {
     let backups = dir.join("backup");
     written(backup_if_changed(&store, &backups, "2026-12-24").unwrap());
 
-    {
-        let c = store.lock();
-        let device = devices::by_token(&c, "device-token-hash");
-        devices::touch(&c, device, T0 + 60_000);
-        let account = accounts::find(&c, "owner").unwrap();
-        accounts::create_session(&c, account, "session-2", T0 + 9000);
-        accounts::purge_expired_sessions(&c, T0 + 5000);
+    with_connection(&store, |c| {
+        let device = devices::by_token(c, "device-token-hash");
+        devices::touch(c, device, T0 + 60_000);
+        let account = accounts::find(c, "owner").unwrap();
+        accounts::create_session(c, account, "session-2", T0 + 9000);
+        accounts::purge_expired_sessions(c, T0 + 5000);
         // The same options sent again: only the time moves.
-        ha_options::put(&c, r#"{"light":"light.gym"}"#, T0 + 70_000);
-    }
+        ha_options::put(c, r#"{"light":"light.gym"}"#, T0 + 70_000);
+    });
     skipped(backup_if_changed(&store, &backups, "2026-12-25").unwrap());
 }
 
@@ -474,7 +477,7 @@ fn an_unreadable_newest_backup_is_written() {
     std::fs::write(backups.join("workout-2026-12-25.db"), b"not a database").unwrap();
     let path = written(backup_if_changed(&store, &backups, "2026-12-25").unwrap());
     let copy = Store::open(&path).unwrap();
-    assert_eq!(accounts::list(&copy.lock()), ["owner"]);
+    assert_eq!(with_connection(&copy, accounts::list), ["owner"]);
 
     // An empty file, and a database of something else.
     std::fs::write(backups.join("workout-2026-12-26.db"), b"").unwrap();

@@ -101,7 +101,7 @@ fn changes(change_no: i64) -> Value {
 }
 
 fn max_no(app: &TestApp) -> i64 {
-    app.state.records.max_change_no().unwrap()
+    app.state.slices.records.max_change_no().unwrap()
 }
 
 /// One new record straight into the store, as any write path would leave it.
@@ -114,7 +114,7 @@ fn commit(app: &TestApp, n: u32) {
         i64::from(n),
         json!({"routine_id": null, "variant": null, "started_at_ms": T0, "day": "2026-12-24"}),
     );
-    workoutd::slices::records::seams::apply_versions(&app.state.records, &[record]).unwrap();
+    workoutd::slices::records::seams::apply_versions(&app.state.slices.records, &[record]).unwrap();
 }
 
 async fn login(app: &TestApp) -> String {
@@ -181,9 +181,9 @@ async fn seed_is_told_and_a_commit_that_moves_nothing_is_not() {
     let cookie = app.account_cookie().await;
     let mut ws = web(serve(&app).await, &cookie).await.unwrap();
     assert_eq!(message(&mut ws).await, changes(0));
-    app.state.records.apply_seed().unwrap();
+    app.state.slices.records.apply_seed().unwrap();
     assert_eq!(message(&mut ws).await, changes(max_no(&app)));
-    app.state.records.apply_seed().unwrap();
+    app.state.slices.records.apply_seed().unwrap();
     assert_quiet(&mut ws).await;
 }
 
@@ -407,9 +407,9 @@ async fn silent_client_closed_after_75_s() {
     tokio::time::pause();
     // Nobody reads `ws`, so no ping is answered.
     tokio::time::sleep(Duration::from_secs(70)).await;
-    assert_eq!(app.state.streams.open_streams(), 1);
+    assert_eq!(app.state.slices.streams.open_streams(), 1);
     tokio::time::sleep(Duration::from_secs(10)).await;
-    assert_eq!(app.state.streams.open_streams(), 0);
+    assert_eq!(app.state.slices.streams.open_streams(), 0);
     tokio::time::resume();
     assert_eq!(frame(&mut ws).await, None);
 }
@@ -427,7 +427,7 @@ async fn a_client_that_answers_pings_stays_open() {
         // Sends the pong tungstenite queued.
         ws.flush().await.unwrap();
     }
-    assert_eq!(app.state.streams.open_streams(), 1);
+    assert_eq!(app.state.slices.streams.open_streams(), 1);
 }
 
 #[tokio::test]

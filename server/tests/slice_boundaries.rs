@@ -3,7 +3,7 @@
 
 mod boundaries;
 
-use boundaries::{LEGACY, SourceFile, check, string_literals, strip_comments};
+use boundaries::{SourceFile, check, string_literals, strip_comments};
 
 fn one(path: &str, text: &str) -> Vec<String> {
     check(&[SourceFile::new(path, text)], &[])
@@ -51,6 +51,17 @@ fn rule1_refuses_an_edge_not_in_the_graph() {
     );
     passes("src/config.rs", "use crate::slices::records::Records;");
     passes("src/slices/mod.rs", "use crate::slices::records::Records;");
+    // The slices root's own items are for the adapters only.
+    passes(
+        "src/config.rs",
+        "use crate::slices::Slices;\nuse crate::slices::HaConfig;",
+    );
+    fails(
+        "src/slices/records/mod.rs",
+        "use crate::slices::Slices;",
+        "(rule 1)",
+        "records may not use the slices root's Slices",
+    );
     // A comment is not an edge.
     passes(
         "src/slices/records/mod.rs",
@@ -353,22 +364,6 @@ fn rule8_refuses_appstate_api_mcp_and_config_in_slices_and_slices_in_the_kernel(
 }
 
 #[test]
-fn legacy_files_are_exempt_from_rules_1_to_4_and_8() {
-    // `src/store/` is on the list while it moves.
-    passes(
-        "src/store/records.rs",
-        r#"use rusqlite::Connection; use crate::slices::accounts::X; use crate::slices; const Q: &str = "SELECT x FROM devices"; fn f(s: AppState) {}"#,
-    );
-    // Not from rules 5 and 6.
-    fails(
-        "src/api/sync.rs",
-        "use crate::slices::records::seams;",
-        "(rule 6)",
-        "seams",
-    );
-}
-
-#[test]
 fn string_literals_reads_normal_and_raw_strings_and_skips_chars_and_comments() {
     let text = "let a = \"one\\\"  two\"; // \"not\"\nlet b = r#\"x \"y\"\n   z\"#; let c = '\"'; let d: &'static str = b\"q\"; /* \"no\" */";
     assert_eq!(string_literals(text), vec!["one\\\" two", "x \"y\" z", "q"]);
@@ -413,15 +408,4 @@ fn the_server_keeps_its_slice_boundaries() {
     assert!(files.len() > 20, "found only {} source files", files.len());
     let v = check(&files, &read_all("migrations", "sql"));
     assert!(v.is_empty(), "slice boundaries broken:\n{}", v.join("\n"));
-}
-
-#[test]
-fn legacy_entries_name_existing_paths() {
-    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
-    for e in LEGACY {
-        assert!(
-            root.join(e).exists(),
-            "LEGACY names {e}, which is gone: remove it"
-        );
-    }
 }

@@ -5,4 +5,3 @@ pub mod day;
 pub mod ids;
 pub mod protocol;
 pub mod slices;
-pub mod store;

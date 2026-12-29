@@ -18,20 +18,24 @@ pub async fn upload(
     State(state): State<AppState>,
     JpegBody(bytes): JpegBody,
 ) -> Result<(StatusCode, Json<PictureResponse>), ApiError> {
-    let (picture_id, added) = state.pictures.upload(&bytes, &auth).map_err(|e| match e {
-        PictureError::BadPicture => ApiError::new(
-            StatusCode::UNPROCESSABLE_ENTITY,
-            "bad_picture",
-            "the body is not a JPEG",
-        ),
-        PictureError::Full => ApiError::new(
-            StatusCode::INSUFFICIENT_STORAGE,
-            "pictures_full",
-            "no room for another picture",
-        ),
-        PictureError::Unauthorized => ApiError::unauthorized(),
-        PictureError::Store(e) => e.into(),
-    })?;
+    let (picture_id, added) = state
+        .slices
+        .pictures
+        .upload(&bytes, &auth)
+        .map_err(|e| match e {
+            PictureError::BadPicture => ApiError::new(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "bad_picture",
+                "the body is not a JPEG",
+            ),
+            PictureError::Full => ApiError::new(
+                StatusCode::INSUFFICIENT_STORAGE,
+                "pictures_full",
+                "no room for another picture",
+            ),
+            PictureError::Unauthorized => ApiError::unauthorized(),
+            PictureError::Store(e) => e.into(),
+        })?;
     let status = if added {
         StatusCode::CREATED
     } else {
@@ -46,7 +50,7 @@ pub async fn read(
     PathParam(id): PathParam<String>,
 ) -> Result<impl IntoResponse, ApiError> {
     let found = if is_id(&id) {
-        state.pictures.read(&id)?
+        state.slices.pictures.read(&id)?
     } else {
         None
     };
