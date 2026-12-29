@@ -139,11 +139,19 @@ void RestAlarmSender::check_ring(Players players, uint32_t generation, int64_t a
       });
 }
 
-void RestAlarmSender::stop_test() {
-  if (!is_test_ringing()) return;
+shared::Result<void> RestAlarmSender::stop_test() {
+  if (!is_test_ringing()) return {};
   const Players players = ring_->players;
   ++stop_generation_;  // the ring's checks do nothing more
-  if (connection_.get_status() == HaStatus::connected && players) {
+  const HaStatus status = connection_.get_status();
+  if (status != HaStatus::connected) {
+    // The sound plays on to its file's end: never "Stopped." (code review 2026-12-29).
+    write_log("rest alarm: test not stopped, not connected");
+    ring_.reset();
+    return std::unexpected(status == HaStatus::logged_out ? shared::Error::auth_rejected
+                                                          : shared::Error::network_unreachable);
+  }
+  if (players) {
     std::string body = encode_entity_body(*players);
     if (!body.empty()) {
       write_log("rest alarm: test stopped");
@@ -152,6 +160,7 @@ void RestAlarmSender::stop_test() {
     }
   }
   end_ring(true);
+  return {};
 }
 
 void RestAlarmSender::end_ring(bool is_stopped) {

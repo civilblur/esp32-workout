@@ -13,8 +13,9 @@
 //   rest_alarm.speakers_two           `speaker, two speakers`: Alarm speakers 2 speakers; the line names both; SEND
 //                                     TEST plays on both in one play_media
 //   rest_alarm.pick_speaker           the Alarm speakers picker of several (EntityPicker `multi`): Kitchen and
-//                                     Bedroom ticked, each saved at once, the layer open; Same as media player unticks
-//                                     both
+//                                     Bedroom ticked, the layer open, nothing saved yet (saved once at ×); Same as
+//                                     media player unticks both
+//   rest_alarm.pick_speaker_saved     × after ticking Kitchen and Bedroom: one save of both, the row says 2 speakers
 //   rest_alarm.notify                 `notify`: Sent to Phone when a rest runs out.
 //   rest_alarm.notify_no_action       `notify, no action`: the warn line and PICK NOTIFY ACTION
 //   rest_alarm.off                    `off`: Nothing is sent to Home Assistant.
@@ -47,6 +48,7 @@
 #include "sim_scenarios.h"
 #include "sim_tab_check.h"
 #include "sim_text_check.h"
+#include "ui_kit/icons.h"
 
 namespace sim {
 namespace {
@@ -270,7 +272,7 @@ void open_speaker_own() {
   expect(count_media_posts("play_media") == 1, "SEND TEST did not send one play_media");
   expect(!posts.empty() && posts[0].find(R"("entity_id":"media_player.kitchen")") != std::string::npos,
          "SEND TEST did not play on the Alarm speaker");
-  advance_sim_app(10'000);  // Alarm stops after
+  advance_sim_app(3'000);  // the test's 3 s
   settle();
   expect_text("Sent to Kitchen. Nothing heard? The speaker may not reach the server.");
   check_page("rest alarm own speaker");
@@ -308,16 +310,24 @@ void open_pick_speaker() {
   expect_text("Living room speaker");
   expect_no_text("Active");  // no segments: a ticked idle speaker never hides
   tap("Kitchen", 200);
-  expect(get_stored_speakers() == std::vector<std::string>{"media_player.kitchen"}, "Kitchen is not stored");
   expect_text("Same as media player");  // the layer stays open
   tap("Same as media player", 200);
-  expect(get_stored_speakers().empty(), "Same as media player did not untick all");
   tap("Kitchen", 200);
   tap("Bedroom", 200);
-  expect(get_stored_speakers() == std::vector<std::string>{"media_player.kitchen", "media_player.bedroom"},
-         "Kitchen and Bedroom are not stored");
+  // One record for one choice (code review 2026-12-29): nothing saved while the layer is open.
+  expect(get_stored_speakers().empty(), "a tick was saved before the layer closed");
   // The shot: the picker open, both ticked.
   check_page("rest alarm pick speakers");
+}
+
+void open_pick_speaker_saved() {
+  open_pick_speaker();
+  tap(ui_kit::kIconClose, kAnswerMs);
+  expect_no_text("Same as media player");  // the layer is closed
+  expect(get_stored_speakers() == std::vector<std::string>{"media_player.kitchen", "media_player.bedroom"},
+         "Kitchen and Bedroom are not stored after ×");
+  expect_text("2 speakers");
+  check_page("rest alarm pick speakers saved");
 }
 
 void open_test_playing() {
@@ -398,10 +408,14 @@ void open_test_sent() {
   settle(kAnswerMs);
   expect(count_media_posts("play_media") == 1, "SEND TEST did not send one play_media");
   const std::vector<std::string>& posts = get_sim_home_assistant()->get_media_posts();
-  expect(!posts.empty() && posts[0].find("http://192.168.8.178:8787/api/v1/sounds/chime/10.wav") != std::string::npos,
-         "SEND TEST did not play the sound");
+  // A short test (owner 2026-12-29): 3 s, not Alarm stops after's 10 s.
+  expect(!posts.empty() && posts[0].find("http://192.168.8.178:8787/api/v1/sounds/chime/3.wav") != std::string::npos,
+         "SEND TEST did not play the sound for 3 s");
   expect_text("Stop test");  // while it rings
-  advance_sim_app(10'000);   // Alarm stops after
+  advance_sim_app(2'000);
+  settle();
+  expect_text("Stop test");  // still ringing
+  advance_sim_app(1'000);    // the test's 3 s
   settle();
   expect_text("Sent to Living room speaker. Nothing heard? The speaker may not reach the server.");
   expect_text("Send test");
@@ -486,6 +500,7 @@ void add_sim_scenarios_rest_alarm(std::vector<SimScenario>& scenarios) {
   add_sim_scenario(scenarios, "rest_alarm.speaker_own", open_speaker_own);
   add_sim_scenario(scenarios, "rest_alarm.speakers_two", open_speakers_two);
   add_sim_scenario(scenarios, "rest_alarm.pick_speaker", open_pick_speaker);
+  add_sim_scenario(scenarios, "rest_alarm.pick_speaker_saved", open_pick_speaker_saved);
   add_sim_scenario(scenarios, "rest_alarm.notify", open_notify);
   add_sim_scenario(scenarios, "rest_alarm.notify_no_action", open_notify_no_action);
   add_sim_scenario(scenarios, "rest_alarm.off", open_off);

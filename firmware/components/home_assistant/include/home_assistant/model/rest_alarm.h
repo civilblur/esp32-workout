@@ -35,6 +35,11 @@ std::string_view to_sound_name(RestAlarmSound sound);        // "chime", "pulse"
 // longest, 30 s.
 inline constexpr int32_t kLongestRingS = 30;
 int32_t get_ring_seconds(int32_t stop_s);
+// SEND TEST rings this long, never longer than Alarm stops after (owner 2026-12-29: "keep the test short only then
+// like 3s or so, so that I don't feel the need to actually stop it"). The server's file holds the whole rings that fit
+// (the first when none does); the rest alarm itself keeps Alarm stops after.
+inline constexpr int32_t kTestRingS = 3;
+int32_t get_test_ring_seconds(int32_t stop_s);
 // <server>/api/v1/sounds/<sound>/<seconds>.wav, server_url as server_sync::to_base_url gives it
 // ("http://192.168.8.178:8787").
 std::string make_sound_url(std::string_view server_url, RestAlarmSound sound, int32_t ring_s);

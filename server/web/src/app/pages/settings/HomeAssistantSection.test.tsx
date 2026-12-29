@@ -450,14 +450,15 @@ test('SEND TEST plays REST ALARM\'s sound (as edited) on the media player throug
   const test = sendTest();
   expect(test).toHaveAccessibleName(words.sendTestLabel('Chime', 'Living room speaker'));
   expect(test).toHaveTextContent(words.sendTest);
-  // TRAINING's choices as edited, not yet saved: Triple beep for 30 s.
+  // TRAINING's choices as edited, not yet saved: Triple beep; a short test whatever ALARM STOPS AFTER says (owner
+  // 2026-12-29: "keep the test short only then like 3s or so").
   await pick(user, screen.getByRole('combobox', { name: copy.settings.restAlarm }), 'Triple beep');
   await pick(user, screen.getByRole('combobox', { name: copy.settings.alarmStopsAfter }), '30 s');
   await user.click(sendTest()!);
   expect(restAlarmTest).toHaveBeenCalledWith({
     entity_ids: ['media_player.living_room'],
     sound: 'triple_beep',
-    seconds: 30,
+    seconds: 3,
   });
   await act(async () => answer());
   // GLOSSARY "Stop test": it rings now.
@@ -488,7 +489,7 @@ test('STOP TEST while the test sound rings stops it on every speaker; Stopped. a
   expect(sendTest()).toHaveAccessibleName(words.sendTestLabel('Chime', names));
 });
 
-test('left to ring, SEND TEST comes back after ALARM STOPS AFTER with Sent to …', async () => {
+test('left to ring, SEND TEST comes back after its 3 s with Sent to …', async () => {
   let answer: () => void = () => {};
   const restAlarmTest = vi.fn(() => new Promise<void>((resolve) => (answer = resolve)));
   const { user } = await openHa({ ha: fakeHa({ restAlarmTest }) });
@@ -497,7 +498,9 @@ test('left to ring, SEND TEST comes back after ALARM STOPS AFTER with Sent to �
   try {
     await act(async () => answer());
     expect(within(section()).getByText(words.testPlaying('Living room speaker'))).toBeInTheDocument();
-    await act(async () => vi.advanceTimersByTime(10_000));  // ALARM STOPS AFTER, 10 s
+    await act(async () => vi.advanceTimersByTime(2_900));
+    expect(button(words.stopTestLabel('Living room speaker'))).toBeInTheDocument();  // still ringing
+    await act(async () => vi.advanceTimersByTime(100));  // the test's 3 s, not ALARM STOPS AFTER's 10
     expect(within(section()).getByText(words.testSent('Living room speaker'))).toBeInTheDocument();
     expect(sendTest()).not.toBeNull();
   } finally {
@@ -597,7 +600,7 @@ test('ALARM SPEAKERS shows with SPEAKER and ticks several; the line names them; 
   expect(restAlarmTest).toHaveBeenCalledWith({
     entity_ids: ['media_player.kitchen', 'media_player.bedroom'],
     sound: 'chime',
-    seconds: 10,
+    seconds: 3,
   });
   await user.click(saveButton());
   expect(written()[0]![0]!.data).toMatchObject({

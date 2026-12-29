@@ -132,7 +132,8 @@ the slice is copied from esp32-music-display (NERV OS), each copied file marked 
   the line under the pinned row says why), the line that says where it goes or what is missing (PICK NOTIFY ACTION
   opens that row's picker, PAIR WITH SERVER the Server page; no speaker at all: the warn line, the row above is the
   picker; a sound is picked on the web, no button), MESSAGE (Notify) or SOUND (Speaker: the sound and how long it rings, `Chime, 10 s`) and SEND TEST
-  (Speaker: once Home Assistant took it, STOP TEST for as long as the sound rings with `Playing on <speakers>. Nothing
+  (Speaker: 3 s of the sound, never longer than Alarm stops after, owner 2026-12-29: a short test; once Home Assistant
+  took it, STOP TEST for as long as the sound rings with `Playing on <speakers>. Nothing
   heard? The speaker may not reach the server.`; STOP TEST, or a tap elsewhere that stops it, gives `Stopped.`, the
   sound's own end `Sent to <speakers>. …`, as Home Assistant only took the call; GLOSSARY "Stop test": STOP TEST sends
   media_stop to every speaker the test plays on, whatever they report). The line names every speaker, as the picker

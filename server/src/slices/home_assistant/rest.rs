@@ -23,6 +23,14 @@ pub fn service_request(call: &ServiceCall) -> Result<(String, Value), HaCallErro
             reason: "not a service name".into(),
         });
     }
+    // Never an empty target: what Home Assistant does with one is not to be relied on (code review 2026-12-29).
+    if call.entity_id.0.is_empty() {
+        log::line("service call refused: no entity");
+        return Err(HaCallError::Refused {
+            status: 0,
+            reason: "no entity".into(),
+        });
+    }
     let mut body = Map::new();
     body.insert("entity_id".into(), call.entity_id.to_json());
     match &call.data {
@@ -156,4 +164,44 @@ fn call_error(e: reqwest::Error) -> HaCallError {
     };
     log::line(&format!("request failed: {kind}"));
     HaCallError::Unreachable
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::slices::home_assistant::client::EntityIds;
+    use serde_json::json;
+
+    fn stop(ids: Vec<String>) -> ServiceCall {
+        ServiceCall {
+            domain: "media_player".into(),
+            service: "media_stop".into(),
+            entity_id: EntityIds(ids),
+            data: Value::Null,
+        }
+    }
+
+    /// Code review 2026-12-29: an empty target is refused before it is sent; one is a string, several a list.
+    #[test]
+    fn a_service_request_names_its_entities_and_never_none() {
+        assert_eq!(
+            service_request(&stop(vec![])),
+            Err(HaCallError::Refused {
+                status: 0,
+                reason: "no entity".into()
+            })
+        );
+        let (path, body) = service_request(&stop(vec!["media_player.a".into()])).unwrap();
+        assert_eq!(path, "/api/services/media_player/media_stop");
+        assert_eq!(body, json!({"entity_id": "media_player.a"}));
+        let (_, body) = service_request(&stop(vec![
+            "media_player.a".into(),
+            "media_player.b".into(),
+        ]))
+        .unwrap();
+        assert_eq!(
+            body,
+            json!({"entity_id": ["media_player.a", "media_player.b"]})
+        );
+    }
 }

@@ -33,7 +33,8 @@ down or logged out here.
   voice, no text-to-speech; owner 2026-12-28). REST ALARM Off: the line says to pick a sound. The alarm at a rest's
   end is the device's (GLOSSARY "Rest alarm on Home Assistant"). SEND TEST (SPEAKER, connected, nothing missing)
   plays the sound on every ALARM SPEAKER (else the MEDIA PLAYER) now, with the choices as edited, through the server's login
-  (`POST /api/v1/ha/rest-alarm-test`, one per 3 s); then STOP TEST for ALARM STOPS AFTER, which stops it on them all
+  (`POST /api/v1/ha/rest-alarm-test`, one per 3 s), for 3 s (never longer than ALARM STOPS AFTER; owner 2026-12-29: a
+  short test); then STOP TEST for those 3 s, which stops it on them all
   (`POST /api/v1/ha/rest-alarm-test/stop`) and says `Stopped.` (GLOSSARY "Stop test"). The player fetches the sound from the server's
   `WORKOUTD_PUBLIC_URL` (`server/README.md`; never the request's Host); unset, SEND TEST says to set it.
 - **The media bar**: previous, play/pause ringed by the track position, next, the song and artist, volume and the

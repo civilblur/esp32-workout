@@ -126,6 +126,11 @@ TEST_CASE("rest_alarm: the sound's URL on the server rings for Alarm stops after
   CHECK(home_assistant::get_ring_seconds(5) == 5);
   CHECK(home_assistant::get_ring_seconds(30) == 30);
   CHECK(home_assistant::get_ring_seconds(0) == 30);  // out of range (never given): the longest ring
+  // SEND TEST is short (owner 2026-12-29: "keep the test short only then like 3s or so"), never past Alarm stops after.
+  CHECK(home_assistant::get_test_ring_seconds(10) == 3);
+  CHECK(home_assistant::get_test_ring_seconds(30) == 3);
+  CHECK(home_assistant::get_test_ring_seconds(2) == 2);
+  CHECK(home_assistant::get_test_ring_seconds(0) == 3);
   CHECK(home_assistant::get_ring_seconds(-1) == 30);
   CHECK(home_assistant::get_ring_seconds(600) == 30);
   CHECK(home_assistant::make_sound_url(kServer, RestAlarmSound::chime, 0) ==
@@ -489,6 +494,30 @@ TEST_CASE("rest_alarm: stop_test stops the test's sound on every speaker and end
   CHECK(rig.connection.posts.size() == 2);
   CHECK(ends.size() == 1);
   CHECK(rig.log.back() == "rest alarm: test stopped");
+}
+
+// Code review 2026-12-29: STOP TEST while Home Assistant is away stops nothing, so it never says Stopped.
+TEST_CASE("rest_alarm: stop_test while not connected says why and drops the ring") {
+  for (const auto [status, error] : {std::pair{HaStatus::unreachable, shared::Error::network_unreachable},
+                                     std::pair{HaStatus::logged_out, shared::Error::auth_rejected}}) {
+    Rig rig;
+    std::vector<bool> ends;
+    rig.sender.send_test(make_settings(HaRestAlarm::speaker), make_call(30), {},
+                         [&ends](bool is_stopped) { ends.push_back(is_stopped); });
+    rig.answer(0);
+    REQUIRE(rig.sender.is_test_ringing());
+    rig.connection.status = status;
+    const shared::Result<void> stopped = rig.sender.stop_test();
+    REQUIRE_FALSE(stopped);
+    CHECK(stopped.error() == error);
+    CHECK(ends.empty());  // never "Stopped."
+    CHECK_FALSE(rig.sender.is_test_ringing());
+    CHECK(rig.count_posts(home_assistant::kMediaStopPath) == 0);
+    rig.connection.status = HaStatus::connected;
+    rig.scheduler.advance_ms(60'000);
+    CHECK(ends.empty());  // the ring's checks are over too
+    CHECK(rig.count_posts(home_assistant::kMediaStopPath) == 0);
+  }
 }
 
 TEST_CASE("rest_alarm: a test's ring ends by itself, by a tap, or for a newer alarm") {

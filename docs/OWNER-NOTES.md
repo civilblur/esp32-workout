@@ -174,3 +174,6 @@ Relayed from the esp32-music-display session, then answered in this repo's plan 
   routine is open, before the first logged set, as the board does.
 - 2026-12-29: "The adjustment for placing "kg" in "weight (kg)" label should also reach the board": the board's weight
   label reads "Weight (kg)" like the web's WEIGHT (KG).
+- 2026-12-29 (on STOP TEST stopping music on a chosen speaker, relayed by the orchestrator): "keep the test short only
+  then like 3s or so, so that I don't feel the need to actually stop it": SEND TEST plays 3 s of the sound (never longer
+  than Alarm stops after), on the board and the web; STOP TEST stays as built; the rest alarm keeps Alarm stops after.

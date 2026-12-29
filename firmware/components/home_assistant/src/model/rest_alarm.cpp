@@ -1,6 +1,7 @@
 // The rest alarm's rules and bodies: see home_assistant/model/rest_alarm.h.
 #include "home_assistant/model/rest_alarm.h"
 
+#include <algorithm>
 #include <array>
 #include <span>
 
@@ -67,6 +68,8 @@ std::string_view to_sound_name(RestAlarmSound sound) {
 }
 
 int32_t get_ring_seconds(int32_t stop_s) { return stop_s >= 1 && stop_s <= kLongestRingS ? stop_s : kLongestRingS; }
+
+int32_t get_test_ring_seconds(int32_t stop_s) { return std::min(get_ring_seconds(stop_s), kTestRingS); }
 
 std::string make_sound_url(std::string_view server_url, RestAlarmSound sound, int32_t ring_s) {
   std::string url(server_url);

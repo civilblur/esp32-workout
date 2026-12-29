@@ -65,9 +65,11 @@ class RestAlarmSender {
                  std::function<void(bool is_stopped)> on_ring_over = {});
   // STOP TEST: a test's sound rings now (between send_test's on_done and its on_ring_over).
   bool is_test_ringing() const { return ring_ && ring_->is_test; }
-  // STOP TEST: media_stop to every speaker the test's sound plays on (while Home Assistant is connected), and the ring
-  // ends (on_ring_over). Nothing while no test's sound rings.
-  void stop_test();
+  // STOP TEST: media_stop to every speaker the test's sound plays on, and the ring ends (on_ring_over). Not connected:
+  // nothing can stop it, the ring is dropped without on_ring_over and the answer says why (auth_rejected logged out,
+  // network_unreachable otherwise), as a failed SEND TEST (code review 2026-12-29). Nothing while no test's sound
+  // rings.
+  shared::Result<void> stop_test();
 
   // The workout server's base URL now (server_sync::to_base_url); empty: the board has no server address.
   std::function<std::string()> get_server_url;

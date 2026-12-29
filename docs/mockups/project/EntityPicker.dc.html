@@ -28,7 +28,7 @@ button{cursor:pointer}
        multi (owner 2026-12-29: "allow to select multiple speakers as multi-select checkbox in the dropdown"): the
        Alarm speakers picker, the one that picks several. Each row has a checkbox at its right (20 px square, 1 px
        line; ticked: the accent box with its check, the row in accent_fill and its name in accent_text). A tap ticks or
-       unticks that row, saved at once, and the layer stays open; × closes it (nothing to lose: every tick is saved).
+       unticks that row at once, and the layer stays open; × closes it and saves the ticks once, if they changed.
        The pinned Same as media player row (its line the media player's name) is ticked while nothing else is (state
        multi, none); a tap on it unticks every speaker. Search, no segments: ACTIVE would hide a ticked speaker that is
        idle (UX review 2026-12-29). multi, full: 8 ticked, the most (ha_settings.rest_alarm_speakers holds 8): the

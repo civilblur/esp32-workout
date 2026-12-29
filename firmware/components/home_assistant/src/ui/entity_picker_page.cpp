@@ -35,9 +35,12 @@ struct PickerState {
   PickerSpec spec;
   PickerEntry entry;
   std::function<void(std::optional<EntityOption>)> on_pick;
-  // spec.is_multi: the entities ticked, in their order (entry.ticked_ids follows), and who hears each change.
+  // spec.is_multi: the entities ticked, in their order (entry.ticked_ids follows), and who hears the list once, when
+  // the layer closes and it differs from the one it opened with (code review 2026-12-29: one record, not one per tick).
   std::vector<EntityOption> ticked = {};
+  std::vector<std::string> opened_ids = {};
   std::function<void(std::vector<EntityOption>)> on_change = {};
+  bool is_saved = false;
   bool keeps_scroll = false;  // the next render_rows keeps the rows where they are (a tick, not a new list)
   ui_kit::SearchLayer layer;
   uint32_t fetch_count = 0;            // an answer to an older fetch is dropped
@@ -62,9 +65,18 @@ void post(const StateRef& weak, std::function<void(const std::shared_ptr<PickerS
   });
 }
 
+// spec.is_multi: on_change once with the ticks, if they changed since the layer opened.
+void save(const std::shared_ptr<PickerState>& state) {
+  if (!state->spec.is_multi || std::exchange(state->is_saved, true)) return;
+  if (state->entry.ticked_ids == state->opened_ids) return;
+  const std::function<void(std::vector<EntityOption>)> on_change = state->on_change;
+  if (on_change) on_change(state->ticked);
+}
+
 void close(const std::shared_ptr<PickerState>& state) {
   state->is_closed = true;
   ui_kit::close_layer(state->layer.layer);
+  save(state);
 }
 
 // spec.is_multi: the row ticked or unticked (the pinned row: all unticked); the layer stays.
@@ -87,9 +99,7 @@ void toggle(const std::shared_ptr<PickerState>& state, std::optional<size_t> opt
   state->entry.ticked_ids.clear();
   for (const EntityOption& entity : ticked) state->entry.ticked_ids.emplace_back(entity.entity_id);
   state->keeps_scroll = true;
-  render(state);
-  const std::function<void(std::vector<EntityOption>)> on_change = state->on_change;
-  if (on_change) on_change(ticked);
+  render(state);  // the ticks and the dim rows at spec.max_ticked follow at once; saved when the layer closes
 }
 
 void pick(const StateRef& weak, std::optional<size_t> option_index) {
@@ -224,7 +234,17 @@ void fetch(const std::shared_ptr<PickerState>& state) {
   });
 }
 
-void free_state(lv_event_t* e) { delete static_cast<std::shared_ptr<PickerState>*>(lv_event_get_user_data(e)); }
+// The layer's object is deleted. Ticks not saved yet (the screen went away, not ×) are saved from the main loop, never
+// inside the delete.
+void free_state(lv_event_t* e) {
+  auto* held = static_cast<std::shared_ptr<PickerState>*>(lv_event_get_user_data(e));
+  const std::shared_ptr<PickerState> state = *held;
+  delete held;
+  if (state->spec.is_multi && !state->is_saved) {
+    state->is_closed = true;
+    state->ports.scheduler.post_job([state] { save(state); });
+  }
+}
 
 void open_layer(const std::shared_ptr<PickerState>& state, lv_obj_t* screen);
 
@@ -248,6 +268,7 @@ void open_entity_multi_picker(lv_obj_t* screen, const EntityPickerPorts& ports, 
       .on_change = std::move(on_change), .layer = {}, .segments = {}});
   state->spec.is_multi = true;
   for (const EntityOption& entity : state->ticked) state->entry.ticked_ids.emplace_back(entity.entity_id);
+  state->opened_ids = state->entry.ticked_ids;
   open_layer(state, screen);
 }
 
@@ -277,7 +298,14 @@ void open_layer(const std::shared_ptr<PickerState>& state, lv_obj_t* screen) {
                        render(live);
                      });
                    },
-               .on_close = {}});
+               // ×: the ticks are saved now (the layer is closed already).
+               .on_close =
+                   [weak] {
+                     if (const std::shared_ptr<PickerState> live = weak.lock()) {
+                       live->is_closed = true;
+                       save(live);
+                     }
+                   }});
   lv_obj_add_event_cb(state->layer.layer.root, free_state, LV_EVENT_DELETE,
                       new std::shared_ptr<PickerState>(state));
   fetch(state);

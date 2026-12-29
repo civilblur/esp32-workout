@@ -191,8 +191,12 @@ void RestAlarmController::send_test() {
   if (ports_.rest_alarm == nullptr || test_ == RestAlarmTest::sending) return;
   if (test_ == RestAlarmTest::playing) {
     log("rest alarm: stop test");
-    ports_.rest_alarm->stop_test();  // its ring's end says Stopped.
-    if (!ports_.rest_alarm->is_test_ringing()) {
+    // Its ring's end says Stopped.; not connected, it says why, as a failed SEND TEST.
+    if (const shared::Result<void> stopped = ports_.rest_alarm->stop_test(); !stopped) {
+      test_ = RestAlarmTest::failed;
+      test_error_ = stopped.error();
+      fill();
+    } else if (!ports_.rest_alarm->is_test_ringing()) {
       test_ = RestAlarmTest::stopped;
       fill();
     }
@@ -207,7 +211,10 @@ void RestAlarmController::send_test() {
   const history::TrainingSettings& training = ports_.training.get_state().settings;
   ports_.rest_alarm->send_test(
       ha_settings_.get_settings(),
-      {.message = make_message(), .rest_alarm = history::get_rest_alarm(training), .stop_s = training.rest_alarm_stop_s},
+      // A short test: kTestRingS, not Alarm stops after (owner 2026-12-29).
+      {.message = make_message(),
+       .rest_alarm = history::get_rest_alarm(training),
+       .stop_s = home_assistant::get_test_ring_seconds(training.rest_alarm_stop_s)},
       [this, alive = std::weak_ptr<bool>(alive_), count, is_speaker = ha_settings_.get_settings().ha_rest_alarm ==
                                                                         HaRestAlarm::speaker](shared::Result<void> result) {
         if (alive.expired()) return;

@@ -393,7 +393,7 @@ button{cursor:pointer}
                      REST ALARM first. Nothing is played without one."
                      SEND TEST (owner 2026-12-28: "add ability to test the beep via home assistant"): SPEAKER only, shown
                      while connected and nothing is missing (else the line above says what is), beside the switch. It
-                     plays REST ALARM's sound for ALARM STOPS AFTER (as edited, saved or not) on the ALARM
+                     plays REST ALARM's sound for 3 s (never longer than ALARM STOPS AFTER; owner 2026-12-29: a short test; as edited, saved or not) on the ALARM
                      SPEAKER (else the MEDIA PLAYER) now, through the server's login (POST /api/v1/ha/rest-alarm-test; the player fetches the sound from the
                      server's WORKOUTD_PUBLIC_URL, never the request's Host). Read out "Play Chime on
                      Kitchen speaker now" (the entity that plays it). Busy while it sends, then dim "Sent to Kitchen speaker. Nothing

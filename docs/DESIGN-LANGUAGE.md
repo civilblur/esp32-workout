@@ -403,8 +403,8 @@ played once when a part appears; nothing loops while idle, nothing flashes, no g
     **Several of a list** (the Alarm speakers, owner 2026-12-29: "multi-select checkbox in the dropdown"): the same
     layer with search but no segments (a segment could hide a ticked row), and a checkbox at each row's right (20 px
     square, 1 px separator line; ticked: the accent box with its check, the row in `accent_fill`, its name in
-    `accent_text`). A tap ticks or unticks the row and is saved at once; the layer stays open, and its × closes it
-    (nothing to lose). A pinned row that means "none of them" (Same as media player) is ticked while nothing else is,
+    `accent_text`). A tap ticks or unticks the row at once; the layer stays open, and its × closes it and saves the
+    ticks once, if they changed (one record for one choice, code review 2026-12-29; also when the screen takes it). A pinned row that means "none of them" (Same as media player) is ticked while nothing else is,
     and a tap on it unticks all. At the most a list holds, the rows not ticked are dim and take no tick, and a line
     under the pinned row says why; the pinned row stays at full strength.
   - **Edit** (keyboard for the Wi-Fi password or server token, number entry): a full page with `‹ BACK` and a button
