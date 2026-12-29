@@ -187,8 +187,8 @@ own 64 KiB body limit), and `api::router` mounts it with `.route_service("/mcp",
    `super::slices::` and `super::super::slices::` count as `crate::slices::`; in a slice's `mod.rs`,
    `super::<slice>` does);
 2. a grouped slice import (`crate::slices::{…}`, `crate::slices::*`, `crate::{…slices…}`), an alias
-   (`crate::slices as`, `crate::slices::<x> as`, `use crate as`, `extern crate self as`), a bare
-   `use crate::slices;`, a `pub use crate::slices::` inside a slice (no laundering an edge), or a `super::super`
+   (`crate::slices as`, `crate::slices::<x> as`, `use crate as`, `use crate::{self as …}`, `extern crate self as`),
+   a bare `use crate::slices;`, a `pub use crate::slices::` inside a slice (no laundering an edge), or a `super::super`
    inside `slices/`;
 3. a table name inside a string literal (raw strings included, whitespace normalised) after `FROM`, `INTO`,
    `UPDATE`, `JOIN`, `TABLE`, `EXISTS` in any file but its owner's `store.rs` (`meta` → `slices/db/`; `records` →
@@ -199,16 +199,20 @@ own 64 KiB body limit), and `api::router` mounts it with `.route_service("/mcp",
    bookkeeping columns into `BOOKKEEPING_COLUMNS` in the same task (plan 2: `mcp_tokens.last_used_ms`). The downgrade
    (plan 2) names no table in Rust: it runs `migrations/0003_mcp_tokens.down.sql` through `include_str!`. The keywords
    and table names match in any case, as SQLite reads them (the keyword followed by whitespace, the table name by a
-   non-identifier character), so `"select x from devices"` fails while `"updated_at_ms"` or `"create_entry"` is not
-   SQL;
+   non-identifier character; one leading quote `"`, `` ` `` or `[` and a `main.` or `temp.` schema are skipped), so
+   `"select x from devices"` and `FROM "devices"` fail while `"updated_at_ms"` or `"create_entry"` is not SQL. A keyword
+   in lower or mixed case counts only in a literal that is SQL by rule 4, so `"sets come from records"` stays prose;
 4. SQL in a string literal outside `slices/db/**` and `slices/*/store.rs`: a literal that starts (after whitespace)
    with an upper-case statement keyword (`SELECT`, `INSERT`, `UPDATE`, `DELETE`, `REPLACE`, `WITH`, `CREATE`, `DROP`,
    `ALTER`, `PRAGMA`, `VACUUM`, `BEGIN`, `COMMIT`, `ROLLBACK`, `SAVEPOINT`, `RELEASE`) followed by whitespace or the
    literal's end, or with a statement's shape in any case (`select … from`, `insert into`, `insert or`,
    `replace into`, `update <x> set`, `delete from`, `create|drop|alter table|index|trigger|view`, `with <x> as (…`
-   then a statement, and `begin`, `commit`, `end`, `rollback`, `savepoint`, `release`, `vacuum`, `pragma` as the
-   first word), so `"Update the list"` stays prose; and `rusqlite` named outside those files (so `lock().execute(…)`
-   in a slice's `mod.rs` fails too);
+   then a statement, and with SQL around it: `begin [deferred|immediate|exclusive] [transaction]`, `commit`/`end
+   [transaction]`, `rollback [transaction] [to [savepoint] <name>]`, `savepoint <name>`, `release [savepoint] <name>`
+   each alone, `pragma <name>` then the end, `=` or `(`, `vacuum` alone or `vacuum into`; a `select` list of one item
+   or with `*`, `,` or `(`; `update <x> set` with an `=`), so `"Update the list"`, `"update a set by hiding it"`,
+   `"Select an exercise from the list"`, `"End of the list"` and `"Begin a session"` stay prose; and `rusqlite`
+   named outside those files (so `lock().execute(…)` in a slice's `mod.rs` fails too);
 5. `pub mod store` or `pub mod model` in a slice's `mod.rs`, or a `pub use store::<function>` there (a type such as
    `pub use store::DeviceRow` is fine);
 6. `seams` named anywhere in `server/src/` outside the slice that defines it;
