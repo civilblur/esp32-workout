@@ -181,9 +181,9 @@ test('erase_failed: logged out, with the plain note at the top of the form', asy
   expect(within(section()).getByText(words.eraseFailed)).toBeInTheDocument();
 });
 
-test('the env login: its line, no form and no LOG OUT', async () => {
+test('the env login: LOGIN says so, no form and no LOG OUT', async () => {
   await openHa({ ha: fakeHa({ status: () => Promise.resolve(status({ from_env: true })) }) });
-  expect(within(section()).getByText(words.envLine)).toBeInTheDocument();
+  expect(within(section()).getByText(words.logins.env)).toBeInTheDocument();
   expect(within(section()).queryByRole('button', { name: words.logOut })).toBeNull();
   expect(screen.queryByRole('form', { name: words.loginForm })).toBeNull();
 });
@@ -199,7 +199,7 @@ test.each([
   await openHa({ ha: fakeHa({ status: () => Promise.resolve(reply) }) });
   expect(within(section()).getByRole('alert')).toHaveTextContent(new RegExp(`^${reason}$`));
   expect(within(section()).getByText(fix)).toBeInTheDocument();
-  expect(screen.queryByRole('form', { name: words.loginForm })).toBeNull();
+  // Only TRY AGAIN's refusals keep the form behind SWITCH USER; the others open it (HaLogin.test.tsx).
   expect(within(section()).queryByText(words.logInFirst)).toBeNull();
   expect(picker(words.mediaPlayer)).toBeDisabled();
 });

@@ -62,6 +62,9 @@ pub struct Script {
     pub forget_flows: bool,
     /// `POST /auth/token` records the call, then waits for this before answering.
     pub token_gate: Option<Arc<Notify>>,
+    /// A login flow step (`POST /auth/login_flow/{id}`) waits for this before it is recorded and answered (so the
+    /// script can change while it waits).
+    pub flow_gate: Option<Arc<Notify>>,
     /// A refresh grant decides its answer, then waits for this before sending it (so the session file can change
     /// while a refresh that will succeed is on its way).
     pub refresh_gate: Option<Arc<Notify>>,
@@ -105,6 +108,7 @@ impl Default for Script {
             code_unavailable: 0,
             forget_flows: false,
             token_gate: None,
+            flow_gate: None,
             refresh_gate: None,
             refresh_answers: VecDeque::new(),
             refresh_expires_in: EXPIRES_IN_S,
@@ -172,6 +176,8 @@ struct Inner {
     /// The access tokens Home Assistant takes now (`ACCESS_TOKEN` and those refreshes handed out).
     access_tokens: Vec<String>,
     refreshes: u32,
+    /// Login flow steps that came to `flow_gate`.
+    flow_steps_gated: u32,
     ws: WsLog,
     /// The live socket's control channel.
     ctl: Option<mpsc::UnboundedSender<Ctl>>,
@@ -256,6 +262,11 @@ impl FakeHa {
             .into_iter()
             .filter(|c| c.path == path)
             .collect()
+    }
+
+    /// Login flow steps that came to `Script::flow_gate` (they wait there until it is notified).
+    pub fn flow_steps_gated(&self) -> u32 {
+        self.fake.inner.lock().unwrap().flow_steps_gated
     }
 
     /// The refresh grants `/auth/token` got.
@@ -370,6 +381,16 @@ async fn flow_step(
     Path(id): Path<String>,
     Json(body): Json<Value>,
 ) -> Response {
+    let gate = fake.with(|inner| {
+        let gate = inner.script.flow_gate.clone();
+        if gate.is_some() {
+            inner.flow_steps_gated += 1;
+        }
+        gate
+    });
+    if let Some(gate) = gate {
+        gate.notified().await;
+    }
     fake.with(|inner| flow_step_in(inner, id, body))
 }
 

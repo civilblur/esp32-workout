@@ -66,8 +66,8 @@ async fn main() -> Result<(), Box<dyn Error>> {
     // The Home Assistant connection task: connects now when there is a session file, and after every login. Only the
     // web app uses it; the device never goes through the server for Home Assistant.
     state.start_ha();
-    // The env login (when set and no session file of that Home Assistant and user): in the background, so a Home
-    // Assistant that starts after the server is waited for.
+    // The env login (when set, no web login saved and no session file of that Home Assistant and user): in the
+    // background, so a Home Assistant that starts after the server is waited for.
     let (ha, ha_clock) = (state.ha.clone(), state.clock.clone());
     tokio::spawn(async move { ha.env_login_at_start(&*ha_clock).await });
     axum::serve(listener, router(state))

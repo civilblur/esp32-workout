@@ -18,6 +18,29 @@ pub struct HaSessionFile {
     pub access_token: Secret,
     pub refresh_token: Secret,
     pub expires_at_ms: i64,
+    /// Which login made it. A file from before this field reads as `Env`: until then, with the env login set, the
+    /// file was always the env login's (and without it, which one made it doesn't matter).
+    #[serde(default)]
+    pub made_by: MadeBy,
+}
+
+/// Which login made the session file (GLOSSARY "Web Home Assistant login"): typed in the web app, or the env login
+/// from the server's settings. A web login wins over the env login while its file is kept.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum MadeBy {
+    #[default]
+    Env,
+    Web,
+}
+
+impl MadeBy {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            MadeBy::Env => "env",
+            MadeBy::Web => "web",
+        }
+    }
 }
 
 /// `None` when there is no file. A file that is not a session is an error.

@@ -78,8 +78,10 @@ WORKOUTD_HA_PASSWORD=<password>
 
 All three, or none. Put a value holding `$` or `#` in single quotes. Apply a change with
 `docker compose -f server/compose.yaml up -d` (`restart` does not read the file again). Settings → HOME ASSISTANT then
-says the login is from the server's settings, with no log in or log out. A user with two-factor login can't be used. A
-refused login is not tried again until the server restarts; an unreachable Home Assistant is retried.
+says the login is the server's, with no log out. A user with two-factor login can't be used here. To use another
+account without changing the file, SWITCH USER in Settings: that web login wins over the env login, also
+after a restart, until its LOG OUT, which goes back to the env login. A refused login is not tried again until the
+server restarts or TRY AGAIN; an unreachable Home Assistant is retried.
 
 **Use the IP address.** Inside Docker on the Mac, `homeassistant.local` may not resolve (multicast doesn't reach the
 container): give the address, such as `http://192.168.1.20:8123`.

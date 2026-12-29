@@ -11,7 +11,7 @@ function client(...replies: FakeReply[]) {
 
 afterEach(() => resetServerClockForTest());
 
-const status = { status: 'connected', url: 'http://192.168.1.20:8123', username: 'anna', from_env: false, env_error: null };
+const status = { status: 'connected', url: 'http://192.168.1.20:8123', username: 'anna', from_env: false, env_login: false, env_username: null, env_login_blocked: false, env_error: null };
 
 test('every Home Assistant route has its method, path and body', async () => {
   const { ha, calls } = client(

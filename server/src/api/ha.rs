@@ -82,7 +82,10 @@ pub async fn logout(
     auth: AccountAuth,
     State(state): State<AppState>,
 ) -> Result<StatusCode, ApiError> {
-    state.ha.logout(&web(&state, &auth), &*state.clock).await?;
+    state
+        .ha
+        .logout(&web(&state, &auth), state.clock.clone())
+        .await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
