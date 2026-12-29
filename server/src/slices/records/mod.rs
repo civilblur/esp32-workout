@@ -171,6 +171,14 @@ impl Records {
         })
         .map_err(WriteError::Refused)?;
         if check_shape {
+            // A plan with nothing to write (a repeated call, say) is answered, not refused: nothing is stored or told.
+            if writes.is_empty() {
+                let db_id = db::db_id_in(&tx)?;
+                return Ok(WebWriteResponse {
+                    records: Vec::new(),
+                    db_id,
+                });
+            }
             model::validate_web(&writes).map_err(WriteError::Invalid)?;
         }
         let writer = db::server_writer_in(&tx)?;
@@ -415,6 +423,37 @@ mod tests {
         assert_eq!(out.records.len(), 1);
         assert_eq!(out.records[0].change_no, stored.change_no + 1);
         assert_eq!(out.records[0], r.get(&id(1)).unwrap().unwrap());
+    }
+
+    #[test]
+    fn edit_with_an_empty_plan_stores_and_tells_nothing() {
+        let r = records();
+        r.push(&pushed("exercise", 1, 1, json!({"name": "Row"})))
+            .unwrap();
+        let mut rx = r.subscribe_changes();
+        rx.borrow_and_update();
+        let (before, count) = (r.max_change_no().unwrap(), r.count().unwrap());
+        let out = r.edit(&live(), |_| Ok(Vec::new())).unwrap();
+        assert!(out.records.is_empty());
+        assert_eq!(out.db_id, r.changes(0, 1, None).unwrap().db_id);
+        assert_eq!(
+            (r.max_change_no().unwrap(), r.count().unwrap()),
+            (before, count)
+        );
+        assert!(!rx.has_changed().unwrap());
+        // The web's own batch still may not be empty.
+        let empty = WebWriteRequest {
+            records: Vec::new(),
+        };
+        match r.write_web(&empty, &live()) {
+            Err(WriteError::Invalid(inv)) => assert_eq!(inv.code, "empty_batch"),
+            other => panic!("expected empty_batch, got {other:?}"),
+        }
+        // And an ended credential is refused before the plan runs.
+        assert!(matches!(
+            r.edit(&TestWho::ended(), |_| Ok(Vec::new())),
+            Err(WriteError::Unauthorized)
+        ));
     }
 
     #[test]
