@@ -546,7 +546,7 @@ COPY(boot_safe_detail, "Started with display and touch only", "Started with disp
 COPY(ha_stats_need_admin, "Stats in Home Assistant need an administrator user", "Stats in Home Assistant need an administrator user", "Stats in Home Assistant need an administrator user")
 COPY(ha_sensor_last_session, "Last workout", "Last workout", "Last workout")
 COPY(ha_sensor_week, "Workouts this week", "Workouts this week", "Workouts this week")
-// Settings → TRAINING's Alarm stops after (GLOSSARY "Alarm stops after"): its values are unit_seconds and never.
+// Settings → TRAINING's Alarm stops after (GLOSSARY "Alarm stops after"): its values are unit_seconds (5, 10, 30).
 COPY(alarm_stops_after, "Alarm stops after", "Alarm stops after", "Alarm stops after")
 // Settings → HOME ASSISTANT → Rest alarm on Home Assistant (RestAlarm.dc.html; GLOSSARY "Rest alarm on Home
 // Assistant", "Rest alarm"): the row's and the page's title; the row's value (off, ha_notify, rest_alarm_speaker, or
