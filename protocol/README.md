@@ -146,6 +146,19 @@ transaction.
   old set and writes a new one with `corrects`.
 - A **new** `set` (base 0) has a `weight_g` that is an integer 0–500000 and `reps` an integer 0–100, else 422
   `invalid_record` `bad_set`. Only web writes check this; a device push is never refused for it.
+- **Content rules** (the records owner's, for web writes and the MCP endpoint's, never a device push): every string
+  at any depth holds no control character (only `\n`, in an exercise's `how` and an exercise's or routine's `note`),
+  else 422 `invalid_record` `bad_text`; an `exercise` has `name` text of 1–40 bytes, `short` null or at most 5
+  characters, `note` at most 160 bytes, `primary` null or a muscle group, `secondary` distinct muscle groups without
+  `primary`, `equipment` one of the four, `dumbbells` null or 1–10, `weight_g` 0–500000, `sets` 1–10, `reps` 1–100,
+  `rest_s` 0–600, `picture_upload` and `handle_id` null or 32 hex; a `routine` has `name` 1–40 bytes, `short` as
+  above, `type` 1–32 bytes, `note` at most 160 bytes, `items` at most 50, each `{"exercise_id": <32 hex>, …}` with
+  `sets`, `reps`, `rest_s` in those ranges when present, or `{"variant_block":true}` at most once, and `variants` at
+  most 9 lists of at most 50 such exercise items, non-empty ones only with a block; a `rotation`'s `routine_ids` are
+  at most 20 distinct 32-hex ids. Else 422 `invalid_record` `bad_value`. Both carry `field`, the top-level data key:
+  `{"error":"invalid_record","detail":"bad_text","index":0,"field":"name"}`. A key whose value equals the stored
+  version's is not checked (a record stored before these rules, or by the board, stays editable), a rule between
+  two keys (`primary`/`secondary`, `items`/`variants`) runs when either changed, and an absent key is not checked.
 - Web writes reach the devices through the normal pull: a device's `exclude_writer` is its own writer, never the
   server's.
 
@@ -163,7 +176,9 @@ Checks run in this order and the first fault is returned:
 3. record count: 0 → 422 `empty_batch`; more than 100 → 413 `batch_too_large`;
 4. each record by index: `bad_id`, `bad_kind`, `bad_data`, `data_too_large`, `data_too_deep`, `bad_how`, `bad_set`,
    `bad_base`, `duplicate_id`, as 422 `{"error":"invalid_record","detail":"<code>","index":N}`;
-5. against the store, by index (a repeated write passes): 409 `{"error":"stale","detail":"the record changed since it was read","index":N}`;
+5. the content rules, by index, against the stored version: 422 `invalid_record` `bad_text`, `bad_value` with
+   `index` and `field`;
+6. against the store, by index (a repeated write passes): 409 `{"error":"stale","detail":"the record changed since it was read","index":N}`;
    422 `invalid_record` `kind_mismatch`, then `logged_record`, with `index`.
 
 | code in `detail` | meaning |
@@ -179,6 +194,8 @@ Checks run in this order and the first fault is returned:
 | `duplicate_id` | the id is earlier in the batch |
 | `kind_mismatch` | the id is stored with another kind |
 | `logged_record` | the id is a stored `set` whose `data` would change, or a stored `session` whose `data` would change outside `variant` and `rest` |
+| `bad_text` | a changed key's text holds a control character (`field` names the key) |
+| `bad_value` | a changed key is outside its content rule (`field` names the key) |
 
 ## MCP tokens
 

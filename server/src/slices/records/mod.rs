@@ -103,7 +103,8 @@ impl Records {
 
     /// The board's batch (R10–R13): today's checks in their order, then under one lock the server's writer refused
     /// and the batch stored all or nothing. No credential re-check (spec G2). `server_time_ms` is the `now` read at
-    /// the start.
+    /// the start. The content rules (`check_content`) are never run here (spec Q6): a refused board record would stay
+    /// in the board's journal and never sync, against "never lose a logged set".
     pub fn push(&self, req: &PushRequest) -> Result<PushResponse, PushError> {
         model::validate_push(req).map_err(PushError::Invalid)?;
         let now = self.clock.now_ms();
@@ -114,6 +115,7 @@ impl Records {
                 code: "bad_writer",
                 index: None,
                 detail: "writer is reserved for the server".into(),
+                field: None,
             }));
         }
         let db_id = db::db_id_in(&conn)?;
@@ -180,6 +182,21 @@ impl Records {
                 });
             }
             model::validate_web(&writes).map_err(WriteError::Invalid)?;
+        }
+        // The content rules (web and MCP writes, never a push: spec Q6), against the stored version of each record,
+        // after every shape check and before the store's own checks (stale, kind, logged record).
+        for (index, w) in writes.iter().enumerate() {
+            let stored = store::get(&tx, &w.id)?.filter(|s| s.record.kind == w.kind);
+            model::check_content(&w.kind, &w.data, stored.as_ref().map(|s| &s.record.data))
+                .map_err(|f| {
+                    WriteError::Invalid(Invalid {
+                        status: 422,
+                        code: f.code,
+                        index: Some(index),
+                        detail: f.detail,
+                        field: Some(f.field),
+                    })
+                })?;
         }
         let writer = db::server_writer_in(&tx)?;
         let db_id = db::db_id_in(&tx)?;

@@ -279,8 +279,11 @@ checked, as today: the web and the board may leave any key out.
   block.
 - `rotation`: `routine_ids` ≤ 20 distinct 32-hex ids.
 - Faults: 422 `invalid_record` with `detail` `bad_text` (a control character) or `bad_value` (a field outside its
-  rule), its `index`, and a new key `field` naming the top-level key. Checked after `bad_set` and before `bad_base`
-  in the fault order. The limits are the web editors' (`exerciseDraft.ts`, `routineDraft.ts`), confirmed against the
+  rule), its `index`, and a new key `field` naming the top-level key. Checked under the records lock against the
+  stored version, after every shape check of the batch and before `stale` (plan 2 Task 4 ruling: the rules need the
+  stored version, the shape checks run before the lock). In a two-key rule the fault names the key that changed
+  (`primary`, `items` first when both did). Item `sets`, `reps`, `rest_s` are checked when present; a variant block
+  with no variants passes (the board and web write none, the board reads it). The limits are the web editors' (`exerciseDraft.ts`, `routineDraft.ts`), confirmed against the
   board's codecs in the task; every seed record passes them (a test).
 
 ## MCP endpoint (plan 2)
