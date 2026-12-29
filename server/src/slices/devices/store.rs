@@ -13,7 +13,7 @@ pub struct DeviceRow {
     pub revoked: bool,
 }
 
-pub fn create(
+pub(super) fn create(
     c: &Connection,
     name: &str,
     token_hash: &str,
@@ -27,7 +27,7 @@ pub fn create(
 }
 
 /// The id of the device with this token hash, unless revoked.
-pub fn by_token(c: &Connection, token_hash: &str) -> Result<Option<i64>, StoreError> {
+pub(super) fn by_token(c: &Connection, token_hash: &str) -> Result<Option<i64>, StoreError> {
     Ok(c.query_row(
         "SELECT id FROM devices WHERE token_hash = ?1 AND revoked_at_ms IS NULL",
         [token_hash],
@@ -36,14 +36,14 @@ pub fn by_token(c: &Connection, token_hash: &str) -> Result<Option<i64>, StoreEr
     .optional()?)
 }
 
-pub fn name(c: &Connection, id: i64) -> Result<Option<String>, StoreError> {
+pub(super) fn name(c: &Connection, id: i64) -> Result<Option<String>, StoreError> {
     Ok(
         c.query_row("SELECT name FROM devices WHERE id = ?1", [id], |r| r.get(0))
             .optional()?,
     )
 }
 
-pub fn touch(c: &Connection, id: i64, now_ms: i64) -> Result<(), StoreError> {
+pub(super) fn touch(c: &Connection, id: i64, now_ms: i64) -> Result<(), StoreError> {
     c.execute(
         "UPDATE devices SET last_seen_ms = ?1 WHERE id = ?2",
         params![now_ms, id],
@@ -51,7 +51,7 @@ pub fn touch(c: &Connection, id: i64, now_ms: i64) -> Result<(), StoreError> {
     Ok(())
 }
 
-pub fn list(c: &Connection) -> Result<Vec<DeviceRow>, StoreError> {
+pub(super) fn list(c: &Connection) -> Result<Vec<DeviceRow>, StoreError> {
     let mut st = c.prepare(
         "SELECT id, name, created_at_ms, last_seen_ms, revoked_at_ms IS NOT NULL \
          FROM devices ORDER BY id",
@@ -69,7 +69,7 @@ pub fn list(c: &Connection) -> Result<Vec<DeviceRow>, StoreError> {
 }
 
 /// The device exists and is not revoked.
-pub fn is_live(c: &Connection, id: i64) -> Result<bool, StoreError> {
+pub(super) fn is_live(c: &Connection, id: i64) -> Result<bool, StoreError> {
     Ok(c.query_row(
         "SELECT COUNT(*) FROM devices WHERE id = ?1 AND revoked_at_ms IS NULL",
         [id],
@@ -78,7 +78,7 @@ pub fn is_live(c: &Connection, id: i64) -> Result<bool, StoreError> {
 }
 
 /// False when no such device. Revoking twice keeps the first revocation time.
-pub fn revoke(c: &Connection, id: i64, now_ms: i64) -> Result<bool, StoreError> {
+pub(super) fn revoke(c: &Connection, id: i64, now_ms: i64) -> Result<bool, StoreError> {
     c.execute(
         "UPDATE devices SET revoked_at_ms = ?1 WHERE id = ?2 AND revoked_at_ms IS NULL",
         params![now_ms, id],

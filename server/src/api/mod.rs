@@ -4,7 +4,7 @@ use crate::ha::HaState;
 use crate::ha::client::HaHandle;
 use crate::protocol::{MAX_BODY_BYTES, MAX_HA_OPTIONS_BYTES, MAX_PICTURE_BYTES};
 use crate::slices::accounts::Accounts;
-use crate::slices::devices::pairing::Pairing;
+use crate::slices::devices::Devices;
 use crate::slices::records::Records;
 use crate::slices::streams::Streams;
 use crate::store::Store;
@@ -37,7 +37,8 @@ pub struct AppState {
     /// The owner of `records` and the changes channel.
     pub records: Arc<Records>,
     pub clock: Arc<dyn Clock>,
-    pub pairing: Arc<Pairing>,
+    /// Owner of devices and the pairing code.
+    pub devices: Arc<Devices>,
     /// The open changes channel streams.
     pub streams: Arc<Streams>,
     /// Owner of accounts and web sessions, the login limiter and the setup token.
@@ -67,12 +68,13 @@ impl AppState {
             std::env::var("WORKOUTD_SETUP_TOKEN").ok(),
         )
         .expect("accounts open");
+        let devices = Arc::new(Devices::new(store.clone(), clock.clone(), streams.clone()));
         AppState {
             records: Arc::new(records),
             accounts: Arc::new(accounts),
             store,
             clock,
-            pairing: Arc::new(Pairing::new()),
+            devices,
             streams,
             ha_client: ha.connection.clone(),
             ha: Arc::new(ha),

@@ -4,11 +4,11 @@ use super::AppState;
 use super::extract::{JsonBody, QueryParams};
 use crate::api::auth::AnyAuth;
 use crate::api::error::ApiError;
-use crate::auth::DeviceAuth;
 use crate::ids::is_id;
 use crate::protocol::{
     ChangesResponse, Invalid, PULL_DEFAULT, PULL_MAX, PushRequest, PushResponse,
 };
+use crate::slices::devices::DeviceAuth;
 use crate::slices::records::PushError;
 use crate::store::ha_options;
 use axum::Json;

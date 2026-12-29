@@ -3,7 +3,7 @@
 use rand::Rng;
 use std::sync::Mutex;
 
-pub const CODE_MS: i64 = 600_000;
+pub(super) const CODE_MS: i64 = 600_000;
 const MAX_WRONG: u32 = 5;
 
 struct ActiveCode {
@@ -15,7 +15,7 @@ struct ActiveCode {
 }
 
 #[derive(Default)]
-pub struct Pairing {
+pub(super) struct Pairing {
     active: Mutex<Option<ActiveCode>>,
 }
 
@@ -29,12 +29,12 @@ fn same(a: &str, b: &str) -> bool {
 }
 
 impl Pairing {
-    pub fn new() -> Pairing {
+    pub(super) fn new() -> Pairing {
         Pairing::default()
     }
 
     /// A new 6-digit code, replacing any older one; returns it with its expiry.
-    pub fn issue(&self, session_hash: &str, now_ms: i64) -> (String, i64) {
+    pub(super) fn issue(&self, session_hash: &str, now_ms: i64) -> (String, i64) {
         let code = format!("{:06}", rand::rng().random_range(0..1_000_000));
         let expires = now_ms + CODE_MS;
         let mut a = self.active.lock().unwrap_or_else(|e| e.into_inner());
@@ -49,7 +49,7 @@ impl Pairing {
 
     /// The right code is consumed and names the session that issued it; the caller checks that the session is
     /// still live. A wrong code counts; the 5th wrong one voids the code.
-    pub fn redeem(&self, code: &str, now_ms: i64) -> Option<String> {
+    pub(super) fn redeem(&self, code: &str, now_ms: i64) -> Option<String> {
         let mut a = self.active.lock().unwrap_or_else(|e| e.into_inner());
         let active = a.as_mut()?;
         if now_ms > active.expires_at_ms {

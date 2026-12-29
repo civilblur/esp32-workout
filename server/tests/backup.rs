@@ -6,7 +6,6 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use workoutd::config::Config;
 use workoutd::slices::db::backup::{Backup, backup_if_changed, backup_once, private_files, prune};
-use workoutd::slices::devices::store as devices;
 use workoutd::slices::records::seams::{apply_versions, seed_records};
 use workoutd::store::Store;
 use workoutd::store::ha_options;
@@ -298,6 +297,45 @@ mod accounts {
     }
 }
 
+/// The device rows the bookkeeping tests need, as `slices::devices`' store writes them.
+mod devices {
+    use rusqlite::{Connection, params};
+
+    pub fn create(c: &Connection, name: &str, token_hash: &str, at: i64) -> i64 {
+        c.execute(
+            "INSERT INTO devices (name, token_hash, created_at_ms) VALUES (?1, ?2, ?3)",
+            params![name, token_hash, at],
+        )
+        .unwrap();
+        c.last_insert_rowid()
+    }
+
+    pub fn by_token(c: &Connection, token_hash: &str) -> i64 {
+        c.query_row(
+            "SELECT id FROM devices WHERE token_hash = ?1 AND revoked_at_ms IS NULL",
+            [token_hash],
+            |r| r.get(0),
+        )
+        .unwrap()
+    }
+
+    pub fn touch(c: &Connection, id: i64, now_ms: i64) {
+        c.execute(
+            "UPDATE devices SET last_seen_ms = ?1 WHERE id = ?2",
+            params![now_ms, id],
+        )
+        .unwrap();
+    }
+
+    pub fn revoke(c: &Connection, id: i64, now_ms: i64) {
+        c.execute(
+            "UPDATE devices SET revoked_at_ms = ?1 WHERE id = ?2 AND revoked_at_ms IS NULL",
+            params![now_ms, id],
+        )
+        .unwrap();
+    }
+}
+
 /// A store with an account, a device, a web session and Home Assistant options, so the bookkeeping columns are there.
 fn store_with_everything(dir: &std::path::Path) -> Arc<Store> {
     let store = Arc::new(Store::open(&dir.join("workout.db")).unwrap());
@@ -305,7 +343,7 @@ fn store_with_everything(dir: &std::path::Path) -> Arc<Store> {
         let c = store.lock();
         let account = accounts::create(&c, "owner", "phc-hash", T0).unwrap();
         accounts::create_session(&c, account, "session-1", T0 + 1000);
-        devices::create(&c, "kitchen", "device-token-hash", T0).unwrap();
+        devices::create(&c, "kitchen", "device-token-hash", T0);
         ha_options::put(&c, r#"{"light":"light.gym"}"#, T0).unwrap();
     }
     store
@@ -376,9 +414,9 @@ fn a_data_change_is_written() {
     written(backup_if_changed(&store, &backups, "2026-12-26").unwrap());
     accounts::create(&store.lock(), "guest", "phc-hash", T0);
     written(backup_if_changed(&store, &backups, "2026-12-27").unwrap());
-    let id = devices::create(&store.lock(), "garage", "other-token-hash", T0).unwrap();
+    let id = devices::create(&store.lock(), "garage", "other-token-hash", T0);
     written(backup_if_changed(&store, &backups, "2026-12-28").unwrap());
-    devices::revoke(&store.lock(), id, T0 + 5).unwrap();
+    devices::revoke(&store.lock(), id, T0 + 5);
     written(backup_if_changed(&store, &backups, "2026-12-29").unwrap());
     let (_, _) = pictures::put(&store.lock(), &[0xFF, 0xD8, 0xFF, 0xD9], T0).unwrap();
     written(backup_if_changed(&store, &backups, "2026-12-30").unwrap());
@@ -394,8 +432,8 @@ fn a_bookkeeping_change_is_skipped() {
 
     {
         let c = store.lock();
-        let device = devices::by_token(&c, "device-token-hash").unwrap().unwrap();
-        devices::touch(&c, device, T0 + 60_000).unwrap();
+        let device = devices::by_token(&c, "device-token-hash");
+        devices::touch(&c, device, T0 + 60_000);
         let account = accounts::find(&c, "owner").unwrap();
         accounts::create_session(&c, account, "session-2", T0 + 9000);
         accounts::purge_expired_sessions(&c, T0 + 5000);

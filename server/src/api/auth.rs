@@ -3,9 +3,9 @@
 
 use super::AppState;
 use crate::api::error::ApiError;
-use crate::auth::{DeviceAuth, device_from};
 use crate::slices::accounts::{SESSION_MS, WebSession};
 use crate::slices::db::{Credential, Reader, StoreError};
+use crate::slices::devices::DeviceAuth;
 use axum::extract::FromRequestParts;
 use axum::http::request::Parts;
 use axum::http::{HeaderMap, header};
@@ -71,6 +71,17 @@ pub enum AnyAuth {
     Device(DeviceAuth),
 }
 
+fn device_from(parts: &Parts, state: &AppState) -> Result<DeviceAuth, ApiError> {
+    let token = bearer(&parts.headers).ok_or_else(ApiError::unauthorized)?;
+    if !is_token(token) {
+        return Err(ApiError::unauthorized());
+    }
+    state
+        .devices
+        .authenticate(token)?
+        .ok_or_else(ApiError::unauthorized)
+}
+
 fn account_from(parts: &Parts, state: &AppState) -> Result<WebSession, ApiError> {
     let token = cookie_value(&parts.headers, SESSION_COOKIE).ok_or_else(ApiError::unauthorized)?;
     if !is_token(&token) {
@@ -86,6 +97,13 @@ impl FromRequestParts<AppState> for WebSession {
     type Rejection = ApiError;
     async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, ApiError> {
         account_from(parts, state)
+    }
+}
+
+impl FromRequestParts<AppState> for DeviceAuth {
+    type Rejection = ApiError;
+    async fn from_request_parts(parts: &mut Parts, state: &AppState) -> Result<Self, ApiError> {
+        device_from(parts, state)
     }
 }
 

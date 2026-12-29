@@ -44,7 +44,7 @@ fn same_origin(headers: &HeaderMap) -> bool {
 /// Takes a place in the hub; the owner checks the credential again under the store lock.
 fn open_place(state: &AppState, auth: &AnyAuth) -> Result<Place, ApiError> {
     let (owner, who): (Owner, &dyn Credential) = match auth {
-        AnyAuth::Device(d) => (Owner::Device(d.device_id), d),
+        AnyAuth::Device(d) => (Owner::Device(d.device_id()), d),
         AnyAuth::Account(a) => (Owner::Session(a.session_hash().to_string()), a),
     };
     state.streams.open(owner, who).map_err(|e| match e {
