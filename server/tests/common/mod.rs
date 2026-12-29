@@ -354,3 +354,44 @@ impl Drop for Frozen {
         self.0.take();
     }
 }
+
+/// Every row of `protocol/README.md` "Endpoints" as `(method, path)`, the path's parameters filled with values the
+/// router accepts (`{username}` → `nobody`; `{id}` → `1` under `/devices/`, else 32 × `a`; the sound → `chime/1.wav`)
+/// and the query dropped.
+pub fn documented_endpoints() -> Vec<(axum::http::Method, String)> {
+    let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../protocol/README.md");
+    let text = std::fs::read_to_string(path).unwrap();
+    let mut out = Vec::new();
+    let mut in_table = false;
+    for line in text.lines() {
+        if line.starts_with("## ") {
+            in_table = line.trim() == "## Endpoints";
+            continue;
+        }
+        if !in_table {
+            continue;
+        }
+        let Some(cell) = line.strip_prefix("| `") else {
+            continue;
+        };
+        let Some(end) = cell.find('`') else { continue };
+        let words = &cell[..end];
+        let Some((method, path)) = words.split_once(' ') else {
+            continue;
+        };
+        if !matches!(method, "GET" | "POST" | "PUT" | "DELETE") {
+            continue;
+        }
+        let path = path.split('?').next().unwrap();
+        let path = path
+            .replace("{sound}/{seconds}.wav", "chime/1.wav")
+            .replace("{username}", "nobody");
+        let path = if path.starts_with("/api/v1/devices/") {
+            path.replace("{id}", "1")
+        } else {
+            path.replace("{id}", &"a".repeat(32))
+        };
+        out.push((method.parse().unwrap(), path));
+    }
+    out
+}
