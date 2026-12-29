@@ -464,8 +464,15 @@ export const copy = {
     logOutTitle: 'Log out of Home Assistant?',
     logOutBody:
       'Music and trigger buttons stop in the web app for everyone until someone logs in again. The device keeps its own login. Your choices are kept.',
-    envLine:
-      'Set on the server by WORKOUTD_HA_URL, WORKOUTD_HA_USERNAME and WORKOUTD_HA_PASSWORD. To log in as someone else, change them and restart the server.',
+    /** Which login is in use, while the server's settings hold one (GLOSSARY "Web Home Assistant login"). */
+    login: 'LOGIN',
+    logins: { env: 'Server settings', web: 'Web app' },
+    /** Opens the login form over the server's settings login; a login made there wins until LOG OUT. */
+    switchUser: 'SWITCH USER',
+    switchHint: "Replaces the server's settings login for everyone using the web app, until LOG OUT.",
+    logOutToEnvTitle: "Go back to the server's settings login?",
+    logOutToEnvBody: (user: string) =>
+      `The server logs in again as ${user}. The device keeps its own login. Your choices are kept.`,
     /** Why the server's env login failed (its `env_error`), and what to do about it. */
     envReasons: {
       wrong_login: 'Wrong user name or password',
@@ -477,9 +484,8 @@ export const copy = {
       save_failed: 'Login not saved',
       other: 'Home Assistant refused the login',
     },
-    envFixLogin: 'Change WORKOUTD_HA_USERNAME and WORKOUTD_HA_PASSWORD on the server, then restart the server.',
-    envFixTwoFactor:
-      'Remove WORKOUTD_HA_URL, WORKOUTD_HA_USERNAME and WORKOUTD_HA_PASSWORD from the server and restart it, then log in here.',
+    envFixLogin: 'Log in below, or change WORKOUTD_HA_USERNAME and WORKOUTD_HA_PASSWORD on the server and restart it.',
+    envFixTwoFactor: 'Log in below; Home Assistant asks for the code there.',
     envFixUrl:
       'If Home Assistant was blocked or down, try again. Otherwise check WORKOUTD_HA_URL on the server (for a .local name, try its IP address), then restart the server.',
     envFixBadUrl: 'Set WORKOUTD_HA_URL to an address such as http://192.168.1.20:8123, then restart the server.',

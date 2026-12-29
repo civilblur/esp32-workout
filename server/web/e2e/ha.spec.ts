@@ -68,6 +68,9 @@ const reply = (over: Partial<HaStatusReply> = {}): HaStatusReply => ({
   from_env: false,
   env_error: null,
   ...over,
+  // The env login in use means one is set.
+  env_login: over.env_login ?? over.from_env ?? false,
+  env_username: over.env_username ?? null,
 });
 const LOGGED_OUT = reply({ status: 'logged_out', url: null, username: null });
 
@@ -409,7 +412,7 @@ test.describe('Settings → HOME ASSISTANT', () => {
 
   test('the env login, and the env login refused', async ({ page }) => {
     await open(page, reply({ from_env: true }));
-    await expect(section(page).getByText(words.envLine)).toBeVisible();
+    await expect(section(page).getByText(words.logins.env)).toBeVisible();
     await topShot(page, 'env-login');
     await open(page, reply({ status: 'logged_out', from_env: true, env_error: 'wrong_login' }));
     await expect(section(page).getByText(words.envReasons.wrong_login)).toBeVisible();
@@ -422,6 +425,27 @@ test.describe('Settings → HOME ASSISTANT', () => {
     await open(page, reply({ status: 'logged_out', from_env: true, env_error: 'tls_untrusted' }));
     await expect(section(page).getByText(words.envFixCertificate)).toBeVisible();
     await topShot(page, 'env-refused-certificate');
+  });
+
+  test('SWITCH USER over the env login, the web login in its place, and LOG OUT back to it', async ({ page }) => {
+    await open(page, reply({ from_env: true, username: 'server', env_username: 'server' }));
+    await section(page).getByRole('button', { name: words.switchUser }).click();
+    const form = section(page).getByRole('form', { name: words.loginForm });
+    await expect(form).toBeVisible();
+    await expect(form.getByLabel(words.url)).toHaveValue('http://192.168.1.20:8123');
+    await topShot(page, 'env-switch');
+    await open(page, reply({ env_login: true, env_username: 'server' }));
+    await expect(section(page).getByText(words.logins.web)).toBeVisible();
+    await topShot(page, 'web-over-env');
+    await section(page).getByRole('button', { name: words.logOut }).click();
+    await expect(page.getByRole('alertdialog', { name: words.logOutToEnvTitle })).toContainText(
+      words.logOutToEnvBody('server'),
+    );
+    await shot(page, 'settings', 'log-out-to-env');
+    await open(page, reply({ status: 'logged_out', from_env: true, username: 'server', env_error: 'two_factor' }));
+    await expect(section(page).getByText(words.envFixTwoFactor)).toBeVisible();
+    await expect(section(page).getByRole('form', { name: words.loginForm })).toBeVisible();
+    await topShot(page, 'env-two-factor');
   });
 
   test("TRY AGAIN when the env login can't reach Home Assistant", async ({ page }) => {

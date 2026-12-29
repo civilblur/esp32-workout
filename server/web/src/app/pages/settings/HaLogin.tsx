@@ -1,7 +1,10 @@
 /**
  * HOME ASSISTANT's login (`WebSettings.dc.html`, the `ha` states): who the server is logged in as with LOG OUT, the env
- * login's line or why it was refused, or the LOG IN form and its TWO-FACTOR CODE step. These act at once; they are not
- * edits under SAVE. The password lives only in its field until LOG IN sends it.
+ * login's line or why it was refused, or the LOG IN form and its TWO-FACTOR CODE step. Which login is in use is said:
+ * LOGIN says the env login ("Server settings", with SWITCH USER, which opens the form under it; refused for a reason the
+ * server's settings must fix, the form is open at once) or a web login over it ("Web app"; its LOG OUT goes back to the
+ * env login). These act at once; they are not edits under SAVE. The password lives only in its field until
+ * LOG IN sends it.
  */
 import { useState, type FormEvent } from 'react';
 
@@ -48,7 +51,11 @@ export function HaLogin({ state }: { state: HaStatusState }) {
   const phone = useSbWidth() === 'phone';
   const { reply } = state;
   const [step, setStep] = useState<'form' | 'code'>('form');
+  /** The login form is open under the env login (SWITCH USER). */
+  const [switching, setSwitching] = useState(false);
   const [url, setUrl] = useState('');
+  /** URL was typed in; until then, over the env login, it shows the env login's (most often the same Home Assistant). */
+  const [urlTyped, setUrlTyped] = useState(false);
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [code, setCode] = useState('');
@@ -75,9 +82,12 @@ export function HaLogin({ state }: { state: HaStatusState }) {
   // The status never came: say so, with RETRY; nothing else can be shown.
   if (!reply) return state.failed ? <OfflineNotice onRetry={() => void state.reload()} /> : null;
 
+  const formUrl = urlTyped || !reply.from_env ? url : (reply.url ?? '');
+
   /** The login is over (logged in, or refused in a way that ends it): read where it stands now. */
   const settled = async () => {
     setStep('form');
+    setSwitching(false);
     setCode('');
     setCodeProblem(null);
     await state.reload();
@@ -90,17 +100,14 @@ export function HaLogin({ state }: { state: HaStatusState }) {
     setLine(null);
     setNote(null);
     try {
-      const { result } = await ha.login(url.trim(), username, password);
+      const { result } = await ha.login(formUrl.trim(), username, password);
       if (result === 'two_factor') {
         setStep('code');
         setCode('');
         setCodeProblem(null);
       } else await settled();
     } catch (error) {
-      const failed = codeOf(error);
-      // The login came from the server's settings meanwhile: show that.
-      if (failed === 'env_login') await state.reload();
-      else setLine(loginLine(failed, detailOf(error), url));
+      setLine(loginLine(codeOf(error), detailOf(error), formUrl));
     } finally {
       // Never kept once sent.
       setPassword('');
@@ -123,8 +130,7 @@ export function HaLogin({ state }: { state: HaStatusState }) {
       else {
         // The login is over: back to the form, saying why.
         setStep('form');
-        setLine(failed === 'env_login' ? null : loginLine(failed, detailOf(error), url));
-        if (failed === 'env_login') await state.reload();
+        setLine(loginLine(failed, detailOf(error), formUrl));
       }
     } finally {
       setBusy(false);
@@ -175,89 +181,6 @@ export function HaLogin({ state }: { state: HaStatusState }) {
   // A read after the last answer failed: what is shown may be old, so say so above it.
   const stale = state.failed && <OfflineNotice onRetry={() => void state.reload()} />;
 
-  if (reply.from_env || loggedIn) {
-    const refusal = reply.env_error ? envRefusal(reply.env_error) : null;
-    const logOutButton = !reply.from_env && (
-      <SbBox className="ms-auto shrink-0">
-        <SbButton
-          label={words.logOut}
-          aria-haspopup="dialog"
-          onClick={() => {
-            setLogoutProblem(null);
-            setAsking(true);
-          }}
-        />
-      </SbBox>
-    );
-    const username = reply.username && <Readout label={words.username} value={reply.username} />;
-    return (
-      <SbBox direction="column" gap="sm">
-        {stale}
-        {phone ? (
-          // One layout at 390 whatever the state: STATUS, URL (wrapped anywhere), then USER NAME with LOG OUT.
-          <SbBox direction="column" gap="md">
-            <StatusReadout status={reply.status} />
-            {reply.url && <Readout label={words.url} value={reply.url} />}
-            {(username || logOutButton) && (
-              <SbBox direction="row" align="end" gap="md">
-                {username}
-                {logOutButton}
-              </SbBox>
-            )}
-          </SbBox>
-        ) : (
-          <SbBox direction="row" wrap align="end" gap="md" className="gap-x-sb-xl">
-            <StatusReadout status={reply.status} />
-            {reply.url && <Readout label={words.url} value={reply.url} />}
-            {username}
-            {logOutButton}
-          </SbBox>
-        )}
-        {reply.from_env && !refusal && (
-          <SbText variant="body" tone="description">
-            {words.envLine}
-          </SbText>
-        )}
-        {refusal && (
-          <SbBox direction="column" gap="2xs">
-            <Warning>{refusal.reason}</Warning>
-            <SbText variant="body" tone="description">
-              {refusal.fix}
-            </SbText>
-          </SbBox>
-        )}
-        {canRetry(reply) && !state.failed && (
-          <SbBox direction="column" gap="2xs" className="items-start">
-            {/* 10rem, so TRYING… keeps its place. */}
-            <SbButton
-              label={retrying ? words.trying : words.tryAgain}
-              ariaLabel={retrying ? undefined : words.retryLabel}
-              loading={retrying}
-              onClick={() => void retry()}
-              className="min-w-[10rem]"
-            />
-            {retryProblem && <Warning>{retryProblem}</Warning>}
-            {!retrying && !retryProblem && triedAt !== null && (
-              <SbText variant="body" tone="description" role="status" className="tabular-nums">
-                {words.stillOff(formatTime(triedAt))}
-              </SbText>
-            )}
-          </SbBox>
-        )}
-        {logoutProblem && <Warning>{logoutProblem}</Warning>}
-        <SbConfirm
-          open={asking}
-          title={words.logOutTitle}
-          description={words.logOutBody}
-          confirmLabel={words.logOut}
-          busy={busy}
-          onConfirm={() => void logOut()}
-          onCancel={() => setAsking(false)}
-        />
-      </SbBox>
-    );
-  }
-
   if (step === 'code') {
     return (
       <SbBox as="form" aria-label={words.codeForm} direction="column" gap="md" onSubmit={(e: FormEvent) => void verify(e)}>
@@ -290,15 +213,28 @@ export function HaLogin({ state }: { state: HaStatusState }) {
 
   const urlLine = line?.at === 'url' ? line.text : undefined;
   const credLine = line?.at === 'login' ? line.text : undefined;
-  return (
+  /**
+   * The LOG IN form: alone while logged out, or under the env login (`overEnv`), with CANCEL and what it does said
+   * first when it was opened by SWITCH USER (`onCancel`).
+   */
+  const loginForm = (overEnv = false, onCancel?: () => void) => (
     <SbBox as="form" aria-label={words.loginForm} direction="column" gap="md" onSubmit={(e: FormEvent) => void logIn(e)}>
-      {stale}
+      {!overEnv && stale}
       {note && (
         <SbText variant="body" tone="description">
           {note}
         </SbText>
       )}
-      <StatusReadout status={reply.status} />
+      {/* Opened by SWITCH USER, what it does is said; after a refusal the warning above says why it is open. */}
+      {overEnv ? (
+        onCancel && (
+          <SbText variant="body" tone="description">
+            {words.switchHint}
+          </SbText>
+        )
+      ) : (
+        <StatusReadout status={reply.status} />
+      )}
       <SbBox className="grid grid-cols-[repeat(auto-fit,minmax(12rem,1fr))] gap-x-sb-lg gap-y-sb-md">
         <SbField label={words.url} error={urlLine} className="col-span-full">
           <SbField.Input
@@ -307,14 +243,18 @@ export function HaLogin({ state }: { state: HaStatusState }) {
             autoComplete="url"
             placeholder={words.urlPlaceholder}
             readOnly={busy}
-            value={url}
-            onValueChange={setUrl}
+            value={formUrl}
+            onValueChange={(typed) => {
+              setUrl(typed);
+              setUrlTyped(true);
+            }}
           />
         </SbField>
         <SbField label={words.username}>
           <SbField.Input
             autoComplete="username"
             readOnly={busy}
+            autoFocus={onCancel !== undefined}
             aria-invalid={credLine ? true : undefined}
             value={username}
             onValueChange={setUsername}
@@ -330,7 +270,7 @@ export function HaLogin({ state }: { state: HaStatusState }) {
           />
         </SbField>
       </SbBox>
-      <SbBox>
+      <SbBox direction="row" wrap gap="xs">
         {/* 10rem as the mockup, so LOGGING IN… keeps its place. */}
         <SbButton
           label={busy ? words.loggingIn : words.logIn}
@@ -339,7 +279,129 @@ export function HaLogin({ state }: { state: HaStatusState }) {
           disabled={busy}
           className="min-w-[10rem]"
         />
+        {onCancel && <SbButton label={words.cancel} disabled={busy} onClick={onCancel} />}
       </SbBox>
     </SbBox>
   );
+
+  if (reply.from_env || loggedIn) {
+    const refusal = reply.env_error ? envRefusal(reply.env_error) : null;
+    // The env login refused for a reason only the server's settings fix (no TRY AGAIN): logging in here is the way on.
+    const formByRefusal = reply.from_env && reply.env_error !== null && !canRetry(reply);
+    const formOpen = reply.from_env && (switching || formByRefusal);
+    // Right of USER NAME, the account's one action: LOG OUT of a web login, or SWITCH USER over the env login.
+    const accountButton = !reply.from_env ? (
+      <SbBox className="ms-auto shrink-0">
+        <SbButton
+          label={words.logOut}
+          aria-haspopup="dialog"
+          onClick={() => {
+            setLogoutProblem(null);
+            setAsking(true);
+          }}
+        />
+      </SbBox>
+    ) : (
+      !formOpen && (
+        <SbBox className="ms-auto shrink-0">
+          <SbButton
+            label={words.switchUser}
+            onClick={() => {
+              setLine(null);
+              setNote(null);
+              setUrlTyped(false);
+              setSwitching(true);
+            }}
+          />
+        </SbBox>
+      )
+    );
+    // Which login is in use, once the server's settings hold one.
+    const inUse = reply.env_login && (
+      <Readout label={words.login} value={reply.from_env ? words.logins.env : words.logins.web} />
+    );
+    const username = reply.username && <Readout label={words.username} value={reply.username} />;
+    return (
+      <SbBox direction="column" gap="sm">
+        {stale}
+        {phone ? (
+          // One layout at 390 whatever the state: STATUS, URL (wrapped anywhere), then USER NAME with its button.
+          <SbBox direction="column" gap="md">
+            <StatusReadout status={reply.status} />
+            {inUse}
+            {reply.url && <Readout label={words.url} value={reply.url} />}
+            {(username || accountButton) && (
+              <SbBox direction="row" align="end" gap="md">
+                {username}
+                {accountButton}
+              </SbBox>
+            )}
+          </SbBox>
+        ) : (
+          <SbBox direction="row" wrap align="end" gap="md" className="gap-x-sb-xl">
+            <StatusReadout status={reply.status} />
+            {inUse}
+            {reply.url && <Readout label={words.url} value={reply.url} />}
+            {/* USER NAME and its button wrap together, so the button never sits alone on a row. */}
+            <SbBox direction="row" align="end" gap="md" className="grow gap-x-sb-xl">
+              {username}
+              {accountButton}
+            </SbBox>
+          </SbBox>
+        )}
+        {refusal && (
+          <SbBox direction="column" gap="2xs">
+            <Warning>{refusal.reason}</Warning>
+            <SbText variant="body" tone="description">
+              {refusal.fix}
+            </SbText>
+          </SbBox>
+        )}
+        {canRetry(reply) && !state.failed && (
+          <SbBox direction="column" gap="2xs" className="items-start">
+            {/* 10rem, so TRYING… keeps its place. */}
+            <SbButton
+              label={retrying ? words.trying : words.tryAgain}
+              ariaLabel={retrying ? undefined : words.retryLabel}
+              loading={retrying}
+              onClick={() => void retry()}
+              className="min-w-[10rem]"
+            />
+            {retryProblem && <Warning>{retryProblem}</Warning>}
+            {!retrying && !retryProblem && triedAt !== null && (
+              <SbText variant="body" tone="description" role="status" className="tabular-nums">
+                {words.stillOff(formatTime(triedAt))}
+              </SbText>
+            )}
+          </SbBox>
+        )}
+        {logoutProblem && <Warning>{logoutProblem}</Warning>}
+        {formOpen && (
+          <SbBox className="border-t border-sb-outline pt-sb-md">
+            {loginForm(
+              true,
+              formByRefusal
+                ? undefined
+                : () => {
+                    setSwitching(false);
+                    setLine(null);
+                    setPassword('');
+                  },
+            )}
+          </SbBox>
+        )}
+        <SbConfirm
+          open={asking}
+          title={reply.env_login ? words.logOutToEnvTitle : words.logOutTitle}
+          description={reply.env_login ? words.logOutToEnvBody(reply.env_username ?? '') : words.logOutBody}
+          confirmLabel={words.logOut}
+          busy={busy}
+          onConfirm={() => void logOut()}
+          onCancel={() => setAsking(false)}
+        />
+      </SbBox>
+    );
+  }
+
+  return loginForm();
 }

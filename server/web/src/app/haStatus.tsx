@@ -51,8 +51,13 @@ function useHaStatusState(): HaStatusState {
   const setStatus = useCallback(
     (status: HaStatus) => {
       const held = shown.current;
-      // No reply to lay it over yet, or a login that came back (its URL and user unknown here): read it all.
-      if (!held || (held.status === 'logged_out' && status !== 'logged_out')) {
+      // No reply to lay it over yet, a login that came back (its URL and user unknown here), or a web login over the env
+      // login that ended (the server goes back to the env login, whose user and refusal only a read tells): read it all.
+      if (
+        !held ||
+        (held.status === 'logged_out' && status !== 'logged_out') ||
+        (status === 'logged_out' && held.env_login && !held.from_env)
+      ) {
         void reload();
         return;
       }

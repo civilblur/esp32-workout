@@ -17,6 +17,12 @@
 
 ### Added
 
+- Settings → HOME ASSISTANT can log in as another user while the server's env login is set (owner 2026-12-28): the
+  LOGIN readout says "Server settings" or "Web app"; SWITCH USER opens the login form under the env login, its URL
+  filled in (open at once after a refusal only the server's settings fix). A login made there takes the env login's
+  place, also after a restart; its LOG OUT goes back to the env login (`logOutToEnvTitle`, `logOutToEnvBody`).
+  `GET /api/v1/ha` adds `env_login` and `env_username`; `from_env` now says the env login is the one in use.
+  `HaLogin.test.tsx`.
 - The web media bar (GLOSSARY "Web media bar", plan 6e; owner 2026-12-27, rulings R6, R19, R30) in the app's shell:
   previous, play/pause ringed by the track position, next, the song, the trigger buttons and volume as far as they
   fit, the rest in More music controls (⋯). A desktop (from 1280 px) has it always, a tablet while a session runs, a

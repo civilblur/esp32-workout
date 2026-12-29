@@ -346,7 +346,7 @@ impl HaState {
 
     /// `GET /api/v1/ha`. The status is the connection task's. An env URL that doesn't normalise shows as `null` (it
     /// may hold a login); `env_error` says why. `from_env`: the login in use is the env login; `env_login`: the
-    /// server's settings hold one (LOG OUT of a web login goes back to it). `env_error` only while the env login is
+    /// server's settings hold one (LOG OUT of a web login goes back to it), `env_username` its user. `env_error` only while the env login is
     /// the one in use.
     pub fn status(&self) -> Value {
         let session = self.session();
@@ -365,6 +365,7 @@ impl HaState {
             "username": username,
             "from_env": from_env,
             "env_login": self.env_login.is_some(),
+            "env_username": self.env_login.as_ref().map(|e| e.username.clone()),
             "env_error": if from_env { *lock(&self.env_error) } else { None },
         })
     }

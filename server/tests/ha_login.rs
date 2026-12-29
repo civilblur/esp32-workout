@@ -163,6 +163,8 @@ async fn login_without_two_factor_writes_the_file() {
     let before = ha.status().await;
     assert_eq!(before["status"], "logged_out");
     assert_eq!(before["from_env"], false);
+    assert_eq!(before["env_login"], false);
+    assert_eq!(before["env_username"], Value::Null);
     assert_eq!(before["env_error"], Value::Null);
 
     let r = ha.login(fake_ha::USERNAME, fake_ha::PASSWORD).await;
@@ -767,6 +769,7 @@ async fn a_web_login_wins_over_the_env_login_also_after_a_restart() {
     let s = ha.status().await;
     assert_eq!(s["from_env"], false, "{s}");
     assert_eq!(s["env_login"], true, "{s}");
+    assert_eq!(s["env_username"], fake_ha::USERNAME, "{s}");
     assert_eq!(s["username"], OTHER_USER, "{s}");
     assert_eq!(s["env_error"], Value::Null, "{s}");
     // The env login's tokens it replaced are revoked.

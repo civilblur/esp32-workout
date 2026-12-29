@@ -257,10 +257,10 @@ A at the end, Routine B after the shoulder press).
 | `GET /api/v1/pictures/{id}` | either | → the picture, `image/jpeg` | 404 `not_found` |
 | `PUT /api/v1/ha-options` | device | a JSON object, body ≤ 256 KiB → 204 | 413 `too_large`; 422 `bad_options` (JSON, but not an object) |
 | `GET /api/v1/ha-options` | either | → `{"options":{…},"updated_at_ms"}` (`{"options":null,"updated_at_ms":null}` before the first PUT) | |
-| `GET /api/v1/ha` | web | → `{"status","url","username","from_env":bool,"env_error":<code>\|null}`; see "Home Assistant login" | |
+| `GET /api/v1/ha` | web | → `{"status","url","username","from_env":bool,"env_login":bool,"env_username","env_error":<code>\|null}`; see "Home Assistant login" | |
 | `POST /api/v1/ha/login` | web | `{"url","username","password"}`, body ≤ 4 KiB → `{"result":"logged_in"}` or `{"result":"two_factor"}` | 422 `bad_url`; 401 `wrong_login`; 403 `user_not_allowed`; 503 `ha_unreachable`; 502 `tls_untrusted`, `ha_refused`; 409 `login_running`, `env_login`; 410 `login_expired`; 500 `save_failed` |
-| `POST /api/v1/ha/login/code` | web | `{"code"}`, body ≤ 4 KiB → `{"result":"logged_in"}` | 401 `wrong_code` and 503 `ha_unreachable` (may try again); 410 `login_expired`; 409 `login_running`, `env_login`; 502 and 500 as the login |
-| `DELETE /api/v1/ha/session` | web | → 204: erases the session file, then revokes its refresh token at Home Assistant (best effort); also 204 when logged out | 409 `env_login`; 500 `erase_failed` |
+| `POST /api/v1/ha/login/code` | web | `{"code"}`, body ≤ 4 KiB → `{"result":"logged_in"}` | 401 `wrong_code` and 503 `ha_unreachable` (may try again); 410 `login_expired`; 409 `login_running`; 502 and 500 as the login |
+| `DELETE /api/v1/ha/session` | web | → 204: erases the session file, then revokes its refresh token at Home Assistant (best effort); also 204 when logged out; with the env login set, the env login then runs again | 409 `env_login` (the env login is the one in use); 500 `erase_failed` |
 | `POST /api/v1/ha/retry` | web | no body → `{"result":"tried"\|"running"\|"nothing"}` once the attempt ended (up to 15 s); see "Home Assistant login", TRY AGAIN | 401 `unauthorized` (also when the session ended meanwhile) |
 | `GET /api/v1/ha/options?kind&refresh` | web | `kind` = `media_player`, `light`, `presence`, `action`, `notify` or `tts`; `refresh=1` fetches again → `{"options":[{"entity_id","name","state"}],"fetched_at_ms"}`; see "Home Assistant options and actions" | 400 `bad_kind`; 409 `ha_logged_out`; 503 `ha_unreachable`; 502 `ha_refused`; 401 `unauthorized` (the session ended meanwhile) |
 | `POST /api/v1/ha/actions` | web | `{"action":"media","entity_id","command","volume_pct"}` or `{"action":"trigger","entity_id"}`, body ≤ 4 KiB → 204; see "Home Assistant options and actions" | 422 `not_allowed`, `bad_action`, `bad_json`; 409 `ha_logged_out`; 503 `ha_unreachable`; 502 `ha_refused`; 401 `unauthorized` (the session ended meanwhile) |
@@ -284,11 +284,15 @@ server's session file, never in a reply; the password is sent to Home Assistant 
 
 - **Status** (`GET /api/v1/ha`): `status` is a GLOSSARY "Home Assistant status" (`logged_out`, `connecting`,
   `connected`, `unreachable`); `url` and `username` are the session's (else the env login's, else `null`).
-  `from_env` is true while the login comes from the server's settings (`WORKOUTD_HA_URL`, `WORKOUTD_HA_USERNAME`,
-  `WORKOUTD_HA_PASSWORD`); `env_error` is why that login failed: an error code below, or `two_factor` (Home
+  `from_env` is true while the login in use comes from the server's settings (`WORKOUTD_HA_URL`, `WORKOUTD_HA_USERNAME`,
+  `WORKOUTD_HA_PASSWORD`); `env_login` is true while those are set, `env_username` is their user (else `null`). A web login wins over the env login: logged in on
+  the web with the env login set, `from_env` is false and `env_login` true, also after a restart; LOG OUT of it goes
+  back to the env login. The session file says which login made it (`made_by`). `env_error` is why the env login
+  failed (`null` while a web login is in use): an error code below, or `two_factor` (Home
   Assistant asked for a code, which the env login can't type). A refusal is not tried again until the server
-  restarts or TRY AGAIN; `ha_unreachable` is retried (1 s, 2, 4 … 30 s) and shows meanwhile. A session file of another Home
-  Assistant or user is erased (its refresh token revoked) before the env login runs, so a refused env login leaves
+  restarts or TRY AGAIN; `ha_unreachable` is retried (1 s, 2, 4 … 30 s) and shows meanwhile. An env login's session file of another Home
+  Assistant or user is erased (its refresh token revoked) before the env login runs (a web login's never is; the env
+  login doesn't run while one is saved, and its tokens are revoked unsaved if one was saved while it ran), so a refused env login leaves
   `logged_out`. An env URL that doesn't normalise shows as `url` `null` with `env_error` `bad_url`. With only one or
   two of the three set there is no env login; the server logs one startup line naming the missing ones
   (`home assistant: env login incomplete; ignored (missing: url, username, secret)`, `secret` for
@@ -301,7 +305,7 @@ server's session file, never in a reply; the password is sent to Home Assistant 
   before it expires, before a connect with a stale one, after the first `auth_invalid` and on a REST 401 (one
   refresh, then one retry); the scheduled refresh is never less than 30 s after the last one. A refresh answered
   `invalid_grant` or `access_denied` erases the session file (`logged_out`; with the env login set, that login runs
-  once more); any other failure, a proxy's HTML 403 included, keeps the file (`unreachable`) and is tried again
+  once more, also after a web login); any other failure, a proxy's HTML 403 included, keeps the file (`unreachable`) and is tried again
   after the backoff: 1 s, doubling, capped at 30 s, reset by a successful connect. A ping every 30 s; no pong within
   10 s drops the socket, and a dropped socket is opened again after 1 s and subscribed again. A call or a fetch
   answers at once unless connected, never waits more than 10 s, and is dropped unsent when its caller gave up.
@@ -338,7 +342,7 @@ server's session file, never in a reply; the password is sent to Home Assistant 
   5 min, or Home Assistant forgot the flow), `login_running` (another web session's login started less than 5
   min ago, or this one's code is on its way), `ha_unreachable` (DNS, connect, timeout, or a proxy's 502/503/504), `tls_untrusted` (the
   certificate), `ha_refused` (anything else; `detail` is Home Assistant's reason or `HTTP <status>`), `env_login`
-  (the login comes from the server's settings: the web app can neither log in nor out), `save_failed` (logged in,
+  (LOG OUT while the env login is the one in use: only a web login can be logged out of), `save_failed` (logged in,
   but the session file couldn't be written: "Login not saved. Try again"), `erase_failed` (the refresh token was revoked
   all the same, but the session file couldn't be erased: "Logged out. The saved login couldn't be erased").
 
