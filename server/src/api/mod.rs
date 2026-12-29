@@ -7,7 +7,7 @@ use crate::pairing::Pairing;
 use crate::protocol::{MAX_BODY_BYTES, MAX_HA_OPTIONS_BYTES, MAX_PICTURE_BYTES};
 use crate::slices::records::Records;
 use crate::store::Store;
-use crate::stream_hub::StreamHub;
+use crate::slices::streams::StreamHub;
 use axum::Router;
 use axum::extract::{DefaultBodyLimit, State};
 use axum::http::{HeaderValue, StatusCode};

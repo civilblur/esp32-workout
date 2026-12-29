@@ -11,4 +11,3 @@ pub mod slices;
 pub mod sounds;
 pub mod stats;
 pub mod store;
-pub mod stream_hub;

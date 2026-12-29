@@ -8,7 +8,7 @@ use crate::auth::{AnyAuth, require_session};
 use crate::ha::client::HaEvent;
 use crate::ha::live;
 use crate::store::devices;
-use crate::stream_hub::{Owner, Place};
+use crate::slices::streams::{Owner, Place};
 use axum::extract::State;
 use axum::extract::ws::rejection::WebSocketUpgradeRejection;
 use axum::extract::ws::{CloseFrame, Message, WebSocket, WebSocketUpgrade};
