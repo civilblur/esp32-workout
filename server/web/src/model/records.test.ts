@@ -193,13 +193,13 @@ test('settings take the device defaults', () => {
   expect(parsed({ ...fixture('settings'), data: { weekly_target: 0 } }, 'settings').weeklyTarget).toBe(2);
 });
 
-test('the alarm stops after 5, 10 or 30 s, or never (0, until a tap); anything else reads as 10', () => {
+test('the alarm stops after 5, 10 or 30 s; anything else, the old Never (0) too, reads as 10', () => {
   const settings = fixture('settings');
   const stopS = (value: unknown) =>
     parsed({ ...settings, data: { ...settings.data, rest_alarm_stop_s: value } }, 'settings').restAlarmStopS;
-  expect(REST_ALARM_STOPS).toEqual([5, 10, 30, 0]);
+  expect(REST_ALARM_STOPS).toEqual([5, 10, 30]);
   for (const value of REST_ALARM_STOPS) expect(stopS(value)).toBe(value);
-  for (const value of [7, -5, 10.5, '10', null, true]) expect(stopS(value)).toBe(10);
+  for (const value of [0, 7, -5, 10.5, '10', null, true]) expect(stopS(value)).toBe(10);
   // Next to it, a key the web does not know stays.
   const read = parsed({ ...settings, data: { ...settings.data, rest_alarm_stop_s: 30, later: 'kept' } }, 'settings');
   expect(settingsWrite(read).data).toMatchObject({ rest_alarm_stop_s: 30, later: 'kept' });
@@ -213,7 +213,7 @@ test("a stop the web does not know (a later board's) is written back as it was, 
   expect(settingsWrite({ ...read, weeklyTarget: 4 }).data).toMatchObject({ rest_alarm_stop_s: 60, weekly_target: 4 });
   // A stop picked: it is written.
   expect(settingsWrite({ ...read, restAlarmStopS: 30 }).data).toMatchObject({ rest_alarm_stop_s: 30 });
-  expect(settingsWrite({ ...read, restAlarmStopS: 0 }).data).toMatchObject({ rest_alarm_stop_s: 0 });
+  expect(settingsWrite({ ...read, restAlarmStopS: 5 }).data).toMatchObject({ rest_alarm_stop_s: 5 });
   // Not a whole number: written as 10, as the board does.
   for (const junk of ['abc', null, 7.5, 2 ** 40]) {
     const odd = parsed({ ...settings, data: { ...settings.data, rest_alarm_stop_s: junk } }, 'settings');

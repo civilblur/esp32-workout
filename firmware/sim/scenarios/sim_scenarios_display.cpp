@@ -15,8 +15,12 @@
 //   display.dark                 the sleep hours now (09:00–10:00 at 09:41): the black wake overlay
 //   display.session_kept_on      sleep hours and Screen off after 30 s: a session's 90 s rest keeps the screen lit
 //                                at the brightness; its end is one alert wake; ‹ HOME lets go: lit 30 s, then dark
-//   display.banner_wakes         a heads-up that comes up by itself at midnight (sleep off): one alert wake
-//   display.banner_sleep_hours   the same inside the sleep hours: no alert wake, the screen stays dark
+//   display.takeover_wakes       the reminder takeover (GLOSSARY) of a heads-up that comes by itself at midnight
+//                                (sleep off): over HOME, one alert wake
+//   display.takeover_sleep_hours the same inside the sleep hours: no takeover, no alert wake, dark; at 07:00, when they
+//                                end, the takeover and one alert wake
+//   display.takeover_vacant      the same, sleep off, in an empty room (presence sensor off): the takeover is up but the
+//                                screen stays dark (presence wins); someone comes in: lit, the takeover there
 //   display.settings_rows.follows SCREEN with a reference light: Brightness reads Follows light
 //   display.brightness.light_follow Home Assistant logged in, no light: the Light follow row, Off
 //   display.brightness.follows   a reference light: SCREEN CEILING over the number, the row the light's name
@@ -356,27 +360,6 @@ void open_session_kept_on() {
   expect(screen.is_backlight_on(), "HOME went dark inside the wake window");
   idle_ms(3'000);
   expect(!screen.is_backlight_on(), "HOME stayed lit in the sleep hours after the wake window");
-}
-
-// A heads-up that comes up by itself at midnight (the last session 1 day ago: none today, Train by tomorrow then).
-void open_banner(bool is_in_sleep_hours) {
-  start_sim_app({.last_session_days_ago = 1});
-  if (is_in_sleep_hours) get_screen().write_schedule({true, 23 * 60, 7 * 60});
-  settle();
-  expect_no_text("Train by tomorrow");
-  const size_t alerts = count_log(kAlertWake);
-  // To 00:01, nobody touching the screen: LVGL's idle time first (the jump below moves only the main loop's).
-  const auto to_midnight_ms = static_cast<uint32_t>((24 * 60 - (9 * 60 + 41) + 1) * 60'000);
-  lv_tick_inc(to_midnight_ms);
-  advance_sim_app(to_midnight_ms);
-  settle();
-  expect_text("Train by tomorrow");
-  if (is_in_sleep_hours) {
-    expect(count_log(kAlertWake) == alerts, "the banner woke the screen in the sleep hours");
-    expect(!get_screen().is_backlight_on(), "the screen is lit in the sleep hours");
-  } else {
-    expect(count_log(kAlertWake) == alerts + 1, "the banner was not one alert wake");
-  }
 }
 
 // ---- Light follow ----
@@ -876,6 +859,64 @@ std::vector<SimStep> make_wake_walk() {
   };
 }
 
+// Minutes go by in one jump, nobody touching the screen: LVGL's idle time first (the jump moves only the main loop's).
+void idle_minutes(int32_t minutes) {
+  const auto ms = static_cast<uint32_t>(minutes * 60'000);
+  lv_tick_inc(ms);
+  advance_sim_app(ms);
+  settle();
+}
+
+// From the start's 09:41 (and its few seconds) to 00:01.
+constexpr int32_t kToMidnightMinutes = 24 * 60 - (9 * 60 + 41) + 1;
+
+constexpr std::string_view kDismiss = "DISMISS";
+
+// The reminder takeover of a heads-up that comes by itself at midnight (the last session 1 day ago: none today, Train
+// by tomorrow then).
+void open_takeover_midnight(bool is_in_sleep_hours) {
+  start_sim_app({.last_session_days_ago = 1, .has_reminder_takeover = true});
+  if (is_in_sleep_hours) get_screen().write_schedule({true, 23 * 60, 7 * 60});
+  settle();
+  expect_no_text(kDismiss);
+  const size_t alerts = count_log(kAlertWake);
+  idle_minutes(kToMidnightMinutes);  // 00:01
+  if (!is_in_sleep_hours) {
+    expect_text(kDismiss);
+    expect_text("TRAIN BY TOMORROW");
+    expect(count_log(kAlertWake) == alerts + 1, "the takeover was not one alert wake");
+    expect(get_screen().is_backlight_on(), "the takeover's screen is dark");
+    return;
+  }
+  expect_no_text(kDismiss);
+  expect(count_log(kAlertWake) == alerts, "the takeover woke the screen in the sleep hours");
+  expect(!get_screen().is_backlight_on(), "the screen is lit in the sleep hours");
+  idle_minutes(7 * 60);  // 07:01: the sleep hours are over
+  expect_text(kDismiss);
+  expect(count_log(kAlertWake) == alerts + 1, "the takeover at the end of the sleep hours was not one alert wake");
+  expect(get_screen().is_backlight_on(), "the takeover did not light the screen after the sleep hours");
+}
+
+void open_takeover_vacant() {
+  AppStart start = make_ha_start(kPresence);
+  start.last_session_days_ago = 1;
+  start.has_reminder_takeover = true;
+  start_sim_app(start);
+  advance_sim_app(1'000);  // the socket's first states
+  send_state(kSensorId, R"({"s":"off","a":{}})");
+  idle_ms(31'000);  // vacant, Screen off after Never: 30 s
+  expect(!get_screen().is_backlight_on(), "the empty room is lit");
+  const size_t alerts = count_log(kAlertWake);
+  idle_minutes(kToMidnightMinutes);  // 00:01
+  expect_text(kDismiss);
+  expect(count_log(kAlertWake) == alerts, "the takeover woke the screen in an empty room");
+  expect(!get_screen().is_backlight_on(), "the takeover lit the empty room");
+  send_state(kSensorId, R"({"s":"on","a":{}})");  // someone comes in
+  settle();
+  expect(get_screen().is_backlight_on(), "the arrival did not light the screen");
+  expect_text(kDismiss);
+}
+
 }  // namespace
 
 void add_sim_scenarios_display(std::vector<SimScenario>& scenarios) {
@@ -927,8 +968,9 @@ void add_sim_scenarios_display(std::vector<SimScenario>& scenarios) {
   add_sim_scenario(scenarios, "display.sleep.clock_not_set", open_sleep_clock_not_set);
   add_sim_scenario(scenarios, "display.dark", open_dark);
   add_sim_scenario(scenarios, "display.session_kept_on", open_session_kept_on);
-  add_sim_scenario(scenarios, "display.banner_wakes", [] { open_banner(false); });
-  add_sim_scenario(scenarios, "display.banner_sleep_hours", [] { open_banner(true); });
+  add_sim_scenario(scenarios, "display.takeover_wakes", [] { open_takeover_midnight(false); });
+  add_sim_scenario(scenarios, "display.takeover_sleep_hours", [] { open_takeover_midnight(true); });
+  add_sim_scenario(scenarios, "display.takeover_vacant", open_takeover_vacant);
   add_sim_walk(scenarios, "display.wake_overlay", make_wake_walk(), [] {
     open_screen_section();
     lv_obj_t* list = lv_obj_get_child(lv_obj_get_child(lv_screen_active(), 1), 0);

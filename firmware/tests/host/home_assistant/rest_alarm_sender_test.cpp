@@ -122,7 +122,7 @@ TEST_CASE("rest_alarm: the sound's URL on the server rings for Alarm stops after
         "http://workout.lan:8787/api/v1/sounds/triple_beep/5.wav");
   CHECK(home_assistant::get_ring_seconds(5) == 5);
   CHECK(home_assistant::get_ring_seconds(30) == 30);
-  CHECK(home_assistant::get_ring_seconds(0) == 30);  // Never: the longest ring
+  CHECK(home_assistant::get_ring_seconds(0) == 30);  // out of range (never given): the longest ring
   CHECK(home_assistant::get_ring_seconds(-1) == 30);
   CHECK(home_assistant::get_ring_seconds(600) == 30);
   CHECK(home_assistant::make_sound_url(kServer, RestAlarmSound::chime, 0) ==
@@ -343,35 +343,6 @@ TEST_CASE("rest_alarm: a tap on the board while it rings stops the sound") {
   rig.scheduler.advance_ms(60'000);
   CHECK(rig.connection.posts.size() == 2);  // once
   CHECK(rig.log.back() == "rest alarm: sound stopped by a tap");
-}
-
-TEST_CASE("rest_alarm: a tap with Never stops it too; untouched it ends by itself") {
-  Rig rig;
-  int64_t touched_at_ms = -1'000'000;
-  rig.sender.get_touch_idle_ms = [&rig, &touched_at_ms] {
-    return static_cast<int64_t>(rig.scheduler.get_now_ms()) - touched_at_ms;
-  };
-  rig.rest_over(make_settings(HaRestAlarm::speaker), "set-1 1000", 0, 0);
-  rig.answer(0);
-  rig.content_id = "http://192.168.8.178:8787/api/v1/sounds/bell/30.wav";
-  rig.scheduler.advance_ms(60'000);
-  CHECK(rig.connection.posts.size() == 1);  // no tap: the 30 s file ends by itself
-  rig.rest_over(make_settings(HaRestAlarm::speaker), "set-2 90000", 0, 0);
-  rig.answer(1);
-  rig.scheduler.advance_ms(29'000);
-  touched_at_ms = static_cast<int64_t>(rig.scheduler.get_now_ms());
-  rig.scheduler.advance_ms(home_assistant::kRingCheckMs);
-  REQUIRE(rig.connection.posts.size() == 3);
-  CHECK(rig.connection.posts[2].path == home_assistant::kMediaStopPath);
-}
-
-TEST_CASE("rest_alarm: never sends no media_stop") {
-  Rig rig;
-  rig.rest_over(make_settings(HaRestAlarm::speaker), "set-1 1000", 0, 0);
-  rig.answer(0);
-  rig.content_id = kAnnounceId;
-  rig.scheduler.advance_ms(10 * 60'000);
-  CHECK(rig.connection.posts.size() == 1);
 }
 
 TEST_CASE("rest_alarm: media_stop only while the announcement plays, and only connected") {

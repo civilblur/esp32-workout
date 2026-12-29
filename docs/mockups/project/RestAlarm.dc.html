@@ -40,7 +40,7 @@ button{cursor:pointer}
          `http://<the board's server address>/api/v1/sounds/<sound>/<seconds>.wav` (the server draws it from the
          notes the web app plays), media_content_type music, announce true: a player that supports announce pauses
          the workout music and resumes it. The file rings for Settings -> TRAINING `Alarm stops after` (the sound
-         again and again, as the web rings it; Never: 30 s) and ends by itself; media_player.media_stop then too,
+         again and again, as the web rings it: 5, 10 or 30 s) and ends by itself; media_player.media_stop then too,
          and at a tap on the board while it rings (as every rest alarm), only if the player still plays it.
          The web's REST ALARM Off: the speaker has no sound to play: the row says No sound, the line says to pick
          one (on the web: the device has no sound picker). An unknown value plays Chime, as the web reads it.
@@ -57,7 +57,7 @@ button{cursor:pointer}
        field the reminders use). No speaker at all: the warn line only, the ALARM SPEAKER row above is the picker. No server (the board has no server address; the
        media player fetches the sound from the server): a warn line and PAIR WITH SERVER, which opens Settings ->
        Server. No sound: a warn line, no button (picked on the web).
-       SOUND (Speaker, shown while something can be sent): the sound and how long it rings (`Chime, 10 s`; Never: 30 s).
+       SOUND (Speaker, shown while something can be sent): the sound and how long it rings (`Chime, 10 s`).
        SEND TEST (shown with MESSAGE or SOUND, Home Assistant connected): sends the alarm now with the current choice;
        `Sending…` while it sends (the button off), then `Sent.` (Notify; dim) or, for Speaker, `Sent to <player>.
        Nothing heard? The speaker may not reach the server.` (dim: Home Assistant took it, but only the player

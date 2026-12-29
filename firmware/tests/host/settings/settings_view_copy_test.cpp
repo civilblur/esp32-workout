@@ -183,7 +183,7 @@ TEST_CASE("settings_view.home_assistant_section_notify_music_player_trigger_butt
   CHECK(make_settings_view(input).sections[3].rows[5].is_value_warn);
 }
 
-TEST_CASE("settings_view.alarm_stops_after_steps_to_never") {
+TEST_CASE("settings_view.alarm_stops_after_steps_5_10_30") {
   SettingsInput input = make_input();
   const SettingsView view = make_settings_view(input);
   REQUIRE(view.sections[0].rows.size() == 4);
@@ -194,7 +194,7 @@ TEST_CASE("settings_view.alarm_stops_after_steps_to_never") {
   CHECK(row.value == "10 s");
   CHECK(row.can_less);
   CHECK(row.can_more);
-  const std::vector<std::pair<int32_t, std::string>> values{{5, "5 s"}, {10, "10 s"}, {30, "30 s"}, {0, "Never"}};
+  const std::vector<std::pair<int32_t, std::string>> values{{5, "5 s"}, {10, "10 s"}, {30, "30 s"}};
   for (const auto& [stop_s, text] : values) {
     CAPTURE(stop_s);
     input.settings.rest_alarm_stop_s = stop_s;
@@ -202,7 +202,7 @@ TEST_CASE("settings_view.alarm_stops_after_steps_to_never") {
     const SettingsRow& shown = find_row(shown_view, RowId::rest_alarm_stop);
     CHECK(shown.value == text);
     CHECK(shown.can_less == (stop_s != 5));
-    CHECK(shown.can_more == (stop_s != 0));
+    CHECK(shown.can_more == (stop_s != 30));
   }
 }
 

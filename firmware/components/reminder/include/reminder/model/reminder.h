@@ -2,6 +2,8 @@
 // GLOSSARY "Reminder" and "Heads-up" (design "Reminder").
 #include <cstdint>
 #include <optional>
+#include <string>
+#include <string_view>
 
 #include "calendar/date.h"
 #include "history/model/training_settings.h"
@@ -19,5 +21,9 @@ struct ReminderView {
 // All zero without a last training day.
 ReminderView get_reminder(std::optional<calendar::Date> last_training_day, calendar::Date today,
                           const history::TrainingSettings& settings);
+
+// "2026-12-24"; and back (none for anything else).
+std::string format_day(const calendar::Date& day);
+std::optional<calendar::Date> parse_day(std::string_view text);
 
 }  // namespace reminder

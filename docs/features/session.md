@@ -25,7 +25,7 @@ The web app's port of this screen and its rules: `web-session.md`.
   error line when tapped.
   (NVS `rest_extra`, the earlier store, is no longer read or written, and is left where it is.)
 - A rest running out (at the rest end above, so +1 MIN on the device or the web moves it) wakes the screen for
-  Settings → TRAINING's `Alarm stops after` (5, 10, 30 s or Never; `display.md`) and can send the rest alarm on Home
+  Settings → TRAINING's `Alarm stops after` (5, 10 or 30 s; `display.md`) and can send the rest alarm on Home
   Assistant (`home_assistant.md`). The device has no speaker.
 - WEIGHT's dumbbell layer shows the plates to load on one dumbbell and what is short; USE takes the other load it
   offers. Its ENTERED is a stepper: - and + go to the next load the owned plates make for every dumbbell,

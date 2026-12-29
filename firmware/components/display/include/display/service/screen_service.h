@@ -41,8 +41,8 @@ class ScreenControl {
   // GLOSSARY "Kept on": while true, the sleep hours, the screen timeout and auto-dim don't apply; a vacant room still
   // turns the screen off.
   virtual void set_kept_on(bool is_kept_on) = 0;
-  // GLOSSARY "Alert wake": the brightness, never dimmed, until a touch or length_ms (kAlertUntilTouch: a touch only;
-  // a rest's end: Alarm stops after, a banner: kWakeWindowMs). The screen stays lit for at least the wake window.
+  // GLOSSARY "Alert wake": the brightness, never dimmed, until a touch or length_ms (kAlertUntilTouch: a touch only,
+  // the reminder takeover's; a rest's end: Alarm stops after). The screen stays lit for at least the wake window.
   virtual void start_alert_wake(int64_t length_ms) = 0;
   virtual bool is_sleep_hours() const = 0;  // the sleep schedule's off hours now
 };

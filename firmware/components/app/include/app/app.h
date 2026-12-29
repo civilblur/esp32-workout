@@ -20,7 +20,7 @@
 #include "lvgl.h"
 #include "media/port/media_source.h"
 #include "network/service/network_service.h"
-#include "reminder/service/ha_notifier.h"
+#include "reminder/service/ha_stats_sender.h"
 #include "shared/port/clock.h"
 #include "shared/port/kv_store.h"
 #include "shared/port/scheduler.h"
@@ -75,11 +75,13 @@ struct AppPorts {
   std::function<void(std::string_view)> log = {};
   // The records the journal held at the start (history::load_training's count): the boot screen's TRAINING LOG.
   int32_t record_count = 0;
-  // The reminder and heads-up to Home Assistant and the stats sensors (NVS `ha_notify`). The device and the simulator
-  // tell it of a connect through on_ha_status (ruling R28); from the first HOME the app asks it to send
-  // (app/service/ha_notices.h) and the Home Assistant page says when the stats were refused. nullptr: none (a safe
-  // start).
-  ::reminder::HaNotifier* ha_notifier = nullptr;
+  // The stats sensors to Home Assistant (NVS `ha_notify`). The device and the simulator tell it of a connect and a
+  // log-out through on_ha_status (ruling R28); from the first HOME the app asks it to post (app/service/ha_stats_watch.h)
+  // and the Home Assistant page says when the stats were refused. nullptr: none (a safe start).
+  ::reminder::HaStatsSender* ha_stats = nullptr;
+  // NVS `reminder`: the reminder takeover's dismissal (app/service/reminder_takeover.h). nullptr: no takeover (a safe
+  // start; the simulator's scenarios that don't look at it).
+  shared::KvStore* reminder_store = nullptr;
   // The rest alarm on Home Assistant (GLOSSARY): the app's rest-end watch (app/service/rest_alarm_watch.h) tells it
   // when a rest runs out, the Rest alarm on Home Assistant page's SEND TEST sends through it. nullptr: none (a safe
   // start).

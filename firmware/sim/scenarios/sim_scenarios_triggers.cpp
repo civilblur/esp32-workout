@@ -317,7 +317,7 @@ void open_notify_picker(const Start& start) {
 
 void open_notify_list() {
   open_notify_picker({.choice = {.has_notify = true}});
-  expect_text("Gets the reminder and heads-up, once a day each.");
+  expect_text("Gets the rest alarm when it is set to Notify.");
   expect_text("Default notifier");
   expect_text("notify.notify");
   expect_text("Kitchen tablet");
@@ -347,10 +347,10 @@ void open_notify_logged_out() {
   open_notify_picker({.is_logged_in = false});
   expect_text("Log in to Home Assistant first");
   expect_text("Log in");
-  expect_text("Gets the reminder and heads-up, once a day each.");
+  expect_text("Gets the rest alarm when it is set to Notify.");
   expect_no_text("Search");
   // The intro keeps its own gap above the list with the search part hidden (UX 13): the list state's 16 px.
-  const std::vector<lv_obj_t*> intro = find_labels("Gets the reminder and heads-up, once a day each.");
+  const std::vector<lv_obj_t*> intro = find_labels("Gets the rest alarm when it is set to Notify.");
   const std::vector<lv_obj_t*> none = find_labels("None");
   if (!intro.empty() && !none.empty()) {
     const int32_t gap = area_of(none.back()).y1 - area_of(intro.back()).y2;

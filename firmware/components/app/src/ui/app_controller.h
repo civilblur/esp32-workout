@@ -11,9 +11,10 @@
 
 #include "app/app.h"
 #include "app/model/boot_sequence.h"
-#include "app/service/ha_notices.h"
+#include "app/service/ha_stats_watch.h"
 #include "app/service/ha_settings_controller.h"
 #include "app/service/ha_start.h"
+#include "app/service/reminder_takeover.h"
 #include "app/service/rest_alarm_watch.h"
 #include "app_shell/frame.h"
 #include "display/ui/screen_views.h"
@@ -36,6 +37,7 @@ class StatsController;
 class SetupController;
 class TriggerSettingsController;
 class RestAlarmController;
+class ReminderTakeoverLayer;
 class WakeOverlay;
 class WifiSettingsController;
 
@@ -66,7 +68,8 @@ class AppController {
   void open_trigger_buttons();           // the trigger buttons page, over the SETTINGS tab
   void open_rest_alarm();                // the Rest alarm on Home Assistant page, over the SETTINGS tab
   void start_screen();                   // the screen's rules and the wake overlay, at the first HOME
-  void start_ha_notices();               // the reminder and heads-up to Home Assistant, at the first HOME
+  void start_ha_stats();                 // the stats sensors to Home Assistant, at the first HOME
+  void start_reminder_takeover();        // the reminder and heads-up over the whole screen, at the first HOME
   void start_rest_alarm_watch();         // the rest's end, whatever screen shows, from the first HOME
   void open_routine(std::optional<journal::RecordId> routine_id);  // the editor, over ROUTINES; none: a new one
   void close_to_routines();
@@ -94,8 +97,11 @@ class AppController {
   // The ha_settings and trigger records behind the pages; started in a normal start (the choices and the player handed
   // on, the move of plan 6b's choices), told of every store change after.
   HaSettingsController ha_settings_;
-  // The reminder and heads-up to Home Assistant, from the first HOME (AppPorts::ha_notifier; none without one).
-  std::unique_ptr<HaNotices> ha_notices_;
+  // The stats sensors to Home Assistant, from the first HOME (AppPorts::ha_stats; none without one).
+  std::unique_ptr<HaStatsWatch> ha_stats_watch_;
+  // The reminder takeover, from the first HOME (AppPorts::reminder_store; none without one), and its layer.
+  std::unique_ptr<ReminderTakeover> reminder_takeover_;
+  std::unique_ptr<ReminderTakeoverLayer> takeover_layer_;
   std::unique_ptr<RestAlarmWatch> rest_alarm_watch_;
   std::unique_ptr<BootController> boot_;  // while the boot screen runs its sequence
   std::unique_ptr<SetupController> setup_;

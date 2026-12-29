@@ -188,9 +188,9 @@ TEST_CASE("rest_alarm_watch: a rest end that names an earlier set is not this re
   CHECK(rig.screen.alert_lengths.size() == 1);
 }
 
-TEST_CASE("rest_alarm_watch: Alarm stops after gives the alert wake's length; Never waits for a touch") {
+TEST_CASE("rest_alarm_watch: Alarm stops after gives the alert wake's length") {
   for (const auto& [stop_s, length_ms] : std::vector<std::pair<int32_t, int64_t>>{
-           {5, 5'000}, {10, 10'000}, {30, 30'000}, {0, display::kAlertUntilTouch}}) {
+           {5, 5'000}, {10, 10'000}, {30, 30'000}}) {
     CAPTURE(stop_s);
     Rig rig;
     rig.state.settings.rest_alarm_stop_s = stop_s;

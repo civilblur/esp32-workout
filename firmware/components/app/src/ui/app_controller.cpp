@@ -14,6 +14,8 @@
 #include "ha_controller.h"
 #include "home_controller.h"
 #include "local_time/model/stockholm_time.h"
+#include "app/ui/home_view_copy.h"
+#include "reminder_takeover_layer.h"
 #include "music_controller.h"
 #include "rest_alarm_controller.h"
 #include "routine_edit_controller.h"
@@ -87,7 +89,9 @@ AppController::~AppController() {
   server_.reset();
   ha_.reset();  // gives HaService's on_login_outcome back
   ports_.home_assistant.on_status_changed = {};
-  ha_notices_.reset();  // gives the notifier's slots back
+  ha_stats_watch_.reset();  // gives the sender's slots back
+  reminder_takeover_.reset();
+  takeover_layer_.reset();
   rest_alarm_watch_.reset();
   screen_settings_.reset();
   trigger_settings_.reset();
@@ -234,7 +238,7 @@ void AppController::open_home() {
   boot_.reset();
   log("app: home");
   start_screen();
-  start_ha_notices();
+  start_ha_stats();
   start_rest_alarm_watch();
   const std::weak_ptr<bool> alive = alive_;
   home_ = std::make_unique<HomeController>(
@@ -301,6 +305,7 @@ void AppController::open_home() {
   stats_ = std::make_unique<StatsController>(ports_);
   show_tab(app_shell::AppTab::home);
   post_clock_tick();
+  start_reminder_takeover();  // over HOME
 }
 
 void AppController::open_session(const std::optional<journal::RecordId>& routine_id, int32_t variant_index) {
@@ -319,11 +324,13 @@ void AppController::open_session(const std::optional<journal::RecordId>& routine
   if (!session->open()) return music_->resume();
   session_ = std::move(session);
   adopt_screen();  // the frame goes, and HOME with it
+  if (reminder_takeover_) reminder_takeover_->refresh();  // waits while the session screen is up
 }
 
 void AppController::close_session() {
   session_.reset();
   show_tab(app_shell::AppTab::home);
+  if (reminder_takeover_) reminder_takeover_->refresh();  // one that waited for the session comes now
 }
 
 void AppController::open_about() {
@@ -439,26 +446,45 @@ void AppController::start_screen() {
   ports_.screen.start();
 }
 
-// The day's reminder and heads-up to Home Assistant and the stats sensors, from the first HOME on: the screen's sleep
-// schedule is read by then (ScreenService::start), and nothing waits for HOME to show again.
-void AppController::start_ha_notices() {
-  if (ports_.ha_notifier == nullptr || ha_notices_) return;
+// The stats sensors to Home Assistant, from the first HOME on.
+void AppController::start_ha_stats() {
+  if (ports_.ha_stats == nullptr || ha_stats_watch_) return;
   const std::weak_ptr<bool> alive = alive_;
-  ha_notices_ = std::make_unique<HaNotices>(
-      HaNoticesPorts{.get_state = [&training = ports_.training]() -> const history::TrainingState& {
-                       return training.get_state();
-                     },
-                     .scheduler = ports_.scheduler,
-                     .record_time = ports_.record_time,
-                     .is_sleep_hours = [&screen = ports_.screen] { return screen.is_sleep_hours(); },
-                     .get_notify_action = [this] { return ha_settings_.get_settings().notify_action; },
-                     .on_stats_refused =
-                         [this, alive] {
-                           if (!alive.expired() && ha_) ha_->refresh();
-                         },
-                     .log = ports_.log},
-      *ports_.ha_notifier);
-  ha_notices_->start();
+  ha_stats_watch_ = std::make_unique<HaStatsWatch>(
+      HaStatsWatchPorts{.get_state = [&training = ports_.training]() -> const history::TrainingState& {
+                          return training.get_state();
+                        },
+                        .scheduler = ports_.scheduler,
+                        .record_time = ports_.record_time,
+                        .on_stats_refused =
+                            [this, alive] {
+                              if (!alive.expired() && ha_) ha_->refresh();
+                            },
+                        .log = ports_.log},
+      *ports_.ha_stats);
+  ha_stats_watch_->start();
+}
+
+// The reminder takeover, from the first HOME on: the screen's rules (the sleep hours, presence) run by then. Its layer
+// lies on LVGL's top layer, over whatever screen the app shows.
+void AppController::start_reminder_takeover() {
+  if (ports_.reminder_store == nullptr || reminder_takeover_) return;
+  const std::weak_ptr<bool> alive = alive_;
+  takeover_layer_ = std::make_unique<ReminderTakeoverLayer>(ports_.scheduler, [this, alive] {
+    if (!alive.expired() && reminder_takeover_) reminder_takeover_->dismiss();
+  });
+  reminder_takeover_ = std::make_unique<ReminderTakeover>(ReminderTakeoverPorts{
+      .get_state = [&training = ports_.training]() -> const history::TrainingState& { return training.get_state(); },
+      .scheduler = ports_.scheduler,
+      .record_time = ports_.record_time,
+      .screen = ports_.screen,
+      .store = *ports_.reminder_store,
+      .is_vacant = [&screen = ports_.screen] { return screen.get_presence() == display::Presence::vacant; },
+      .is_session_screen_up = [this] { return session_ != nullptr; },
+      .show = [this](const reminder::ReminderView& view) { takeover_layer_->show(make_takeover_view(view)); },
+      .hide = [this] { takeover_layer_->hide(); },
+      .log = ports_.log});
+  reminder_takeover_->start();
 }
 
 // The rest's end, whatever screen shows (ruling R56), from the first HOME: the screen's rules run by then.
@@ -622,7 +648,6 @@ void AppController::apply_ha_status() {
   if (ha_) ha_->refresh();
   if (screen_settings_) screen_settings_->refresh();
   if (ports_.on_ha_status) ports_.on_ha_status(ports_.home_assistant.get_status());
-  if (ha_notices_) ha_notices_->on_ha_status(ports_.home_assistant.get_status());  // after the notifier heard of it
   // After the media source heard of it: MUSIC and the media bar say why there is no player, the buttons dim.
   if (trigger_settings_) trigger_settings_->refresh();
   if (rest_alarm_) rest_alarm_->refresh();
@@ -646,7 +671,8 @@ void AppController::post_training_change(uint32_t delay_ms) {
 
 void AppController::apply_training_change() {
   ha_settings_.refresh();
-  if (ha_notices_) ha_notices_->refresh();  // the notify action, the day's notice, the stats
+  if (ha_stats_watch_) ha_stats_watch_->refresh();  // the stats
+  if (reminder_takeover_) reminder_takeover_->refresh();  // a set logged here or on the web closes it
   // A set logged or undone, +1 MIN's session version, a pulled one (a `rest` from the web): the running rest's end.
   if (rest_alarm_watch_) rest_alarm_watch_->refresh();
   if (screen_settings_) screen_settings_->refresh_choices();  // a pulled ha_settings on an open light follow page

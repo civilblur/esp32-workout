@@ -223,9 +223,6 @@ function alarmLine(draft: HaSettings, sound: RestAlarmSound, connected: boolean)
   return { text: words.restAlarmOff, warn: false };
 }
 
-/** The longest ring, for Never (ALARM STOPS AFTER): the server's sound files ring 1–30 s. */
-const LONGEST_RING_S = 30;
-
 /** SEND TEST's answer, for the choices it was sent with (`key`): a change since hides it. */
 type TestSaid = { key: string; text: string; warn: boolean };
 
@@ -283,7 +280,7 @@ function RestAlarm({
     const key = testKey;
     setSendingKey(key);
     setSaid(null);
-    const seconds = training.restAlarmStopS > 0 ? training.restAlarmStopS : LONGEST_RING_S;
+    const seconds = training.restAlarmStopS;  // ALARM STOPS AFTER: 5, 10 or 30 s
     const done = (answer: Omit<TestSaid, 'key'>) => {
       setSendingKey((now) => (now === key ? null : now));
       setSaid({ key, ...answer });

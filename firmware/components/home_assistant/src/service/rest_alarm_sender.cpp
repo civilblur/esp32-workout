@@ -110,7 +110,9 @@ void RestAlarmSender::send(const HaSettings& settings, const RestAlarmCall& call
 // SEND TEST, a set being logged as the rest ran out).
 void RestAlarmSender::post_stop(std::string player_id, int32_t stop_s) {
   const uint32_t generation = ++stop_generation_;
-  const int64_t stop_ms = stop_s > 0 ? int64_t{stop_s} * 1000 : 0;  // 0: Never, the file's own end
+  // Alarm stops after is 5, 10 or 30 s (no Never since 2026-12-28); a value not above 0 is never given, and would
+  // leave the file to its own end.
+  const int64_t stop_ms = stop_s > 0 ? int64_t{stop_s} * 1000 : 0;
   const int64_t ring_ms = int64_t{get_ring_seconds(stop_s)} * 1000;
   if (stop_ms == 0 && !get_touch_idle_ms) return;
   check_ring(std::make_shared<const std::string>(std::move(player_id)), generation, kRingCheckMs, stop_ms, ring_ms);

@@ -85,11 +85,28 @@ TEST_CASE("home_view: the notice by priority") {
   CHECK(text(make_status(), {}).empty());
 }
 
-TEST_CASE("home_view: the reminder's line is the banner's, for the phone too") {
+TEST_CASE("home_view: the reminder's line, HOME's notice and the takeover's") {
   CHECK(app::ui::make_reminder_line({reminder::Notice::reminder, 3, 0}) == "Train today");
   CHECK(app::ui::make_reminder_line({reminder::Notice::heads_up, 2, 1}) == "Train by tomorrow");
   CHECK(app::ui::make_reminder_line({reminder::Notice::heads_up, 1, 2}) == "Train within 2 days");
   CHECK(app::ui::make_reminder_line({}).empty());
+}
+
+TEST_CASE("home_view: the reminder takeover's words (ReminderTakeover.dc.html)") {
+  const reminder::ui::TakeoverView due = app::ui::make_takeover_view({reminder::Notice::reminder, 3, 0});
+  CHECK(due.figure_label == "Last session");
+  CHECK(due.days == "3");
+  CHECK(due.unit == "days ago");
+  CHECK(due.is_overdue);
+  CHECK(due.kind == "Reminder");
+  CHECK(due.message == "Train today");
+  CHECK(due.dismiss == "Dismiss");
+  const reminder::ui::TakeoverView heads_up = app::ui::make_takeover_view({reminder::Notice::heads_up, 1, 1});
+  CHECK(heads_up.days == "1");
+  CHECK(heads_up.unit == "day ago");
+  CHECK_FALSE(heads_up.is_overdue);
+  CHECK(heads_up.kind == "Heads-up");
+  CHECK(heads_up.message == "Train by tomorrow");
 }
 
 TEST_CASE("home_view: a journal that can't be written disables the bar's main part") {
