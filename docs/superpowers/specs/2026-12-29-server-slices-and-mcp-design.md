@@ -157,7 +157,7 @@ items only:
 
 ```
 adapters:  api ──► every slice          mcp (plan 2) ──► mcp_access, training, stats
-slices:    training ──► records, stats  stats ──► records, db
+slices:    training ──► records, stats, db   stats ──► records, db
            home_assistant ──► records, accounts, sounds, db
            devices ──► accounts, streams, db
            accounts ──► streams, db
@@ -167,7 +167,8 @@ slices:    training ──► records, stats  stats ──► records, db
 kernel:    names no slice and no adapter
 ```
 
-`stats ──► db`: its entry points answer `StoreError`, the shared error type. `home_assistant ──► sounds`: SEND TEST
+`stats ──► db` and `training ──► db`: their entry points answer `StoreError`, the shared error type (and
+`training`'s commands take a `&dyn Credential`). `home_assistant ──► sounds`: SEND TEST
 checks the sound's name with `sounds::sound_name`, a pure check. Both point down (plan 1's ledger, accepted by the
 code review).
 

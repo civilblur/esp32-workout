@@ -37,7 +37,8 @@ pub const ALLOWED: &[(&str, &[&str])] = &[
         ],
     ),
     ("mcp", &["mcp_access", "training", "stats"]),
-    ("training", &["records", "stats"]),
+    // `db` beside `records` and `stats`: its entry points take a `Credential` and answer `StoreError` (plan 2 Task 5).
+    ("training", &["records", "stats", "db"]),
     // `db` beside `records`: the stats entry points answer `StoreError` (plan 1 Task 8).
     ("stats", &["records", "db"]),
     // `sounds`: a SEND TEST checks the sound's name with `sounds::sound_name`.
