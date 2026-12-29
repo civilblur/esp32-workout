@@ -211,8 +211,10 @@ mod tests {
     fn two_watched_entities_each_go_out() {
         const AMP: &str = "media_player.amp";
         let mut t = EntityTable::watching(vec![MP.into(), AMP.into()]);
-        let out = t.apply(&json!({"a": {MP: {"s": "playing"}, AMP: {"s": "on", "a": {"volume_level": 0.3}},
-            "media_player.other": {"s": "idle"}}}));
+        let out = t.apply(
+            &json!({"a": {MP: {"s": "playing"}, AMP: {"s": "on", "a": {"volume_level": 0.3}},
+            "media_player.other": {"s": "idle"}}}),
+        );
         let mut ids: Vec<&str> = out.iter().map(|s| s.entity_id.as_str()).collect();
         ids.sort();
         assert_eq!(ids, vec![AMP, MP]);

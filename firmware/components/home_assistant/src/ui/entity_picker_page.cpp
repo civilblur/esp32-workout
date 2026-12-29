@@ -106,7 +106,7 @@ void render_pinned(const std::shared_ptr<PickerState>& state, const EntityPicker
   set_shown(holder, !view.pinned_label.empty());
   if (view.pinned_label.empty()) return;
   lv_obj_t* list = ui_kit::make_grouped_list(holder);
-  ui_kit::add_choice_row(list, view.pinned_label, {}, {}, view.is_pinned_selected,
+  ui_kit::add_choice_row(list, view.pinned_label, view.pinned_detail, {}, view.is_pinned_selected,
                          [weak = StateRef(state)] { pick(weak, std::nullopt); });
 }
 

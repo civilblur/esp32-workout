@@ -35,6 +35,8 @@ struct PickerSpec {
   // The pinned first row that chooses nothing (the copy row `picker_none`, "None": UX finding 15), where the choice
   // can be empty; none: every pick is an entity.
   std::optional<std::string> pinned_label;
+  // The pinned row's second line (Same as media player: the player it stands for); empty: one line.
+  std::string pinned_detail = {};
   // Narrows the options (the presence sensors: occupancy, presence and motion binary sensors); empty: all of them.
   std::function<bool(const EntityOption&)> keep;
   // Each row shows the entity's state (presence, light, media player). Never on action entities: there it says

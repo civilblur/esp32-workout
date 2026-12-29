@@ -105,6 +105,17 @@ TEST_CASE("rest_alarm_views: an Alarm speaker of its own plays, and the test nam
   CHECK_FALSE(make_view(make_settings(HaRestAlarm::off)).has_speaker_row);
 }
 
+TEST_CASE("rest_alarm_views: the Alarm speaker's picker names the player Same as media player stands for") {
+  const auto player = home_assistant::EntityOption{.entity_id = "media_player.lr", .name = "Living room speaker"};
+  home_assistant::PickerSpec spec = home_assistant::make_alarm_speaker_picker_spec(player);
+  CHECK(spec.title == "Alarm speaker");
+  CHECK(spec.pinned_label == std::optional<std::string>("Same as media player"));
+  CHECK(spec.pinned_detail == "Living room speaker");
+  spec = home_assistant::make_alarm_speaker_picker_spec(std::nullopt);
+  CHECK(spec.pinned_label == std::optional<std::string>("None"));
+  CHECK(spec.pinned_detail == "None set");
+}
+
 TEST_CASE("rest_alarm_views: speaker's sound names the record's sound and its ring") {
   const auto sound = [](std::string rest_alarm, int32_t stop_s) {
     return make_view(make_settings(HaRestAlarm::speaker), HaStatus::connected, RestAlarmTest::idle,

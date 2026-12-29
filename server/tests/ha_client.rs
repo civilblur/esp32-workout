@@ -167,7 +167,8 @@ fn set_player(app: &TestApp, player: Option<&str>, hidden: bool, n: i64) {
 
 /// Writes the `ha_settings` record with a media player and a volume control (version `n`).
 fn set_player_and_volume(app: &TestApp, player: &str, volume: Value, n: i64) {
-    let data = json!({"media_player": {"entity_id": player, "name": "Speaker"}, "media_volume": volume});
+    let data =
+        json!({"media_player": {"entity_id": player, "name": "Speaker"}, "media_volume": volume});
     let mut r = rec(
         "ha_settings",
         &seed_id("ha_settings", "main"),
@@ -351,9 +352,14 @@ async fn the_volume_control_is_watched_with_the_media_player() {
     c.next_state().await;
     set_player_and_volume(&c.app, MP, json!({"entity_id": MP2, "name": "Amp"}), 2);
     c.fake
-        .wait_until("the second subscription", |f| f.ws().subscriptions.len() == 2)
+        .wait_until("the second subscription", |f| {
+            f.ws().subscriptions.len() == 2
+        })
         .await;
-    assert_eq!(c.fake.ws().subscriptions[1], vec![MP.to_string(), MP2.to_string()]);
+    assert_eq!(
+        c.fake.ws().subscriptions[1],
+        vec![MP.to_string(), MP2.to_string()]
+    );
     // Both states go out, each its own; the snapshot holds both.
     let mut ids = vec![c.next_state().await.0, c.next_state().await.0];
     ids.sort();
@@ -362,13 +368,20 @@ async fn the_volume_control_is_watched_with_the_media_player() {
     // The volume control the same as the player: one entity again.
     set_player_and_volume(&c.app, MP, json!({"entity_id": MP, "name": "Speaker"}), 3);
     c.fake
-        .wait_until("the third subscription", |f| f.ws().subscriptions.len() == 3)
+        .wait_until("the third subscription", |f| {
+            f.ws().subscriptions.len() == 3
+        })
         .await;
     assert_eq!(c.fake.ws().subscriptions[2], vec![MP.to_string()]);
     // Null (an older record has none): the same, so nothing new.
     set_player_and_volume(&c.app, MP, Value::Null, 4);
     // A volume control id that is not one: only the player, the refusal logged without the value.
-    set_player_and_volume(&c.app, MP, json!({"entity_id": "light.desk", "name": "Desk"}), 5);
+    set_player_and_volume(
+        &c.app,
+        MP,
+        json!({"entity_id": "light.desk", "name": "Desk"}),
+        5,
+    );
     settle().await;
     assert_eq!(c.fake.ws().subscriptions.len(), 3);
 }

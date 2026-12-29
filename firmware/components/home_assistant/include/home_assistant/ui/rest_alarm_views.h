@@ -74,8 +74,9 @@ RestAlarmView make_rest_alarm_view(const RestAlarmInput& input);
 
 // The Alarm speaker row's value: its name, Same as media player (empty, a Media player chosen), or None.
 std::string make_alarm_speaker_row_text(const HaSettings& settings);
-// The Alarm speaker's picker: media players with their states, Same as media player pinned first.
-PickerSpec make_alarm_speaker_picker_spec();
+// The Alarm speaker's picker: media players with their states, Same as media player (over the player's name; None
+// over None set with no Media player) pinned first.
+PickerSpec make_alarm_speaker_picker_spec(const std::optional<EntityOption>& player);
 
 // HaRestAlarm for a choice's index, and back.
 HaRestAlarm to_rest_alarm(int32_t choice);

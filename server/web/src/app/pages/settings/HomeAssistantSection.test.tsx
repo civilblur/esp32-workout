@@ -296,8 +296,10 @@ test('Same as media player empties PLAYBACK CONTROL again; with no media player 
   await user.click(saveButton());
   expect(written()[0]![0]!.data).toMatchObject({ media_control: null });
   cleanup();
-  await openHa({ records: [haRecord({ ...chosen, media_player: null })] });
+  // No media player: None and off, whatever is stored (kept for when one is picked).
+  await openHa({ records: [haRecord({ ...chosen, media_player: null, media_control: control })] });
   expect(picker(words.mediaControl)).toHaveTextContent(words.none);
+  expect(picker(words.mediaControl)).toBeDisabled();
   expect(picker(words.mediaVolume)).toHaveTextContent(words.none);
 });
 

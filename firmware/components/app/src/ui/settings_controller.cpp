@@ -105,6 +105,7 @@ settings::ui::SettingsView SettingsController::make_view() {
 
   settings::ui::SettingsView view = settings::ui::make_settings_view(input);
   const std::weak_ptr<bool> alive = alive_;
+  const bool has_player = ha_settings.media_player.has_value();
   const auto stepper = [this, alive](SettingKey key, int32_t delta) {
     return [this, alive, key, delta] {
       if (!alive.expired()) step(key, delta);
@@ -201,7 +202,9 @@ settings::ui::SettingsView SettingsController::make_view() {
             if (!alive.expired()) open_page([this] { open_music_player_picker(); });
           };
           break;
+        // No Media player: no music controls, the two rows read None and take no tap.
         case RowId::media_control:
+          if (!has_player) break;
           row.on_tap = [this, alive] {
             if (!alive.expired()) {
               open_page([this] { open_media_entity_picker(home_assistant::MediaEntityRow::control); });
@@ -209,6 +212,7 @@ settings::ui::SettingsView SettingsController::make_view() {
           };
           break;
         case RowId::media_volume:
+          if (!has_player) break;
           row.on_tap = [this, alive] {
             if (!alive.expired()) {
               open_page([this] { open_media_entity_picker(home_assistant::MediaEntityRow::volume); });
@@ -358,7 +362,7 @@ void SettingsController::open_media_entity_picker(home_assistant::MediaEntityRow
   const std::optional<home_assistant::EntityOption>& entity = is_control ? settings.media_control : settings.media_volume;
   std::optional<std::string> selected;
   if (entity) selected = std::string(entity->entity_id);
-  open_picker(home_assistant::make_media_entity_picker_spec(row), std::move(selected),
+  open_picker(home_assistant::make_media_entity_picker_spec(row, settings.media_player), std::move(selected),
               [this, is_control](std::optional<home_assistant::EntityOption> option) {
                 log_choice(is_control ? (option ? "settings: playback control set" : "settings: playback control default")
                                       : (option ? "settings: volume control set" : "settings: volume control default"));

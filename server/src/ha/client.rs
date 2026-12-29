@@ -746,7 +746,10 @@ impl Task {
         match refusal {
             // Once per refused value, not on every store change while it stays.
             Some(line) => {
-                if self.refused.is_new(&Value::Array(vec![player.clone(), volume.clone()])) {
+                if self
+                    .refused
+                    .is_new(&Value::Array(vec![player.clone(), volume.clone()]))
+                {
                     log::line(line);
                 }
             }
@@ -965,7 +968,6 @@ fn removed(event: &Value, watched: &[String]) -> Vec<String> {
         .cloned()
         .collect()
 }
-
 
 /// Remembers the last refused value by its hash only (the value itself may be anything and is never logged).
 #[derive(Debug, Default)]

@@ -110,6 +110,8 @@ COPY(ha_media_control, "Playback control", "Playback control", "Playback control
 COPY(ha_media_volume, "Volume control", "Volume control", "Volume control")
 COPY(ha_alarm_speaker, "Alarm speaker", "Alarm speaker", "Alarm speaker")
 COPY(ha_same_as_player, "Same as media player", "Same as media player", "Same as media player")
+// The pinned row's second line with no Media player (its first line then picker_none).
+COPY(ha_no_player_set, "None set", "None set", "None set")
 // An entity's state on a picker that shows states (presence, light, media player), as Home Assistant names it;
 // another state shows nothing.
 COPY(ha_state_on, "On", "On", "On")

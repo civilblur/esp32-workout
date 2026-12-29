@@ -216,8 +216,10 @@ mod tests {
                 state_frame(&volume).unwrap()
             ]
         );
-        let frames =
-            frames_for(Err(RecvError::Lagged(1)), || (HaStatus::Unreachable, Vec::new())).unwrap();
+        let frames = frames_for(Err(RecvError::Lagged(1)), || {
+            (HaStatus::Unreachable, Vec::new())
+        })
+        .unwrap();
         assert_eq!(frames, vec![status_frame(HaStatus::Unreachable)]);
         // The snapshot is read only when lagging.
         let frames =

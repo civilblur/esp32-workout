@@ -103,14 +103,18 @@ export function HomeAssistantSection({
     ) : undefined;
 
   type PickerField = 'mediaPlayer' | 'mediaControl' | 'mediaVolume' | 'restAlarmSpeaker' | 'referenceLight' | 'presenceSensor';
+  // No media player: no music controls, so PLAYBACK CONTROL and VOLUME CONTROL read None and are off (what is
+  // stored stays, for when one is picked).
+  const isControlOff = (field: PickerField) =>
+    (field === 'mediaControl' || field === 'mediaVolume') && draft.mediaPlayer === null;
   const picker = (label: string, kind: 'media_player' | 'light' | 'presence', field: PickerField) => (
     <HaPicker
       label={label}
       kind={kind}
-      value={draft[field]}
+      value={isControlOff(field) ? null : draft[field]}
       onChange={(value) => set({ [field]: value })}
       list={lists.lists[kind]}
-      on={connected}
+      on={connected && !isControlOff(field)}
       onRetry={() => lists.reload(kind)}
       {...(field === 'mediaControl' || field === 'mediaVolume' || field === 'restAlarmSpeaker'
         ? sameAsPlayer(draft.mediaPlayer)
@@ -129,7 +133,7 @@ export function HomeAssistantSection({
             </SbText>
           )}
           {/* The media entities (owner 2026-12-29) on a row of their own, in their order, at every width. */}
-          <SbBox className="grid grid-cols-[repeat(auto-fit,minmax(15rem,1fr))] gap-sb-lg">
+          <SbBox className="grid grid-cols-[repeat(auto-fit,minmax(15rem,1fr))] gap-sb-lg border-b border-sb-outline pb-sb-lg">
             {picker(words.mediaPlayer, 'media_player', 'mediaPlayer')}
             {picker(words.mediaControl, 'media_player', 'mediaControl')}
             {picker(words.mediaVolume, 'media_player', 'mediaVolume')}
@@ -307,24 +311,24 @@ function RestAlarm({
         <SbBox direction="column" gap="2xs">
           {speakerPicker}
           {lineText}
-        </SbBox>
-      )}
-      {canTest && player && (
-        <SbBox direction="column" gap="2xs" align="start">
-          <SbButton
-            label={words.sendTest}
-            ariaLabel={words.sendTestLabel(copy.settings.alarms[sound], player.name)}
-            loading={sending}
-            onClick={sendTest}
-          />
-          {shown &&
-            (shown.warn ? (
-              <Warning>{shown.text}</Warning>
-            ) : (
-              <SbText variant="body" tone="description" aria-live="polite">
-                {shown.text}
-              </SbText>
-            ))}
+          {canTest && player && (
+            <SbBox direction="column" gap="2xs" align="start" className="pt-sb-sm">
+              <SbButton
+                label={words.sendTest}
+                ariaLabel={words.sendTestLabel(copy.settings.alarms[sound], player.name)}
+                loading={sending}
+                onClick={sendTest}
+              />
+              {shown &&
+                (shown.warn ? (
+                  <Warning>{shown.text}</Warning>
+                ) : (
+                  <SbText variant="body" tone="description" aria-live="polite">
+                    {shown.text}
+                  </SbText>
+                ))}
+            </SbBox>
+          )}
         </SbBox>
       )}
     </SbBox>

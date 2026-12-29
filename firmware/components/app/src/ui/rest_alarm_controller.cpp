@@ -160,10 +160,10 @@ void RestAlarmController::open_pick() {
 
 // The Alarm speaker row's picker: Same as media player (the pinned row) empties the choice.
 void RestAlarmController::open_speaker_pick() {
-  const std::optional<home_assistant::EntityOption> speaker = ha_settings_.get_settings().rest_alarm_speaker;
+  const HaSettings settings = ha_settings_.get_settings();
   std::optional<std::string> selected;
-  if (speaker) selected = std::string(speaker->entity_id);
-  open_picker(home_assistant::make_alarm_speaker_picker_spec(), std::move(selected),
+  if (settings.rest_alarm_speaker) selected = std::string(settings.rest_alarm_speaker->entity_id);
+  open_picker(home_assistant::make_alarm_speaker_picker_spec(settings.media_player), std::move(selected),
               [this](std::optional<home_assistant::EntityOption> option) {
                 const bool is_set = option.has_value();
                 change([&option](HaSettings& settings) { settings.rest_alarm_speaker = std::move(option); },

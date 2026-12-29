@@ -65,10 +65,10 @@ std::string make_alarm_speaker_row_text(const HaSettings& settings) {
   return get_words(settings.media_player ? CopyId::ha_same_as_player : CopyId::picker_none);
 }
 
-PickerSpec make_alarm_speaker_picker_spec() {
+PickerSpec make_alarm_speaker_picker_spec(const std::optional<EntityOption>& player) {
   PickerSpec spec = make_music_player_picker_spec();
   spec.title = get_words(CopyId::ha_alarm_speaker);
-  spec.pinned_label = get_words(CopyId::ha_same_as_player);
+  set_same_as_player_row(spec, player);
   return spec;
 }
 
