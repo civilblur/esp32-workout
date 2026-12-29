@@ -21,6 +21,7 @@
 #include "demo/memory_journal_files.h"
 #include "display/model/display_settings.h"
 #include "display/model/ha_choices.h"
+#include "display/model/screen_rotation.h"
 #include "display/service/screen_service.h"
 #include "history/service/load_training.h"
 #include "home_assistant/model/ha_session.h"
@@ -181,8 +182,9 @@ void write_moved_from_choices(shared::KvStore& store, const display::HaChoices& 
 void stop_sim_app() {
   app::stop_app();
   SimMainLoop::get().clear();
-  // A scenario that changed the theme never leaks it into the next one.
+  // A scenario that changed the theme or the screen rotation never leaks it into the next one.
   if (app_run) ui_kit::set_appearance(get_run_appearance());
+  set_sim_rotation_deg(0);
   app_run.reset();
 }
 
@@ -285,6 +287,10 @@ void start_sim_app(const AppStart& start) {
     };
     run.media = std::move(ha_media);
   }
+  if (start.rotation_deg &&
+      !shared::SettingsStore{run.display_values}.write_setting(display::kScreenRotationSetting, *start.rotation_deg)) {
+    set_sim_scenario_failed("sim app: the screen rotation was not written");
+  }
   shared::KvStore& display_store =
       is_read_only ? static_cast<shared::KvStore&>(run.display_read_only) : run.display_values;
   // As app_main's: the last touch from LVGL (the finger, the window's mouse), the clock's Stockholm minute.
@@ -297,6 +303,9 @@ void start_sim_app(const AppStart& start) {
       [] { return app_run && app_run->clock_service->is_known(); },
       [] { return app_run ? local_time::to_stockholm(app_run->time->get_unix_s()).minute_of_day : 0; });
   if (start.ha_choices) write_moved_from_choices(run.display_values, *start.ha_choices);
+  run.screen->set_rotation = set_sim_rotation_deg;
+  // As app_main: the stored rotation before the first screen.
+  set_sim_rotation_deg(display::read_rotation_deg(shared::SettingsStore{run.display_values}));
   shared::KvStore& trigger_store =
       is_read_only ? static_cast<shared::KvStore&>(run.trigger_read_only) : run.trigger_values;
   run.triggers = std::make_unique<trigger::TriggerService>(*run.ha, trigger_store, loop);

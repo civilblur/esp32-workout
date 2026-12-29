@@ -2,10 +2,12 @@
 // whether light follow is on): light_follow_view_copy.cpp.
 #include <array>
 #include <string_view>
+#include <utility>
 
 #include "copy/copy.h"
 #include "copy/time_text.h"
 #include "display/model/display_brightness.h"
+#include "display/model/screen_rotation.h"
 #include "display/model/screen_timeout.h"
 #include "display/ui/screen_views.h"
 #include "view_text.h"
@@ -56,15 +58,23 @@ std::string make_sleep_row_text(const DisplaySchedule& schedule) {
   return copy::format_copy(CopyId::sleep_range, copy::Language::en, values);
 }
 
+std::string make_rotation_text(int32_t rotation_deg) {
+  return format_text(CopyId::unit_degrees, std::to_string(make_rotation_deg(rotation_deg)));
+}
+
 ScreenRows make_screen_rows(const ScreenService& screen) {
   const int32_t timeout_s = screen.get_timeout_s();
+  std::vector<std::string> rotations;
+  for (const int32_t rotation_deg : kScreenRotationsDeg) rotations.push_back(make_rotation_text(rotation_deg));
   return {.brightness = make_brightness_row_text(screen),
           .auto_dim = make_auto_dim_text(screen.get_auto_dim_s()),
           .timeout = make_timeout_text(timeout_s),
           .can_shorten_timeout = can_step_timeout(timeout_s, -1),
           .can_lengthen_timeout = can_step_timeout(timeout_s, 1),
           .sleep = make_sleep_row_text(screen.get_schedule()),
-          .notice = is_off_before_dim(screen) ? get_text(CopyId::auto_dim_off_first) : std::string()};
+          .notice = is_off_before_dim(screen) ? get_text(CopyId::auto_dim_off_first) : std::string(),
+          .rotations = std::move(rotations),
+          .rotation_index = get_rotation_index(screen.get_rotation_deg())};
 }
 
 std::string make_level_text(int32_t slider_pct) { return std::to_string(to_brightness_step_pct(slider_pct)); }

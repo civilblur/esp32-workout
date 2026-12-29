@@ -536,6 +536,15 @@ test('the "tried again" line goes once the status moves on, and does not come ba
   expect(within(section()).queryByText(words.stillOff('07:30'))).toBeNull();
 });
 
+test('the connection task trying on its own (connecting, then unreachable) keeps the "tried again" line', async () => {
+  const { user } = await openHa({ ha: fakeHa({ status: () => Promise.resolve(status({ status: 'unreachable' })) }) });
+  await user.click(tryAgain()!);
+  expect(await within(section()).findByText(words.stillOff('07:30'))).toBeInTheDocument();
+  await liveStatus('connecting');
+  await liveStatus('unreachable');
+  expect(within(section()).getByText(words.stillOff('07:30'))).toBeInTheDocument();
+});
+
 test('a status read that failed: only its RETRY, no TRY AGAIN', async () => {
   let reads = 0;
   const ha = fakeHa({

@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <functional>
 #include <string>
+#include <vector>
 
 #include "display/model/display_schedule.h"
 #include "display/model/ha_choices.h"
@@ -22,6 +23,7 @@ std::string make_timeout_text(int32_t timeout_s);        // "30 s", "5 min", "Ne
 std::string make_auto_dim_text(int32_t auto_dim_s);      // "Never", "15 s", "10 min"
 std::string make_dim_by_text(int32_t dim_by_pct);        // "50 %", "Lowest"
 std::string make_sleep_row_text(const DisplaySchedule& schedule);  // "23:00–07:00", or "Off" without sleep hours
+std::string make_rotation_text(int32_t rotation_deg);  // "90°"; an unknown rotation "0°"
 
 // SCREEN's rows (SETTINGS' own list): the values and the steppers' ends, and the section's notice (empty: none).
 struct ScreenRows {
@@ -32,6 +34,8 @@ struct ScreenRows {
   bool can_lengthen_timeout = false;
   std::string sleep;
   std::string notice;  // auto-dim's time as long as the screen timeout or longer: it never shows
+  std::vector<std::string> rotations;  // Screen rotation's segments, in kScreenRotationsDeg's order: "0°" … "270°"
+  int32_t rotation_index = 0;          // the selected one
 };
 // The brightness, or Follows light while light follow is on (is_following_light).
 std::string make_brightness_row_text(const ScreenService& screen);

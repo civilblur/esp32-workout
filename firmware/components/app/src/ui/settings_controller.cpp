@@ -1,8 +1,10 @@
 // SettingsController: see settings_controller.h.
 #include "settings_controller.h"
 
+#include <algorithm>
 #include <utility>
 
+#include "display/model/screen_rotation.h"
 #include "display/model/screen_timeout.h"
 #include "display/ui/presence_views.h"
 #include "display/ui/screen_views.h"
@@ -80,7 +82,9 @@ settings::ui::SettingsView SettingsController::make_view() {
                   .sleep = screen.sleep,
                   .presence_sensor = display::ui::make_presence_sensor_row_text(ha_settings_.get_choices()),
                   .notice = screen.notice,
-                  .is_auto_dim_warn = !screen.notice.empty()};
+                  .is_auto_dim_warn = !screen.notice.empty(),
+                  .rotations = screen.rotations,
+                  .rotation_index = screen.rotation_index};
   const home_assistant::HaSettings ha_settings = ha_settings_.get_settings();
   const home_assistant::HaRowValue rest_alarm = home_assistant::make_rest_alarm_row_value(
       ha_settings, ports_.sync.get_server_address().has_value(),
@@ -146,6 +150,11 @@ settings::ui::SettingsView SettingsController::make_view() {
         case RowId::theme:
           row.on_select = [this, alive](int32_t index) {
             if (!alive.expired()) set_theme(index);
+          };
+          break;
+        case RowId::screen_rotation:
+          row.on_select = [this, alive](int32_t index) {
+            if (!alive.expired()) set_rotation(index);
           };
           break;
         case RowId::about:
@@ -262,6 +271,17 @@ void SettingsController::set_theme(int32_t index) {
     keep_scroll();
     if (hooks_.rebuild) hooks_.rebuild();
     restore_scroll();
+  });
+}
+
+// Screen rotation (GLOSSARY): stored in NVS `display` and turned at once (ScreenService::write_rotation_deg). The
+// segment fires as the finger lifts; the turn waits for the next job, out of the segment's own event. Nothing is
+// rebuilt: the screen is square, so the list keeps its place.
+void SettingsController::set_rotation(int32_t index) {
+  const int32_t last = static_cast<int32_t>(display::kScreenRotationsDeg.size()) - 1;
+  const int32_t rotation_deg = display::kScreenRotationsDeg[static_cast<size_t>(std::clamp<int32_t>(index, 0, last))];
+  ports_.scheduler.post_job([this, alive = std::weak_ptr<bool>(alive_), rotation_deg] {
+    if (!alive.expired()) ports_.screen.write_rotation_deg(rotation_deg);
   });
 }
 

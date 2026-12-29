@@ -248,6 +248,14 @@ impl HaState {
         self
     }
 
+    /// Tests only: the env login as if it had failed with `code` (an `env_error` the fake can't bring about, such as
+    /// `tls_untrusted`: it speaks plain HTTP). Only the test helpers call this.
+    #[doc(hidden)]
+    pub fn with_env_error_for_tests(self, code: &'static str) -> HaState {
+        *lock(&self.env_error) = Some(code);
+        self
+    }
+
     pub(crate) fn addresses(&self) -> AddressPolicy {
         self.addresses
     }

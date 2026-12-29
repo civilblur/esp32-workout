@@ -31,6 +31,7 @@
 #include "bootloader_random.h"
 #include "cJSON.h"
 #include "display/model/display_settings.h"
+#include "display/model/screen_rotation.h"
 #include "display/service/screen_service.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
@@ -221,6 +222,8 @@ struct Device {
         ha_notify_store(reminder::kHaNotifyNamespace, is_stores_read_only),
         journal(opened_journal) {
     ha_service.log = log_app_line;
+    // Settings → SCREEN → Screen rotation, on the main loop (it holds the LVGL lock).
+    screen.set_rotation = [](int32_t rotation_deg) { board::set_display_rotation_deg(rotation_deg); };
     rest_alarm.get_player_content_id = [this] { return ha_media.get_media_content_id(); };
     rest_alarm.get_server_url = [this] {
       const std::optional<server_sync::ServerAddress> address = sync.get_server_address();
@@ -442,6 +445,10 @@ extern "C" void app_main() {
     }
   }
   if (lvgl_port_lock(0)) {  // the boot screen shows from here until start_app's first screen
+    {  // GLOSSARY "Screen rotation": turned before the first screen, also in a safe start (as the theme)
+      shared::NvsKvStore rotation_store{display::kDisplayStoreNamespace};
+      board::set_display_rotation_deg(display::read_rotation_deg(shared::SettingsStore{rotation_store}));
+    }
     app::show_boot_screen({.is_safe_start = crash_start.is_safe_start, .crashes_in_a_row = crash_start.crashes_in_a_row});
     lvgl_port_unlock();
     ESP_LOGI(kLogTag, "boot screen shown");

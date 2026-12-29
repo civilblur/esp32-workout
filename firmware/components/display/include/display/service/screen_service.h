@@ -1,6 +1,7 @@
 // Copied from esp32-music-display components/screen_schedule/include/screen_schedule/service/schedule_service.h at
 // 63816ace (the backlight half of ScheduleService); changed: namespace display, the plan 6b name ScreenService; no
-// clock, time zone, rotation or colour (the clock is local_time's, handed in); the Home Assistant choices handed in
+// clock, time zone or colour (the clock is local_time's, handed in); the rotation (added 2026-12-28) read when made
+// and turned through the set_rotation hook, never at start; the Home Assistant choices handed in
 // (set_watched; the app stores them), night from sun.sun, Home Assistant's status read on the tick; new: kept on (the
 // session screen), a log port, ScreenControl, the reference max preview, the Presence sensor page's reads.
 #pragma once
@@ -48,9 +49,9 @@ class ScreenControl {
 
 // The display slice's public face (spec 6b "The rule, first that applies"): the sleep schedule (`enabled`,
 // `off_minute`, `on_minute`, `on_if_occupied`), the screen timeout (`timeout_s`), brightness (`brightness_pct`) and
-// auto-dim (`auto_dim_s`, `auto_dim_by_pct`, `dim_sleep_only`) and light follow's screen floor (`rel_least`) and
-// toggle (`rel_light_off`) in NVS namespace `display`; presence and light follow from Home Assistant (set_watched); the
-// wake window and the backlight's level (to_backlight_pct). Runs on the main loop only. Home Assistant's status is read
+// auto-dim (`auto_dim_s`, `auto_dim_by_pct`, `dim_sleep_only`), light follow's screen floor (`rel_least`) and
+// toggle (`rel_light_off`) and the screen rotation (`rotation_deg`) in NVS namespace `display`; presence and light
+// follow from Home Assistant (set_watched); the wake window and the backlight's level (to_backlight_pct). Runs on the main loop only. Home Assistant's status is read
 // on each tick and entity callback: connecting or unreachable make presence unknown and keep the light's last level;
 // logged out runs as without them (presence unknown, the brightness), the choices kept.
 class ScreenService final : public ScreenControl {
@@ -70,6 +71,15 @@ class ScreenService final : public ScreenControl {
   const DisplaySchedule& get_schedule() const { return schedule_; }
   bool is_sleep_hours() const override;
   bool is_clock_known() const;  // the sleep schedule waits for it
+
+  // GLOSSARY "Screen rotation": one of kScreenRotationsDeg (any other value counts as 0), read from the store when the
+  // service is made. write_rotation_deg stores it and turns the picture at once (set_rotation), also when the save
+  // fails (logged: it lasts until a restart).
+  void write_rotation_deg(int32_t rotation_deg);
+  int32_t get_rotation_deg() const { return rotation_deg_; }
+  // Turns the picture (the board's set_display_rotation_deg; the simulator's). Called only by write_rotation_deg: the
+  // device turns it before the boot screen from the same setting (display::read_rotation_deg). Empty: none.
+  std::function<void(int32_t rotation_deg)> set_rotation;
 
   void write_timeout_s(int32_t timeout_s);  // one of kScreenTimeoutOptions; 0 = always on
   int32_t get_timeout_s() const { return timeout_s_; }
@@ -179,6 +189,7 @@ class ScreenService final : public ScreenControl {
   std::function<int64_t()> get_touch_idle_ms_;
   std::function<bool()> is_clock_known_;
   std::function<int32_t()> get_local_minute_;
+  int32_t rotation_deg_ = 0;
   DisplaySchedule schedule_;
   int32_t timeout_s_ = 0;
   int32_t brightness_pct_ = 100;

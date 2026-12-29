@@ -4,6 +4,7 @@
 
 #include <cstddef>
 #include <cstdio>
+#include <cstring>
 #include <string_view>
 #include <system_error>
 #include <vector>
@@ -70,7 +71,76 @@ void show_cursors_on(lv_obj_t* obj) {
   }
 }
 
+lv_display_rotation_t to_lv_rotation(int32_t rotation_deg) {
+  switch (rotation_deg) {
+    case 90:
+      return LV_DISPLAY_ROTATION_90;
+    case 180:
+      return LV_DISPLAY_ROTATION_180;
+    case 270:
+      return LV_DISPLAY_ROTATION_270;
+    default:
+      return LV_DISPLAY_ROTATION_0;
+  }
+}
+
+// Copied from esp32-music-display sim/sim_display.cpp (to_panel_pixels); changed: nothing.
+// 8-bit RGB pixels as the screen draws them → as the panel shows them, turned as LVGL turns an area
+// (lv_display_rotate_area). width_px and height_px become the panel's.
+std::vector<uint8_t> to_panel_pixels(const std::vector<uint8_t>& rgb, uint32_t& width_px, uint32_t& height_px,
+                                     lv_display_rotation_t rotation) {
+  if (rotation == LV_DISPLAY_ROTATION_0) return rgb;
+  const uint32_t width = width_px;
+  const uint32_t height = height_px;
+  const bool is_swapped = rotation == LV_DISPLAY_ROTATION_90 || rotation == LV_DISPLAY_ROTATION_270;
+  const uint32_t panel_width = is_swapped ? height : width;
+  std::vector<uint8_t> panel(rgb.size());
+  for (uint32_t y = 0; y < height; ++y) {
+    for (uint32_t x = 0; x < width; ++x) {
+      uint32_t panel_x = height - 1 - y;  // 270
+      uint32_t panel_y = x;
+      if (rotation == LV_DISPLAY_ROTATION_90) {
+        panel_x = y;
+        panel_y = width - 1 - x;
+      } else if (rotation == LV_DISPLAY_ROTATION_180) {
+        panel_x = width - 1 - x;
+        panel_y = height - 1 - y;
+      }
+      const std::size_t from = (static_cast<std::size_t>(y) * width + x) * 3;
+      const std::size_t to = (static_cast<std::size_t>(panel_y) * panel_width + panel_x) * 3;
+      std::memcpy(&panel[to], &rgb[from], 3);
+    }
+  }
+  if (is_swapped) {
+    width_px = height;
+    height_px = width;
+  }
+  return panel;
+}
+
 }  // namespace
+
+void set_sim_rotation_deg(int32_t rotation_deg) {
+  lv_display_t* display = lv_display_get_default();
+  const lv_display_rotation_t rotation = to_lv_rotation(rotation_deg);
+  if (display == nullptr || lv_display_get_rotation(display) == rotation) return;
+  lv_display_set_rotation(display, rotation);
+  lv_obj_invalidate(lv_display_get_screen_active(display));
+}
+
+std::array<int32_t, 2> to_sim_panel_point(int32_t x, int32_t y) {
+  constexpr int32_t kLast = kScreenPx - 1;
+  switch (lv_display_get_rotation(lv_display_get_default())) {  // as to_panel_pixels (a square screen)
+    case LV_DISPLAY_ROTATION_90:
+      return {y, kLast - x};
+    case LV_DISPLAY_ROTATION_180:
+      return {kLast - x, kLast - y};
+    case LV_DISPLAY_ROTATION_270:
+      return {kLast - y, x};
+    default:
+      return {x, y};
+  }
+}
 
 void start_sim_window() {
   constexpr const char* kTitle = "SIBYL SYSTEM OS";
@@ -156,6 +226,7 @@ bool write_screen_png(const std::filesystem::path& png_path) {
   std::vector<uint8_t> rgb;
   uint32_t width_px = 0, height_px = 0;
   if (!render_screen(rgb, width_px, height_px)) return false;
+  rgb = to_panel_pixels(rgb, width_px, height_px, lv_display_get_rotation(lv_display_get_default()));
 
   std::error_code create_error;
   if (png_path.has_parent_path()) std::filesystem::create_directories(png_path.parent_path(), create_error);
