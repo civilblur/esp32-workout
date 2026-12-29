@@ -163,3 +163,6 @@ Relayed from the esp32-music-display session, then answered in this repo's plan 
   one entry point that checks input and serialises changes; other code cannot reach its tables (a check enforces it).
   Order: slices with owners first, then the read-write MCP endpoint on top of them. "put an expert on this to review
   the architecture and how to build it, expert review that plan before starting".
+- 2026-12-29: "I want to have a database daily backup as well that should keep seven copies only if anything has
+  actually changed the oldest one first". The daily backup is skipped when nothing changed since the newest backup,
+  so seven copies are seven different states; the oldest is removed first.

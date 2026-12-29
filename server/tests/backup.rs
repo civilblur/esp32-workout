@@ -5,10 +5,11 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use workoutd::config::Config;
 use workoutd::seed::{ensure_seeded, seed_records};
-use workoutd::store::backup::{backup_once, private_files, prune};
+use workoutd::store::backup::{Backup, backup_if_changed, backup_once, private_files, prune};
 use workoutd::store::pictures;
 use workoutd::store::records::{apply_records, count, get};
 use workoutd::store::{Store, db_id};
+use workoutd::store::{accounts, devices, ha_options};
 
 fn config(vars: &[(&str, &str)]) -> Result<Config, String> {
     let m: HashMap<&str, &str> = vars.iter().copied().collect();
@@ -230,4 +231,186 @@ fn a_symlink_named_like_a_backup_is_skipped() {
     private_files(&dir.join("workout.db"), &backups).unwrap();
 
     assert_eq!((mode(&outside), mode(&other)), (0o644, 0o644));
+}
+
+/// The backup names in `dir`, oldest first.
+fn backup_names(dir: &std::path::Path) -> Vec<String> {
+    let mut names: Vec<String> = std::fs::read_dir(dir)
+        .unwrap()
+        .map(|e| e.unwrap().file_name().into_string().unwrap())
+        .filter(|n| n.starts_with("workout-") && n.ends_with(".db"))
+        .collect();
+    names.sort();
+    names
+}
+
+/// A store with an account, a device, a web session and Home Assistant options, so the bookkeeping columns are there.
+fn store_with_everything(dir: &std::path::Path) -> Store {
+    let store = Store::open(&dir.join("workout.db")).unwrap();
+    {
+        let c = store.lock();
+        let account = accounts::create(&c, "owner", "phc-hash", T0)
+            .unwrap()
+            .unwrap();
+        accounts::create_session(&c, account, "session-1", T0 + 1000).unwrap();
+        devices::create(&c, "kitchen", "device-token-hash", T0).unwrap();
+        ha_options::put(&c, r#"{"light":"light.gym"}"#, T0).unwrap();
+    }
+    store
+}
+
+fn written(outcome: Backup) -> PathBuf {
+    match outcome {
+        Backup::Written(path) => path,
+        Backup::Skipped { newest } => panic!("skipped, newest {newest}"),
+    }
+}
+
+fn skipped(outcome: Backup) -> String {
+    match outcome {
+        Backup::Skipped { newest } => newest,
+        Backup::Written(path) => panic!("written: {}", path.display()),
+    }
+}
+
+fn log_one(store: &Store, id: &str, at: i64) {
+    let r = rec("set", id, at, W_DEV, 1, serde_json::json!({"reps": 5}));
+    apply_records(&mut store.lock(), &[r], at).unwrap();
+}
+
+#[test]
+fn no_backup_yet_is_written() {
+    let dir = temp_dir();
+    let store = store_with_everything(&dir);
+    let backups = dir.join("backup");
+    let path = written(backup_if_changed(|| store.lock(), &backups, "2026-12-24").unwrap());
+    assert_eq!(path, backups.join("workout-2026-12-24.db"));
+}
+
+#[test]
+fn nothing_changed_is_skipped() {
+    let dir = temp_dir();
+    let store = store_with_everything(&dir);
+    let backups = dir.join("backup");
+    written(backup_if_changed(|| store.lock(), &backups, "2026-12-24").unwrap());
+
+    let newest = skipped(backup_if_changed(|| store.lock(), &backups, "2026-12-25").unwrap());
+    assert_eq!(newest, "workout-2026-12-24.db");
+    // Also on the same day, and after a restart (a new connection to the same file).
+    skipped(backup_if_changed(|| store.lock(), &backups, "2026-12-24").unwrap());
+    drop(store);
+    let store = Store::open(&dir.join("workout.db")).unwrap();
+    skipped(backup_if_changed(|| store.lock(), &backups, "2026-12-26").unwrap());
+    // Reading the copy leaves nothing beside it (no `-wal`, `-shm`).
+    let all: Vec<_> = std::fs::read_dir(&backups)
+        .unwrap()
+        .map(|e| e.unwrap().file_name().into_string().unwrap())
+        .collect();
+    assert_eq!(all, ["workout-2026-12-24.db"]);
+}
+
+#[test]
+fn a_data_change_is_written() {
+    let dir = temp_dir();
+    let store = store_with_everything(&dir);
+    let backups = dir.join("backup");
+    written(backup_if_changed(|| store.lock(), &backups, "2026-12-24").unwrap());
+
+    log_one(&store, "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1", T0);
+    written(backup_if_changed(|| store.lock(), &backups, "2026-12-25").unwrap());
+
+    // Settings, accounts and devices count too.
+    ha_options::put(&store.lock(), r#"{"light":"light.garage"}"#, T0).unwrap();
+    written(backup_if_changed(|| store.lock(), &backups, "2026-12-26").unwrap());
+    accounts::create(&store.lock(), "guest", "phc-hash", T0).unwrap();
+    written(backup_if_changed(|| store.lock(), &backups, "2026-12-27").unwrap());
+    let id = devices::create(&store.lock(), "garage", "other-token-hash", T0).unwrap();
+    written(backup_if_changed(|| store.lock(), &backups, "2026-12-28").unwrap());
+    devices::revoke(&store.lock(), id, T0 + 5).unwrap();
+    written(backup_if_changed(|| store.lock(), &backups, "2026-12-29").unwrap());
+    let (_, _) = pictures::put(&store.lock(), &[0xFF, 0xD8, 0xFF, 0xD9], T0).unwrap();
+    written(backup_if_changed(|| store.lock(), &backups, "2026-12-30").unwrap());
+    assert_eq!(backup_names(&backups).len(), 7);
+}
+
+#[test]
+fn a_bookkeeping_change_is_skipped() {
+    let dir = temp_dir();
+    let store = store_with_everything(&dir);
+    let backups = dir.join("backup");
+    written(backup_if_changed(|| store.lock(), &backups, "2026-12-24").unwrap());
+
+    {
+        let c = store.lock();
+        let device = devices::by_token(&c, "device-token-hash").unwrap().unwrap();
+        devices::touch(&c, device, T0 + 60_000).unwrap();
+        let (account, _) = accounts::find(&c, "owner").unwrap().unwrap();
+        accounts::create_session(&c, account, "session-2", T0 + 9000).unwrap();
+        accounts::purge_expired_sessions(&c, T0 + 5000).unwrap();
+        // The same options sent again: only the time moves.
+        ha_options::put(&c, r#"{"light":"light.gym"}"#, T0 + 70_000).unwrap();
+    }
+    skipped(backup_if_changed(|| store.lock(), &backups, "2026-12-25").unwrap());
+}
+
+#[test]
+fn an_unreadable_newest_backup_is_written() {
+    let dir = temp_dir();
+    let store = store_with_everything(&dir);
+    let backups = dir.join("backup");
+    written(backup_if_changed(|| store.lock(), &backups, "2026-12-24").unwrap());
+    // A newer file that is not a database: no telling what it holds, so a new copy is made.
+    std::fs::write(backups.join("workout-2026-12-25.db"), b"not a database").unwrap();
+    let path = written(backup_if_changed(|| store.lock(), &backups, "2026-12-25").unwrap());
+    let copy = Store::open(&path).unwrap();
+    assert_eq!(accounts::list(&copy.lock()).unwrap(), ["owner"]);
+
+    // An empty file, and a database of something else.
+    std::fs::write(backups.join("workout-2026-12-26.db"), b"").unwrap();
+    written(backup_if_changed(|| store.lock(), &backups, "2026-12-26").unwrap());
+    rusqlite::Connection::open(backups.join("workout-2026-12-27.db"))
+        .unwrap()
+        .execute_batch("CREATE TABLE other (x)")
+        .unwrap();
+    written(backup_if_changed(|| store.lock(), &backups, "2026-12-27").unwrap());
+}
+
+#[test]
+fn a_change_on_the_same_day_replaces_that_days_copy() {
+    let dir = temp_dir();
+    let store = store_with_everything(&dir);
+    let backups = dir.join("backup");
+    written(backup_if_changed(|| store.lock(), &backups, "2026-12-24").unwrap());
+    log_one(&store, "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1", T0);
+    written(backup_if_changed(|| store.lock(), &backups, "2026-12-24").unwrap());
+
+    assert_eq!(backup_names(&backups), ["workout-2026-12-24.db"]);
+    let copy = Store::open(&backups.join("workout-2026-12-24.db")).unwrap();
+    assert!(
+        get(&copy.lock(), "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1")
+            .unwrap()
+            .is_some()
+    );
+}
+
+#[test]
+fn seven_different_states_are_kept() {
+    let dir = temp_dir();
+    let store = store_with_everything(&dir);
+    let backups = dir.join("backup");
+    for day in 20..=27 {
+        log_one(
+            &store,
+            &format!("a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1{day}"),
+            T0 + day,
+        );
+        written(backup_if_changed(|| store.lock(), &backups, &format!("2026-12-{day}")).unwrap());
+        // A quiet day between changes adds nothing.
+        skipped(backup_if_changed(|| store.lock(), &backups, &format!("2026-12-{day}")).unwrap());
+        prune(&backups, 7).unwrap();
+    }
+    let expected: Vec<String> = (21..=27)
+        .map(|d| format!("workout-2026-12-{d}.db"))
+        .collect();
+    assert_eq!(backup_names(&backups), expected);
 }

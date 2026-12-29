@@ -48,8 +48,13 @@ link.
 ## Data and backups
 
 `<data>/workout.db` (SQLite, WAL). On start and every 24 h the server copies it to
-`<data>/backup/workout-YYYY-MM-DD.db` (UTC date) and keeps the 7 newest. A failed backup is logged and the server keeps
-running. Directories are 0700 and files 0600; files already there are tightened at start, and the server refuses to
+`<data>/backup/workout-YYYY-MM-DD.db` (UTC date; a second copy on one day replaces that day's) and keeps the 7 newest,
+removing the oldest first. It copies only when something changed since the newest backup, so the 7 are 7 different
+states: it compares the database with that file itself (opened read-only), and makes a copy when there is none or it
+cannot be read. Bookkeeping does not count as a change: web sessions (logins, logouts, expired ones removed), a
+device's last-seen time, and the time Home Assistant options were last sent (the options themselves count), and the
+database id. The log says `backup written: <path>` or `backup skipped: nothing changed since <name>`. A failed backup
+is logged and the server keeps running. Directories are 0700 and files 0600; files already there are tightened at start, and the server refuses to
 start if one cannot be. A directory it cannot chmod is accepted only when it belongs to the server's user or root and
 nobody else can write into it. The backups are in the same volume as the database: copy them elsewhere
 to survive a lost disk.
