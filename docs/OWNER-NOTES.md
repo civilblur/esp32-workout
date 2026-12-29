@@ -157,3 +157,9 @@ Relayed from the esp32-music-display session, then answered in this repo's plan 
   home (single SQLite connection is fine). Add an MCP endpoint on the server, read and write, reached with its own
   named, revocable token made in the web's Settings (not the web password, not the board's token; the assistant does
   not pair). Writes go through the same rules as the web's edits (conflicts, never lose a set).
+- 2026-12-29: Owners are architecture, not docs: "it has to go through a owner before being able to send changes and
+  write them ... so that if there are any race conditions or any invalid characters it will have that layer to be
+  able to stop it". The server is split into feature slices; each slice owns its data and is the only writer, through
+  one entry point that checks input and serialises changes; other code cannot reach its tables (a check enforces it).
+  Order: slices with owners first, then the read-write MCP endpoint on top of them. "put an expert on this to review
+  the architecture and how to build it, expert review that plan before starting".
