@@ -5,7 +5,8 @@
 //   settings.rest_alarm_row           HOME ASSISTANT's row: Speaker with no server says No server in warn
 //   rest_alarm.speaker                `speaker`: SPEAKER, Played on Living room speaker…, SOUND Chime for 10 s, SEND TEST
 //   rest_alarm.speaker_no_sound       `speaker, no sound`: the web's REST ALARM Off: the warn line, no SEND TEST
-//   rest_alarm.speaker_no_server      `speaker, no server`: the warn line and PAIR WITH SERVER, which opens Server
+//   rest_alarm.speaker_no_server      `speaker, no server`: the warn line and PAIR WITH SERVER
+//   rest_alarm.pair_with_server       PAIR WITH SERVER opens Settings → Server
 //   rest_alarm.speaker_no_player      `speaker, no player`: the warn line and PICK MEDIA PLAYER
 //   rest_alarm.notify                 `notify`: Sent to Phone when a rest runs out.
 //   rest_alarm.notify_no_action       `notify, no action`: the warn line and PICK NOTIFY ACTION
@@ -125,16 +126,11 @@ struct Start {
 };
 
 void start(const Start& start) {
-  AppStart app{.sync = {.is_paired = start.is_paired},
+  AppStart app{.sync = {.is_paired = start.is_paired, .is_acked = start.is_paired},
                .ha = {.is_logged_in = start.is_logged_in, .is_reachable = start.is_reachable}};
   app.extra_records.push_back(make_ha_settings(start.choice));
   if (!start.rest_alarm.empty()) app.extra_records.push_back(make_training_settings(start.rest_alarm));
   start_sim_app(app);
-}
-
-home_assistant::HaSettings get_stored_settings() {
-  const history::TrainingStore* training = get_sim_training();
-  return home_assistant::read_ha_settings(training != nullptr ? training->get_state().ha_settings : std::nullopt);
 }
 
 void wait_unreachable() {
@@ -231,10 +227,15 @@ void open_speaker_no_server() {
   open_page({.is_paired = false});
   expect_text("Pair with the server in Settings first. Nothing is played without it.");
   expect_no_text("Send test");
+  expect_text("Pair with server");
   check_page("rest alarm no server");
+}
+
+void open_speaker_pair_with_server() {
+  open_page({.is_paired = false});
   tap("Pair with server", 100);
   expect_no_text("Rest alarm on Home Assistant");
-  expect_text("Server");
+  expect_text("Address");
 }
 
 void open_speaker_no_player() {
@@ -373,6 +374,7 @@ void add_sim_scenarios_rest_alarm(std::vector<SimScenario>& scenarios) {
   add_sim_scenario(scenarios, "rest_alarm.speaker", open_speaker);
   add_sim_scenario(scenarios, "rest_alarm.speaker_no_sound", open_speaker_no_sound);
   add_sim_scenario(scenarios, "rest_alarm.speaker_no_server", open_speaker_no_server);
+  add_sim_scenario(scenarios, "rest_alarm.pair_with_server", open_speaker_pair_with_server);
   add_sim_scenario(scenarios, "rest_alarm.speaker_no_player", open_speaker_no_player);
   add_sim_scenario(scenarios, "rest_alarm.notify", open_notify);
   add_sim_scenario(scenarios, "rest_alarm.notify_no_action", open_notify_no_action);
