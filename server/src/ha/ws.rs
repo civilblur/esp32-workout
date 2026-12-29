@@ -98,7 +98,7 @@ pub(crate) struct Live {
     pub(crate) socket: Socket,
     pub(crate) last_id: u64,
     pub(crate) subscription: Option<u64>,
-    pub(crate) watched: Option<String>,
+    pub(crate) watched: Vec<String>,
     pub(crate) table: EntityTable,
     pub(crate) next_ping: Instant,
     /// The ping waiting for its pong, and by when.
@@ -111,8 +111,8 @@ impl Live {
             socket,
             last_id: 0,
             subscription: None,
-            watched: None,
-            table: EntityTable::watching(None),
+            watched: Vec::new(),
+            table: EntityTable::watching(Vec::new()),
             next_ping: Instant::now() + PING_EVERY,
             pong: None,
         }
@@ -130,25 +130,28 @@ impl Live {
             .map_err(|_| ())
     }
 
-    /// Unsubscribes the old entity (if any), then subscribes `watched` (if any). A new subscription starts a new
-    /// table, so its first state goes out.
-    pub(crate) async fn watch(&mut self, watched: Option<String>) -> Result<(), ()> {
+    /// Unsubscribes the old entities (if any), then subscribes `watched` (if any) in one subscription. A new
+    /// subscription starts a new table, so its first states go out.
+    pub(crate) async fn watch(&mut self, watched: Vec<String>) -> Result<(), ()> {
         if let Some(old) = self.subscription.take() {
             let id = self.next_id();
             self.send(unsubscribe(id, old)).await?;
         }
         self.table = EntityTable::watching(watched.clone());
         self.watched = watched;
-        match self.watched.clone() {
-            Some(entity) => {
-                let id = self.next_id();
-                self.send(subscribe_entities(id, &[entity.as_str()]))
-                    .await?;
-                self.subscription = Some(id);
-                log::line(&format!("watching {entity}"));
-            }
-            None => log::line("nothing to watch"),
+        if self.watched.is_empty() {
+            log::line("nothing to watch");
+            return Ok(());
         }
+        let id = self.next_id();
+        let ids = self.watched.join(", ");
+        let text = {
+            let watched: Vec<&str> = self.watched.iter().map(String::as_str).collect();
+            subscribe_entities(id, &watched)
+        };
+        self.send(text).await?;
+        self.subscription = Some(id);
+        log::line(&format!("watching {ids}"));
         Ok(())
     }
 

@@ -151,5 +151,5 @@ Relayed from the esp32-music-display session, then answered in this repo's plan 
   setup": Home Assistant settings get three media entities (the media player shown, the one controlled, the one whose
   volume changes), each defaulting to the media player, as in esp32-music-display's MEDIA PLAYER → VOLUME section.
 - 2026-12-29: "idk if you need a specific one for the speaker one too, because the media player isn't the same as the
-  speaker": the Home Assistant rest alarm gets its own speaker entity (where the alarm sound and SEND TEST play);
-  empty = the media player.
+  speaker": the Speaker rest alarm and its SEND TEST play on an Alarm speaker of their own (Rest alarm on Home
+  Assistant page, the web's ALARM SPEAKER beside SPEAKER), defaulting to the media player.

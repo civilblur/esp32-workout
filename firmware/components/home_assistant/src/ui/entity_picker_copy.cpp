@@ -113,6 +113,7 @@ EntityPickerView make_entity_picker_view(const PickerSpec& spec, const PickerEnt
   if (!entry.search_text.empty()) view.clear_text = get_words(CopyId::picker_clear);
   if (spec.pinned_label) {
     view.pinned_label = *spec.pinned_label;
+    view.pinned_detail = spec.pinned_detail;
     view.is_pinned_selected = !entry.selected_id.has_value();
   }
 

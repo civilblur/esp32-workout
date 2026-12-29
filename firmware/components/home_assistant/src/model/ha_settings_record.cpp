@@ -48,7 +48,10 @@ std::string_view to_rest_alarm_text(HaRestAlarm alarm) {
 }  // namespace
 
 bool HaSettings::operator==(const HaSettings& other) const {
-  return is_same_entity(media_player, other.media_player) && is_same_entity(presence_sensor, other.presence_sensor) &&
+  return is_same_entity(media_player, other.media_player) && is_same_entity(media_control, other.media_control) &&
+         is_same_entity(media_volume, other.media_volume) &&
+         is_same_entity(rest_alarm_speaker, other.rest_alarm_speaker) &&
+         is_same_entity(presence_sensor, other.presence_sensor) &&
          is_same_entity(reference_light, other.reference_light) && reference_max_pct == other.reference_max_pct &&
          notify_action == other.notify_action && auto_workout_music == other.auto_workout_music &&
          ha_rest_alarm == other.ha_rest_alarm && unknown_ha_rest_alarm == other.unknown_ha_rest_alarm &&
@@ -64,6 +67,8 @@ shared::Result<HaSettings> parse_ha_settings(std::string_view data_text) {
 
   HaSettings settings;
   settings.media_player = parse_entity(data->take("media_player"));
+  settings.media_control = parse_entity(data->take("media_control"));
+  settings.media_volume = parse_entity(data->take("media_volume"));
   settings.presence_sensor = parse_entity(data->take("presence_sensor"));
   settings.reference_light = parse_entity(data->take("reference_light"));
   const auto max_pct = data->take_int("reference_max_pct");
@@ -76,6 +81,7 @@ shared::Result<HaSettings> parse_ha_settings(std::string_view data_text) {
   if (rest_alarm && *rest_alarm != to_rest_alarm_text(settings.ha_rest_alarm)) {
     settings.unknown_ha_rest_alarm = rest_alarm;  // reads off, written back as it was
   }
+  settings.rest_alarm_speaker = parse_entity(data->take("rest_alarm_speaker"));
   settings.other_keys = data->take_rest();
   return settings;
 }
@@ -90,7 +96,47 @@ std::string encode_ha_settings(const HaSettings& settings) {
   data.add_bool("auto_workout_music", settings.auto_workout_music);
   const std::string rest_alarm(to_rest_alarm_text(settings.ha_rest_alarm));
   data.add_string("ha_rest_alarm", settings.unknown_ha_rest_alarm.value_or(rest_alarm));
+  // The keys after the seed's (2026-12-29): an older record gains them as null, which reads as the media player.
+  data.add("media_control", make_entity(settings.media_control));
+  data.add("media_volume", make_entity(settings.media_volume));
+  data.add("rest_alarm_speaker", make_entity(settings.rest_alarm_speaker));
   return data.finish(settings.other_keys);
+}
+
+bool is_media_player_id(std::string_view entity_id) {
+  constexpr std::string_view kPrefix = "media_player.";
+  if (entity_id.size() > kMaxEntityIdBytes || !entity_id.starts_with(kPrefix)) return false;
+  const std::string_view object = entity_id.substr(kPrefix.size());
+  if (object.empty()) return false;
+  for (const char character : object) {
+    const bool is_ok = (character >= 'a' && character <= 'z') || (character >= '0' && character <= '9') ||
+                       character == '_';
+    if (!is_ok) return false;
+  }
+  return true;
+}
+
+namespace {
+
+bool is_usable(const std::optional<EntityOption>& entity) {
+  return entity && is_media_player_id(entity->entity_id);
+}
+
+}  // namespace
+
+MediaEntityIds to_media_entity_ids(const HaSettings& settings) {
+  if (!is_usable(settings.media_player)) return {};
+  const std::string player(settings.media_player->entity_id);
+  const auto or_player = [&player](const std::optional<EntityOption>& entity) {
+    return is_usable(entity) ? std::string(entity->entity_id) : player;
+  };
+  return {.player = player, .control = or_player(settings.media_control), .volume = or_player(settings.media_volume)};
+}
+
+std::optional<EntityOption> get_alarm_speaker(const HaSettings& settings) {
+  if (is_usable(settings.rest_alarm_speaker)) return settings.rest_alarm_speaker;
+  if (is_usable(settings.media_player)) return settings.media_player;
+  return std::nullopt;
 }
 
 HaSettings read_ha_settings(const std::optional<journal::Record>& record) {

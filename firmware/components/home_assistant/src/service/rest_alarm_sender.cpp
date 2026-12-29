@@ -56,7 +56,7 @@ void RestAlarmSender::send(const HaSettings& settings, const RestAlarmCall& call
   std::string log_path;
   std::string player_id;
   if (is_speaker) {
-    player_id = settings.media_player->entity_id;
+    player_id = std::string(get_alarm_speaker(settings)->entity_id);  // there: get_rest_alarm_missing said none
     path = std::string(kPlayMediaPath);
     body = encode_announce_body(
         player_id, make_sound_url(server_url, get_speaker_sound(call.rest_alarm), get_ring_seconds(call.stop_s)));
@@ -134,7 +134,7 @@ void RestAlarmSender::check_ring(std::shared_ptr<const std::string> player_id, u
 
 void RestAlarmSender::stop_sound(const std::string& player_id, std::string_view line) {
   if (connection_.get_status() != HaStatus::connected) return;  // nothing waits for a connect
-  const std::string content_id = get_player_content_id ? get_player_content_id() : std::string();
+  const std::string content_id = get_speaker_content_id ? get_speaker_content_id(player_id) : std::string();
   if (!is_announcement_id(content_id)) return;  // over: the music (or nothing) plays, and is left alone
   std::string body = encode_entity_body(player_id);
   if (body.empty()) return;

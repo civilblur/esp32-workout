@@ -137,7 +137,11 @@ TEST_CASE("entity_picker_view: the presence picker pins None, shows states and n
   EntityPickerView view = make_entity_picker_view(make_presence_spec(), entry);
   CHECK(view.segments.empty());
   CHECK(view.pinned_label == "None");
+  CHECK(view.pinned_detail.empty());  // one line
   CHECK(view.is_pinned_selected);  // nothing chosen yet
+  home_assistant::PickerSpec same = make_presence_spec();
+  same.pinned_detail = "Living room speaker";
+  CHECK(make_entity_picker_view(same, entry).pinned_detail == "Living room speaker");
   REQUIRE(view.rows.size() == 3);
   CHECK(view.rows[0].state_text == "Off");
   CHECK(view.rows[1].state_text == "On");

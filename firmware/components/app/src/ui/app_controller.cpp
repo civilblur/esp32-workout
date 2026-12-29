@@ -70,7 +70,7 @@ AppController::AppController(const AppPorts& ports)
                     .set_watched = [&screen = ports_.screen](const display::HaChoices& choices) {
                       screen.set_watched(choices);
                     },
-                    .set_player = ports_.set_media_player,
+                    .set_media = ports_.set_media_entities,
                     .log = ports_.log}) {}
 
 AppController::~AppController() {

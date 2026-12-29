@@ -10,7 +10,7 @@ export interface ChangesMessage {
   serverTimeMs: number;
 }
 
-/** A web stream's Home Assistant frames: the connection (`ha_status`) and the watched media player (`ha_state`). */
+/** A web stream's Home Assistant frames: the connection (`ha_status`) and each watched entity (`ha_state`). */
 export type HaMessage =
   | { type: 'ha_status'; status: HaStatus }
   | {

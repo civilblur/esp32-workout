@@ -1,7 +1,8 @@
 /**
  * The web media bar wired to Home Assistant through the server (GLOSSARY "Web media bar"; plan 6e): what the changes
  * channel says (`useHaLive`), the chosen media player and the trigger buttons from the records, and every tap as
- * `POST /api/v1/ha/actions`. It shows only what Home Assistant reports: nothing turns to "playing" before it says so.
+ * `POST /api/v1/ha/actions`: play/pause, next and previous to the Playback control, the volume to the Volume control
+ * (each the media player while empty; GLOSSARY "Media entities"). It shows only what Home Assistant reports: nothing turns to "playing" before it says so.
  * Where it sits is `AppFrame`'s (`mediaBarShown`).
  */
 import { useEffect, useRef, useState } from 'react';
@@ -9,7 +10,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ApiError } from '../api/client';
 import type { HaAction, HaStatus } from '../api/types';
 import { SbMediaBar, type SbMediaBarStatus, type SbWidth } from '../ds';
-import { readHaSettings, readTriggers } from '../model/haSettings';
+import { mediaEntities, readHaSettings, readTriggers } from '../model/haSettings';
 import { useSnapshot } from '../model/ReplicaProvider';
 import { useHaLive } from '../model/useHaLive';
 import { useHaApi } from './context';
@@ -75,7 +76,8 @@ export function MediaBar() {
   const live = useHaLive();
   const { reply } = useHaStatus();
   const snapshot = useSnapshot();
-  const chosen = readHaSettings(snapshot).mediaPlayer;
+  const entities = mediaEntities(readHaSettings(snapshot));
+  const chosen = entities?.player ?? null;
   const triggers = readTriggers(snapshot);
   // A 503 on a tap turns the whole bar unreachable for FAILED_MS, or until the live status changes (a repeat of the same
   // status does not end it: the server sends ha_status only when its connection changes).
@@ -169,7 +171,7 @@ export function MediaBar() {
   };
 
   const media = (command: 'play_pause' | 'next' | 'previous') => () => {
-    if (chosen) send({ action: 'media', entity_id: chosen.entityId, command }, title, null);
+    if (entities) send({ action: 'media', entity_id: entities.control.entityId, command }, title, null);
   };
 
   return (
@@ -186,8 +188,9 @@ export function MediaBar() {
       onPlayPause={media('play_pause')}
       onNext={media('next')}
       onVolume={(pct) => {
-        if (chosen) {
-          send({ action: 'media', entity_id: chosen.entityId, command: 'volume', volume_pct: Math.round(pct) }, title, null);
+        if (entities) {
+          const volume = { action: 'media', entity_id: entities.volume.entityId, command: 'volume' } as const;
+          send({ ...volume, volume_pct: Math.round(pct) }, title, null);
         }
       }}
       previousLabel={words.previous}

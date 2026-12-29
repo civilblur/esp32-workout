@@ -14,6 +14,7 @@
 #include "display/ui/screen_views.h"
 #include "history/model/training_settings.h"
 #include "home_assistant/service/entity_picker_source.h"
+#include "home_assistant/ui/ha_settings_views.h"
 #include "lvgl.h"
 #include "settings/ui/settings_view.h"
 
@@ -60,9 +61,11 @@ class SettingsController {
   void set_rotation(int32_t index);  // Screen rotation's segment index (display::kScreenRotationsDeg)
   void open_page(std::function<void()> open);
   void keep_scroll();
-  // Notify action's or Media player's picker over the tab; a pick is written (HaSettingsController), the rows follow.
+  // Notify action's, Media player's, Playback control's or Volume control's picker over the tab; a pick is written
+  // (HaSettingsController), the rows follow.
   void open_notify_picker();
   void open_music_player_picker();
+  void open_media_entity_picker(home_assistant::MediaEntityRow row);
   void open_picker(const home_assistant::PickerSpec& spec, std::optional<std::string> selected_id,
                    std::function<void(std::optional<home_assistant::EntityOption>)> on_pick);
   void log_choice(std::string_view line) const;  // never an entity's name

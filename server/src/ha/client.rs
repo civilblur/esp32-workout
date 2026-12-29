@@ -3,7 +3,8 @@
 //! one refresh at a time holds by construction.
 //!
 //! - Auth with the access token in the `auth` message (never in a URL), then `subscribe_entities` with only the
-//!   watched media player: the `ha_settings` record's `media_player.entity_id`, re-read on every store change.
+//!   watched entities: the `ha_settings` record's `media_player.entity_id`, and its `media_volume.entity_id` (the
+//!   Volume control, whose level the web's media bar shows) when that is another, re-read on every store change.
 //! - Refresh 60 s before expiry, before a connect with a stale token, on a REST 401 (one refresh, then one retry) and
 //!   after the first `auth_invalid`. A refresh answered `invalid_grant` or `access_denied` erases the session file
 //!   (logged out; with the env login set, that login runs once more, also after a web login); any other failure, a proxy's HTML 403 included,
@@ -66,7 +67,7 @@ impl HaStatus {
     }
 }
 
-/// What the task tells its subscribers: every status change, and every real change of the watched entity's trimmed
+/// What the task tells its subscribers: every status change, and every real change of a watched entity's trimmed
 /// state (the first state of each subscription included).
 #[derive(Debug, Clone, PartialEq)]
 pub enum HaEvent {
@@ -160,9 +161,9 @@ impl Command {
 struct StatusSlot {
     status: HaStatus,
     generation: u64,
-    /// The watched player's last `HaEvent::State` while it holds: connected, and the same player. Set and cleared
+    /// Each watched entity's last `HaEvent::State` while it holds: connected, and still watched. Set and cleared
     /// under this lock with the events, so `snapshot()` never contradicts the events around it.
-    current: Option<HaEvent>,
+    current: Vec<HaEvent>,
 }
 
 struct Shared {
@@ -201,7 +202,7 @@ impl HaHandle {
                 slot: Mutex::new(StatusSlot {
                     status: HaStatus::LoggedOut,
                     generation: 0,
-                    current: None,
+                    current: Vec::new(),
                 }),
                 events: broadcast::channel(EVENTS_CAPACITY).0,
                 commands,
@@ -222,13 +223,13 @@ impl HaHandle {
         self.shared.events.subscribe()
     }
 
-    /// The watched player's last state (an `HaEvent::State`), while connected and still that player; else `None`.
-    pub fn current_state(&self) -> Option<HaEvent> {
+    /// The watched entities' last states (each an `HaEvent::State`), while connected and still watched; else none.
+    pub fn current_states(&self) -> Vec<HaEvent> {
         lock(&self.shared.slot).current.clone()
     }
 
-    /// The status and the current state, read together: what a reader that joins (or lagged) needs to catch up.
-    pub fn snapshot(&self) -> (HaStatus, Option<HaEvent>) {
+    /// The status and the current states, read together: what a reader that joins (or lagged) needs to catch up.
+    pub fn snapshot(&self) -> (HaStatus, Vec<HaEvent>) {
         let slot = lock(&self.shared.slot);
         (slot.status, slot.current.clone())
     }
@@ -342,7 +343,7 @@ impl HaHandle {
     /// forgets the current state (a new subscription sends its first state again).
     fn put(&self, slot: &mut StatusSlot, status: HaStatus) {
         if status != HaStatus::Connected {
-            slot.current = None;
+            slot.current.clear();
         }
         if slot.status != status {
             slot.status = status;
@@ -357,18 +358,27 @@ impl HaHandle {
         if slot.generation != generation || slot.status != HaStatus::Connected {
             return;
         }
+        slot.current
+            .retain(|e| !matches!(e, HaEvent::State { entity_id: id, .. } if *id == entity_id));
         let event = HaEvent::State {
             entity_id,
             state,
             attributes,
         };
-        slot.current = Some(event.clone());
+        slot.current.push(event.clone());
         let _ = self.shared.events.send(event);
     }
 
-    /// The watched player changed: its old state no longer holds.
-    fn forget_state(&self) {
-        lock(&self.shared.slot).current = None;
+    /// The watched entities changed: their old states no longer hold.
+    fn forget_states(&self) {
+        lock(&self.shared.slot).current.clear();
+    }
+
+    /// Home Assistant removed `entity_id`: its state no longer holds.
+    fn forget_state_of(&self, entity_id: &str) {
+        lock(&self.shared.slot)
+            .current
+            .retain(|e| !matches!(e, HaEvent::State { entity_id: id, .. } if id == entity_id));
     }
 }
 
@@ -634,9 +644,9 @@ impl Task {
                 message = live.socket.next() => match message {
                     Some(Ok(Message::Text(text))) => match ws::parse(text.as_str()) {
                         Some(Incoming::Event { id, event }) if Some(id) == live.subscription => {
-                            // Home Assistant removed the watched player: its state no longer holds.
-                            if removes(&event, live.watched.as_deref()) {
-                                self.handle.forget_state();
+                            // Home Assistant removed a watched entity: its state no longer holds.
+                            for gone in removed(&event, &live.watched) {
+                                self.handle.forget_state_of(&gone);
                             }
                             for s in live.table.apply(&event) {
                                 self.handle
@@ -674,7 +684,7 @@ impl Task {
                 Ok(()) = self.store_changes.changed() => {
                     let watched = self.watched();
                     if watched != live.watched {
-                        self.handle.forget_state();
+                        self.handle.forget_states();
                         if live.watch(watched).await.is_err() {
                             log::line("socket dropped");
                             return Next::Backoff;
@@ -709,33 +719,48 @@ impl Task {
         }
     }
 
-    /// The watched media player: the `ha_settings` record's `media_player.entity_id`. No record, a hidden one, or no
-    /// player: nothing. An id that isn't `media_player.<[a-z0-9_]+>` of at most `MAX_ENTITY_ID_BYTES` is nothing
-    /// too (it would reach the socket and the log); the refusal is logged without the value.
-    fn watched(&mut self) -> Option<String> {
+    /// The watched entities: the `ha_settings` record's `media_player.entity_id`, then its `media_volume.entity_id`
+    /// when that is another (GLOSSARY "Volume control"; absent or null: the media player's own). No record, a hidden
+    /// one, or no player: nothing (no music controls without one). An id that isn't `media_player.<[a-z0-9_]+>` of at
+    /// most `MAX_ENTITY_ID_BYTES` is nothing too (it would reach the socket and the log): a refused player watches
+    /// nothing, a refused volume control only the player; the refusal is logged without the value.
+    fn watched(&mut self) -> Vec<String> {
         let id = crate::ids::seed_id("ha_settings", "main");
         let found = crate::store::records::get(&self.store.lock(), &id);
         let record = match found {
             Ok(Some(r)) if !r.record.hidden => r.record,
-            Ok(_) => return None,
+            Ok(_) => return Vec::new(),
             Err(e) => {
                 log::line(&format!("settings not read: {e}"));
-                return None;
+                return Vec::new();
             }
         };
-        let raw = &record.data["media_player"]["entity_id"];
-        match watched_id(raw) {
-            Ok(id) => {
-                self.refused.clear();
-                id
-            }
-            Err(()) => {
-                // Once per refused value, not on every store change while it stays.
-                if self.refused.is_new(raw) {
-                    log::line("media player id refused");
+        let player = &record.data["media_player"]["entity_id"];
+        let volume = &record.data["media_volume"]["entity_id"];
+        let (player_id, volume_id) = (watched_id(player), watched_id(volume));
+        let refusal = match (&player_id, &volume_id) {
+            (Err(()), _) => Some("media player id refused"),
+            (_, Err(())) => Some("volume control id refused"),
+            _ => None,
+        };
+        match refusal {
+            // Once per refused value, not on every store change while it stays.
+            Some(line) => {
+                if self
+                    .refused
+                    .is_new(&Value::Array(vec![player.clone(), volume.clone()]))
+                {
+                    log::line(line);
                 }
-                None
             }
+            None => self.refused.clear(),
+        }
+        let Ok(Some(player_id)) = player_id else {
+            return Vec::new();
+        };
+        match volume_id {
+            Ok(Some(volume_id)) if volume_id != player_id => vec![player_id, volume_id],
+            _ => vec![player_id],
         }
     }
 
@@ -920,8 +945,8 @@ impl Task {
     }
 }
 
-/// The `ha_settings` record's `media_player.entity_id` as the id to watch: null, absent or `""` is none; a
-/// `media_player.<object id>` is that id; anything else is refused (`Err`).
+/// An `ha_settings` entity's `entity_id` (`media_player`, `media_volume`) as the id to watch: null, absent or `""` is
+/// none; a `media_player.<object id>` is that id; anything else is refused (`Err`).
 fn watched_id(raw: &Value) -> Result<Option<String>, ()> {
     match raw {
         Value::Null => Ok(None),
@@ -931,14 +956,17 @@ fn watched_id(raw: &Value) -> Result<Option<String>, ()> {
     }
 }
 
-/// True when a `subscribe_entities` event removes (`"r"`) `watched`. A removal is applied after the event's
+/// The `watched` entities a `subscribe_entities` event removes (`"r"`). A removal is applied after the event's
 /// additions and changes, so the event can't bring the entity back.
-fn removes(event: &Value, watched: Option<&str>) -> bool {
-    watched.is_some_and(|w| {
-        event["r"]
-            .as_array()
-            .is_some_and(|r| r.iter().any(|id| id.as_str() == Some(w)))
-    })
+fn removed(event: &Value, watched: &[String]) -> Vec<String> {
+    let Some(r) = event["r"].as_array() else {
+        return Vec::new();
+    };
+    watched
+        .iter()
+        .filter(|w| r.iter().any(|id| id.as_str() == Some(w.as_str())))
+        .cloned()
+        .collect()
 }
 
 /// Remembers the last refused value by its hash only (the value itself may be anything and is never logged).

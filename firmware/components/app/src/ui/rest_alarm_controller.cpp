@@ -91,6 +91,7 @@ home_assistant::RestAlarmView RestAlarmController::make_view() {
     post([this, choice] { choose(choice); })();
   };
   view.on_pick = post([this] { open_pick(); });
+  view.on_speaker = post([this] { open_speaker_pick(); });
   view.on_test = post([this] { send_test(); });
   return view;
 }
@@ -141,7 +142,7 @@ void RestAlarmController::open_picker(const home_assistant::PickerSpec& spec, st
 // server, PAIR WITH SERVER: the Server page.
 void RestAlarmController::open_pick() {
   const HaSettings settings = ha_settings_.get_settings();
-  if (settings.ha_rest_alarm == HaRestAlarm::speaker && settings.media_player &&
+  if (settings.ha_rest_alarm == HaRestAlarm::speaker && home_assistant::get_alarm_speaker(settings) &&
       !ports_.sync.get_server_address().has_value()) {
     if (hooks_.open_server) hooks_.open_server();
     return;
@@ -154,13 +155,20 @@ void RestAlarmController::open_pick() {
                   change([&action](HaSettings& settings) { settings.notify_action = action; },
                          action ? "settings: notify action set" : "settings: no notify action");
                 });
-  } else if (settings.ha_rest_alarm == HaRestAlarm::speaker && !settings.media_player) {
-    open_picker(home_assistant::make_music_player_picker_spec(), std::nullopt,
-                [this](std::optional<home_assistant::EntityOption> option) {
-                  change([&option](HaSettings& settings) { settings.media_player = std::move(option); },
-                         option ? "settings: music player set" : "settings: no music player");
-                });
   }
+}
+
+// The Alarm speaker row's picker: Same as media player (the pinned row) empties the choice.
+void RestAlarmController::open_speaker_pick() {
+  const HaSettings settings = ha_settings_.get_settings();
+  std::optional<std::string> selected;
+  if (settings.rest_alarm_speaker) selected = std::string(settings.rest_alarm_speaker->entity_id);
+  open_picker(home_assistant::make_alarm_speaker_picker_spec(settings.media_player), std::move(selected),
+              [this](std::optional<home_assistant::EntityOption> option) {
+                const bool is_set = option.has_value();
+                change([&option](HaSettings& settings) { settings.rest_alarm_speaker = std::move(option); },
+                       is_set ? "rest alarm: speaker set" : "rest alarm: speaker default");
+              });
 }
 
 void RestAlarmController::send_test() {

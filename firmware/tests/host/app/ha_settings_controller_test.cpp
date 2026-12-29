@@ -74,7 +74,7 @@ struct Rig {
   std::unique_ptr<history::TrainingStore> training;
   std::unique_ptr<app::HaSettingsController> controller;
   std::vector<display::HaChoices> watched;          // each set_watched
-  std::vector<std::optional<EntityOption>> players;  // each set_player
+  std::vector<home_assistant::MediaWatch> players;  // each set_media
   int32_t change_count = 0;                          // store changes since the boot
   int64_t now_ms = kNowMs;
 
@@ -105,7 +105,7 @@ struct Rig {
         .record_time = [this] { return journal::RecordTime{.unix_ms = now_ms += 1000, .is_approximate = false}; },
         .display_store = display_port,
         .set_watched = [this](const display::HaChoices& choices) { watched.push_back(choices); },
-        .set_player = [this](std::optional<EntityOption> player) { players.push_back(std::move(player)); },
+        .set_media = [this](const home_assistant::MediaWatch& watch) { players.push_back(watch); },
         .log = {}});
   }
 
@@ -187,7 +187,7 @@ TEST_CASE("ha_settings_controller: picking a media player writes one version wit
   rig.boot();
   rig.start();
   REQUIRE_FALSE(rig.players.empty());
-  CHECK(get_id(rig.players.back()) == "none");
+  CHECK(rig.players.back() == home_assistant::MediaWatch{});
 
   std::optional<shared::Result<void>> saved;
   rig.controller->change_settings(
@@ -209,7 +209,33 @@ TEST_CASE("ha_settings_controller: picking a media player writes one version wit
   CHECK(settings.auto_workout_music);
   CHECK(record.data.find("\"web_only\":7") != std::string::npos);  // the unknown key kept
   REQUIRE_FALSE(rig.players.empty());
-  CHECK(get_id(rig.players.back()) == "media_player.kitchen");
+  CHECK(rig.players.back().media ==
+        home_assistant::MediaEntityIds{.player = "media_player.kitchen",
+                                       .control = "media_player.kitchen",
+                                       .volume = "media_player.kitchen"});
+  CHECK(rig.players.back().speaker.empty());  // the rest alarm is not Speaker
+}
+
+TEST_CASE("ha_settings_controller: the media watch routes each entity, and the Alarm speaker only with Speaker") {
+  Rig rig;
+  rig.save_settings_data(
+      R"({"media_player":{"entity_id":"media_player.lr","name":"Living room"},)"
+      R"("media_control":{"entity_id":"media_player.group","name":"Group"},)"
+      R"("media_volume":{"entity_id":"media_player.amp","name":"Amp"},"ha_rest_alarm":"notify",)"
+      R"("rest_alarm_speaker":{"entity_id":"media_player.kitchen","name":"Kitchen"}})");
+  rig.boot();
+  rig.start();
+  REQUIRE_FALSE(rig.players.empty());
+  CHECK(rig.players.back().media == home_assistant::MediaEntityIds{.player = "media_player.lr",
+                                                                    .control = "media_player.group",
+                                                                    .volume = "media_player.amp"});
+  CHECK(rig.players.back().speaker.empty());
+  rig.controller->change_settings([](HaSettings& settings) { settings.ha_rest_alarm = home_assistant::HaRestAlarm::speaker; });
+  rig.settle();
+  CHECK(rig.players.back().speaker == "media_player.kitchen");
+  rig.controller->change_settings([](HaSettings& settings) { settings.rest_alarm_speaker.reset(); });
+  rig.settle();
+  CHECK(rig.players.back().speaker == "media_player.lr");  // empty: the media player
 }
 
 TEST_CASE("ha_settings_controller: a pulled ha_settings with another reference light goes to set_watched") {

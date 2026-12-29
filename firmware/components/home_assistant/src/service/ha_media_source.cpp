@@ -1,4 +1,4 @@
-// Copied from esp32-music-display components/home_assistant/src/service/ha_media_source.cpp at 63816ace, the position from components/player/src/model/now_playing.cpp (get_position_s, get_play_times); changed: media::MediaSource's get_state, on_changed only on a real change and on_position ticked on the Scheduler; set_player and set_status in place of start/stop, the NVS settings and set_link; no volume entities, covers, player check, logs or done callbacks
+// Copied from esp32-music-display components/home_assistant/src/service/ha_media_source.cpp at 63816ace, the position from components/player/src/model/now_playing.cpp (get_position_s, get_play_times); changed: media::MediaSource's get_state, on_changed only on a real change and on_position ticked on the Scheduler; set_entities and set_status in place of start/stop, the NVS settings and set_link (the playback control and the Alarm speaker added; one volume entity); no covers, player check, logs or done callbacks
 #include "home_assistant/service/ha_media_source.h"
 
 #include <algorithm>
@@ -7,6 +7,7 @@
 #include <limits>
 #include <string_view>
 #include <utility>
+#include <vector>
 
 namespace home_assistant {
 namespace {
@@ -28,6 +29,39 @@ double get_reported_position_s(const NowPlaying& now_playing, int64_t now_unix_s
   return position_s;
 }
 
+// The roles an entity has in a MediaWatch, as bits.
+constexpr uint8_t kPlayerRole = 1;
+constexpr uint8_t kControlRole = 2;
+constexpr uint8_t kVolumeRole = 4;
+constexpr uint8_t kSpeakerRole = 8;
+
+// Each distinct entity of `watch` once, with its roles.
+std::vector<std::pair<std::string, uint8_t>> get_watched(const MediaWatch& watch) {
+  std::vector<std::pair<std::string, uint8_t>> watched;
+  const auto add = [&watched](const std::string& id, uint8_t role) {
+    if (id.empty()) return;
+    for (auto& [entity_id, roles] : watched) {
+      if (entity_id == id) {
+        roles |= role;
+        return;
+      }
+    }
+    watched.emplace_back(id, role);
+  };
+  add(watch.media.player, kPlayerRole);
+  add(watch.media.control, kControlRole);
+  add(watch.media.volume, kVolumeRole);
+  add(watch.speaker, kSpeakerRole);
+  return watched;
+}
+
+uint8_t get_roles(const std::vector<std::pair<std::string, uint8_t>>& watched, std::string_view id) {
+  for (const auto& [entity_id, roles] : watched) {
+    if (entity_id == id) return roles;
+  }
+  return 0;
+}
+
 // What MUSIC redraws for: all of the state but the position.
 media::MediaState without_position(media::MediaState state) {
   state.position_s = 0;
@@ -39,7 +73,7 @@ media::MediaState without_position(media::MediaState state) {
 HaMediaSource::HaMediaSource(HaConnection& connection, const shared::Clock& clock, shared::Scheduler& scheduler)
     : connection_(connection), clock_(clock), scheduler_(scheduler), status_(connection.get_status()) {}
 
-HaMediaSource::~HaMediaSource() { stop_watch(); }
+HaMediaSource::~HaMediaSource() { stop_watches(); }
 
 media::MediaState HaMediaSource::get_state() const {
   if (!is_available()) return {};
@@ -58,47 +92,67 @@ media::MediaState HaMediaSource::get_state() const {
           .can_set_volume = volume_.can_set};
 }
 
+// The controls come with the media player (MediaEntityIds: no player, no control or volume either).
 void HaMediaSource::play_pause() {
-  if (player_id_.empty()) return;
+  const std::string& control = watch_.media.control;
+  if (watch_.media.player.empty() || control.empty()) return;
   next_after_play_until_ms_.reset();
-  send_call(make_playback_call(player_id_, PlaybackCommand::play_pause));
+  send_call(make_playback_call(control, PlaybackCommand::play_pause));
 }
 
 void HaMediaSource::next() {
-  if (player_id_.empty()) return;
+  const std::string& control = watch_.media.control;
+  if (watch_.media.player.empty() || control.empty()) return;
   next_after_play_until_ms_.reset();
-  if (is_play_before_next(now_playing_.state)) {
+  if (is_play_before_next(control_state_)) {
     next_after_play_until_ms_ = clock_.get_uptime_ms() + kNextAfterPlayMs;  // before the call: it may fail at once
-    send_call(make_play_call(player_id_));
+    send_call(make_play_call(control));
     return;
   }
-  send_call(make_playback_call(player_id_, PlaybackCommand::next_track));
+  send_call(make_playback_call(control, PlaybackCommand::next_track));
 }
 
 void HaMediaSource::previous() {
-  if (player_id_.empty()) return;
+  const std::string& control = watch_.media.control;
+  if (watch_.media.player.empty() || control.empty()) return;
   next_after_play_until_ms_.reset();
-  send_call(make_playback_call(player_id_, PlaybackCommand::previous_track));
+  send_call(make_playback_call(control, PlaybackCommand::previous_track));
 }
 
 void HaMediaSource::set_volume(int32_t pct) {
-  if (player_id_.empty()) return;
+  const std::string& volume = watch_.media.volume;
+  if (watch_.media.player.empty() || volume.empty()) return;
   const auto level_pct = static_cast<uint8_t>(std::clamp<int32_t>(pct, 0, 100));
-  connection_.send_service_call(make_volume_set_call(player_id_, level_pct), [](shared::Result<void>) {});
+  connection_.send_service_call(make_volume_set_call(volume, level_pct), [](shared::Result<void>) {});
 }
 
-void HaMediaSource::set_player(std::optional<EntityOption> player) {
-  const std::string_view new_id = player ? std::string_view{player->entity_id} : std::string_view{};
-  if (new_id == player_id_) return;
+void HaMediaSource::set_entities(const MediaWatch& watch) {
+  if (watch == watch_) return;
   const media::MediaState before = get_state();
-  stop_watch();
-  player_id_ = std::string{new_id};
-  forget_report();
-  if (!player_id_.empty()) {
+  const auto old_watched = get_watched(watch_);
+  const auto new_watched = get_watched(watch);
+  for (const auto& [entity_id, roles] : old_watched) {
+    if (get_roles(new_watched, entity_id) == 0) connection_.stop_entity_watch(entity_id, kWatcher);
+  }
+  if (watch.media.player != watch_.media.player) forget_player();
+  if (watch.media.control != watch_.media.control) forget_control();
+  if (watch.media.volume != watch_.media.volume) forget_volume();
+  if (watch.speaker != watch_.speaker) forget_speaker();
+  watch_ = watch;
+  // Watched again when its roles changed: a role new to an entity gets that entity's state at once.
+  for (const auto& [entity_id, roles] : new_watched) {
+    if (get_roles(old_watched, entity_id) == roles) continue;
     connection_.start_entity_watch(
-        player_id_, [this](const EntityState& entity) { apply_entity_state(entity); }, kWatcher);
+        entity_id, [this](const EntityState& entity) { apply_entity_state(entity); }, kWatcher);
   }
   tell_change(before);
+}
+
+std::string HaMediaSource::get_speaker_content_id(std::string_view entity_id) const {
+  const bool is_known = !watch_.speaker.empty() && entity_id == watch_.speaker && status_ == HaStatus::connected &&
+                        has_speaker_report_ &&
+                        speaker_state_ != PlaybackState::unavailable;
+  return is_known ? speaker_content_id_ : std::string();
 }
 
 void HaMediaSource::set_status(HaStatus status) {
@@ -107,21 +161,37 @@ void HaMediaSource::set_status(HaStatus status) {
   status_ = status;
   // A new login may reach another Home Assistant: the old state counts no more (a state kept through unreachable
   // does, as an unchanged one is not sent again).
-  if (status_ == HaStatus::logged_out) forget_report();
+  if (status_ == HaStatus::logged_out) {
+    forget_player();
+    forget_control();
+    forget_volume();
+    forget_speaker();
+  }
   tell_change(before);
 }
 
-void HaMediaSource::forget_report() {
+void HaMediaSource::forget_player() {
   has_report_ = false;
   now_playing_ = {};
-  media_content_id_.clear();
-  volume_ = {};
+  next_after_play_until_ms_.reset();
+}
+
+void HaMediaSource::forget_control() {
+  control_state_ = PlaybackState::unavailable;
   can_previous_ = false;
   next_after_play_until_ms_.reset();
 }
 
+void HaMediaSource::forget_volume() { volume_ = {}; }
+
+void HaMediaSource::forget_speaker() {
+  has_speaker_report_ = false;
+  speaker_state_ = PlaybackState::unavailable;
+  speaker_content_id_.clear();
+}
+
 bool HaMediaSource::is_available() const {
-  return !player_id_.empty() && status_ == HaStatus::connected && has_report_ &&
+  return !watch_.media.player.empty() && status_ == HaStatus::connected && has_report_ &&
          now_playing_.state != PlaybackState::unavailable;
 }
 
@@ -131,17 +201,30 @@ int32_t HaMediaSource::get_position_s() const {
   return static_cast<int32_t>(std::min(position_s, kMaxSeconds));  // whole seconds, rounded down
 }
 
+// One report, for every role its entity has.
 void HaMediaSource::apply_entity_state(const EntityState& entity) {
+  const std::string_view id{entity.entity_id};
+  if (id.empty()) return;
   const media::MediaState before = get_state();
-  has_report_ = true;
-  now_playing_ = make_now_playing(entity);
-  media_content_id_ = std::string(get_entity_attribute(entity, "media_content_id"));
-  volume_ = make_volume_state(entity);
-  can_previous_ = can_previous_track(entity);
-  if (next_after_play_until_ms_ && now_playing_.state == PlaybackState::playing) {
-    const bool is_in_time = clock_.get_uptime_ms() < *next_after_play_until_ms_;  // woken: now the next
-    next_after_play_until_ms_.reset();
-    if (is_in_time) send_call(make_playback_call(player_id_, PlaybackCommand::next_track));
+  const NowPlaying reported = make_now_playing(entity);
+  if (id == watch_.media.player) {
+    has_report_ = true;
+    now_playing_ = reported;
+  }
+  if (id == watch_.media.volume) volume_ = make_volume_state(entity);
+  if (id == watch_.speaker) {
+    has_speaker_report_ = true;
+    speaker_state_ = reported.state;
+    speaker_content_id_ = std::string(get_entity_attribute(entity, "media_content_id"));
+  }
+  if (id == watch_.media.control) {
+    control_state_ = reported.state;
+    can_previous_ = can_previous_track(entity);
+    if (next_after_play_until_ms_ && control_state_ == PlaybackState::playing) {
+      const bool is_in_time = clock_.get_uptime_ms() < *next_after_play_until_ms_;  // woken: now the next
+      next_after_play_until_ms_.reset();
+      if (is_in_time) send_call(make_playback_call(watch_.media.control, PlaybackCommand::next_track));
+    }
   }
   tell_change(before);
 }
@@ -186,8 +269,8 @@ void HaMediaSource::send_call(const ServiceCall& call) {
   });
 }
 
-void HaMediaSource::stop_watch() {
-  if (!player_id_.empty()) connection_.stop_entity_watch(player_id_, kWatcher);
+void HaMediaSource::stop_watches() {
+  for (const auto& [entity_id, roles] : get_watched(watch_)) connection_.stop_entity_watch(entity_id, kWatcher);
 }
 
 }  // namespace home_assistant

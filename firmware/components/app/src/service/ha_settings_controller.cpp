@@ -40,6 +40,16 @@ display::HaChoices to_ha_choices(const HaSettings& settings) {
           .reference_max_pct = settings.reference_max_pct};
 }
 
+::home_assistant::MediaWatch to_media_watch(const HaSettings& settings) {
+  ::home_assistant::MediaWatch watch{.media = ::home_assistant::to_media_entity_ids(settings), .speaker = {}};
+  if (settings.ha_rest_alarm == ::home_assistant::HaRestAlarm::speaker) {
+    if (const std::optional<EntityOption> speaker = ::home_assistant::get_alarm_speaker(settings)) {
+      watch.speaker = std::string(speaker->entity_id);
+    }
+  }
+  return watch;
+}
+
 HaSettingsController::HaSettingsController(HaSettingsPorts ports)
     : ports_(std::move(ports)), alive_(std::make_shared<bool>(true)) {}
 
@@ -62,10 +72,10 @@ void HaSettingsController::refresh() {
     watched_ = choices;
     if (ports_.set_watched) ports_.set_watched(choices);
   }
-  const std::optional<EntityOption> player = to_id_and_name(settings.media_player);
-  if (!player_ || !is_same_entity(*player_, player)) {
-    player_ = player;
-    if (ports_.set_player) ports_.set_player(player);
+  const ::home_assistant::MediaWatch media = to_media_watch(settings);
+  if (!media_ || *media_ != media) {
+    media_ = media;
+    if (ports_.set_media) ports_.set_media(media);
   }
 }
 

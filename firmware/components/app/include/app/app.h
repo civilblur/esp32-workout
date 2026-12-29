@@ -11,6 +11,7 @@
 #include "display/service/screen_service.h"
 #include "history/service/training_store.h"
 #include "home_assistant/model/entity_options.h"
+#include "home_assistant/service/ha_media_source.h"
 #include "home_assistant/service/ha_service.h"
 #include "home_assistant/service/rest_alarm_sender.h"
 #include "journal/model/record_time.h"
@@ -43,10 +44,10 @@ struct AppPorts {
   history::TrainingStore& training;
   // The music player behind MUSIC and the session's media bar.
   media::MediaSource& media;
-  // Hands the `ha_settings` record's media player to `media` when it is Home Assistant's
-  // (home_assistant::HaMediaSource::set_player): at a normal start and on every change of the record. Empty: none (a
-  // made-up player, a safe start).
-  std::function<void(std::optional<::home_assistant::EntityOption>)> set_media_player = {};
+  // Hands the `ha_settings` record's media entities and Alarm speaker to `media` when it is Home Assistant's
+  // (home_assistant::HaMediaSource::set_entities, app::to_media_watch): at a normal start and on every change of the
+  // record. Empty: none (a made-up player, a safe start).
+  std::function<void(const ::home_assistant::MediaWatch&)> set_media_entities = {};
   // Sync with the server (the status bar's word); start_app starts it and tells it the link. A safe start doesn't.
   server_sync::SyncService& sync;
   // Home Assistant: the Settings row and the Home Assistant page show its status and make or end its login. start_app

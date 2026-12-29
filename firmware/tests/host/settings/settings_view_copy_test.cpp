@@ -149,28 +149,38 @@ TEST_CASE("settings_view.screen_rows") {
 
 TEST_CASE("settings_view.home_assistant_section_notify_music_player_trigger_buttons") {
   SettingsInput input = make_input();
-  input.ha = {.notify = "Phone", .music_player = "Living room speaker", .trigger_buttons = "2 buttons",
+  input.ha = {.notify = "Phone",
+              .music_player = "Living room speaker",
+              .media_control = "Same as media player",
+              .media_volume = "Living room amp",
+              .trigger_buttons = "2 buttons",
               .rest_alarm = "Speaker"};
   const SettingsView view = make_settings_view(input);
   const std::vector<SettingsRow>& rows = view.sections[3].rows;
-  REQUIRE(rows.size() == 4);
+  REQUIRE(rows.size() == 6);
   CHECK(rows[0].id == RowId::notify);
   CHECK(rows[0].label == "Notify action");
   CHECK(rows[0].value == "Phone");
   CHECK(rows[1].id == RowId::music_player);
   CHECK(rows[1].label == "Media player");
   CHECK(rows[1].value == "Living room speaker");
-  CHECK(rows[2].id == RowId::trigger_buttons);
-  CHECK(rows[2].label == "Trigger buttons");
-  CHECK(rows[2].value == "2 buttons");
-  CHECK(rows[3].id == RowId::rest_alarm);
-  CHECK(rows[3].label == "Rest alarm on Home Assistant");
-  CHECK(rows[3].value == "Speaker");
-  CHECK_FALSE(rows[3].is_value_warn);
+  CHECK(rows[2].id == RowId::media_control);
+  CHECK(rows[2].label == "Playback control");
+  CHECK(rows[2].value == "Same as media player");
+  CHECK(rows[3].id == RowId::media_volume);
+  CHECK(rows[3].label == "Volume control");
+  CHECK(rows[3].value == "Living room amp");
+  CHECK(rows[4].id == RowId::trigger_buttons);
+  CHECK(rows[4].label == "Trigger buttons");
+  CHECK(rows[4].value == "2 buttons");
+  CHECK(rows[5].id == RowId::rest_alarm);
+  CHECK(rows[5].label == "Rest alarm on Home Assistant");
+  CHECK(rows[5].value == "Speaker");
+  CHECK_FALSE(rows[5].is_value_warn);
   for (const SettingsRow& row : rows) CHECK(row.kind == RowKind::link);
   input.ha.rest_alarm = "No voice";
   input.ha.is_rest_alarm_warn = true;
-  CHECK(make_settings_view(input).sections[3].rows[3].is_value_warn);
+  CHECK(make_settings_view(input).sections[3].rows[5].is_value_warn);
 }
 
 TEST_CASE("settings_view.alarm_stops_after_steps_5_10_30") {

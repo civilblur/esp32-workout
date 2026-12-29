@@ -17,7 +17,7 @@
 
 namespace home_assistant {
 
-// The row's value: Off, Notify or Speaker; with a target missing what is missing, in warn (No Media player, then No
+// The row's value: Off, Notify or Speaker; with a target missing what is missing, in warn (No speaker, then No
 // sound, then Not paired). has_server: the board knows a server address; rest_alarm: the `settings` record's.
 HaRowValue make_rest_alarm_row_value(const HaSettings& settings, bool has_server, std::string_view rest_alarm);
 
@@ -48,6 +48,11 @@ struct RestAlarmView {
   std::string cant_reach;   // warn on top while Home Assistant can't be reached; empty: none
   std::vector<std::string> choices;  // OFF, NOTIFY, SPEAKER
   int32_t selected = 0;
+  // Speaker only: the Alarm speaker row (its name, Same as media player, or None with neither: the line under it
+  // says so in warn); a tap opens its picker (on_speaker).
+  bool has_speaker_row = false;
+  std::string speaker_label;
+  std::string speaker_value;
   std::string line;  // where it goes, or what is missing
   bool is_line_warn = false;
   std::string pick_action;  // the PICK … (or PAIR WITH SERVER) button's words; empty with none
@@ -60,12 +65,18 @@ struct RestAlarmView {
   std::string test_result;  // Sent. or why not; empty: none
   bool is_test_result_warn = false;
 
-  std::function<void()> on_back, on_log_in, on_pick, on_test;
+  std::function<void()> on_back, on_log_in, on_pick, on_test, on_speaker;
   std::function<void(int32_t)> on_choice;  // the index of choices
 };
 
 // The view without its callbacks.
 RestAlarmView make_rest_alarm_view(const RestAlarmInput& input);
+
+// The Alarm speaker row's value: its name, Same as media player (empty, a Media player chosen), or None.
+std::string make_alarm_speaker_row_text(const HaSettings& settings);
+// The Alarm speaker's picker: media players with their states, Same as media player (over the player's name; None
+// over None set with no Media player) pinned first.
+PickerSpec make_alarm_speaker_picker_spec(const std::optional<EntityOption>& player);
 
 // HaRestAlarm for a choice's index, and back.
 HaRestAlarm to_rest_alarm(int32_t choice);

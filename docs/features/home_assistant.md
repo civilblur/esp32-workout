@@ -34,10 +34,13 @@ the slice is copied from esp32-music-display (NERV OS), each copied file marked 
   2 MB cap, search, domain segments, a pinned NONE row where the choice can be empty. The presence sensor
   and light follow pages open it (6b, `display.md`), so do Settings → HOME ASSISTANT's `Notify action` (the notify
   actions of `/api/services`, named from their ids, `notify.notify` = Default notifier, with the line "Gets the rest alarm when it is set to Notify." under the header)
-  and `Media player` (ALL / ACTIVE / AVAILABLE), and a trigger button's RUNS (`triggers.md`).
+  and `Media player` (ALL / ACTIVE / AVAILABLE; `Playback control`, `Volume control` and the rest alarm's `Alarm
+  speaker` open the same list with `Same as media player` pinned in NONE's place), and a trigger button's RUNS
+  (`triggers.md`).
 - **Settings → HOME ASSISTANT** (Settings.dc.html): `Notify action` (the action's name, or None), `Media player` (the
-  player's name, or None), `Trigger buttons` (None yet, 1 button, {0} buttons; its pages: `triggers.md`). A refused
-  write says why where it was made (`settings::ui::get_not_saved_text`): a Notify action or Media player pick under HOME
+  player's name, or None), `Playback control` and `Volume control` (the entity's name; empty `Same as media player`,
+  or None with no Media player; GLOSSARY "Media entities"), `Trigger buttons` (None yet, 1 button, {0} buttons; its pages: `triggers.md`). A refused
+  write says why where it was made (`settings::ui::get_not_saved_text`): a pick of one of the rows under HOME
   ASSISTANT's rows. The pickers open through `app/src/ui/entity_picker_opening.h`.
 - **Start** (`app/service/ha_start.h`, held by the app's controller): in a normal start the stored session is read at
   once (the Settings row shows `Connecting`, not `Not logged in`, before Wi-Fi), sync's server address goes on the
@@ -50,10 +53,31 @@ the slice is copied from esp32-music-display (NERV OS), each copied file marked 
   settings", "Trigger record"): reads the newest `ha_settings` record and the `trigger` records, writes new versions
   through `TrainingStore::save` (the seed's id for `ha_settings`, every other field and unknown key kept; a trigger's
   delete is the hidden flag; marking one button the workout music unmarks the others in the same save), and hands the
-  screen's choices to `ScreenService::set_watched` and the media player to `HaMediaSource::set_player` at a normal
+  screen's choices to `ScreenService::set_watched` and the media entities to `HaMediaSource::set_entities`
+  (`app::to_media_watch`: the Media player, Playback control and Volume control, and the Alarm speaker only while the
+  rest alarm is Speaker) at a normal
   start and at every store change (own writes and pulled versions). A change is in use at once; a failed save goes
   back to the record's. A write the store answers `busy` is tried again 250 ms later. At the first 6c start it moves
   plan 6b's choices out of NVS `display` into the record (ruling R27; `display.md`). Never in a safe start.
+- **Media entities** (owner 2026-12-29: "the selection of the player entity in home assistant, then a different entity
+  for the actual control (play pause next prev) and then one for the audio level (volume)"; GLOSSARY "Media
+  entities"): `ha_settings.media_player` is what MUSIC and the media bar show (song, artist, position, playing);
+  `media_control` (Playback control) gets play/pause, next and previous, and its state and features decide play before
+  next and whether previous works; `media_volume` (Volume control) gets the volume, and its level and `VOLUME_SET` are
+  what shows. Each is `{"entity_id","name"}` or null; null or absent (every older record) is the Media player, so an
+  existing setup works as before. With no Media player there are no music controls (both rows read None). The rest
+  alarm's `rest_alarm_speaker` (Alarm speaker, owner 2026-12-29: "the media player isn't the same as the speaker")
+  works the same way and plays without a Media player too. `HaMediaSource` watches each distinct entity once (two
+  roles on one entity cost one watch; the Alarm speaker only while the rest alarm is Speaker), so a plain setup keeps
+  its one watch; an entity's state lives in PSRAM (the default `std::pmr` resource), not internal RAM. How
+  esp32-music-display's split maps here: its MEDIA PLAYER is the Media player; its VOLUME → CONTROL and VOLUME →
+  LEVEL (`volume_entity`, `level_entity`) are both the one Volume control (the owner asked for three, not four); it
+  has no Playback control (its commands go to the media player) and no Alarm speaker. Every id is checked at use
+  (`is_media_player_id`: `media_player.` and `[a-z0-9_]+`, at most 255 bytes; the record keeps what it holds): any
+  other (`all`, a comma list, another domain) counts as not set, so no call ever reaches more players than one.
+  Follow-up: `set_entities` starts and stops each changed watch on its own, and HaService sends one unsubscribe and
+  subscribe (and Home Assistant all the watched states again) per start or stop, so one settings change can cost a
+  few round trips; a batch that sends one subscription would need a new `HaConnection` call.
 - **No reminder notifications** (owner 2026-12-28: "no need for home assistant sound"; REQUIREMENTS T5): the reminder
   and heads-up are the board's reminder takeover (`display.md`, GLOSSARY "Reminder takeover"), never sent to Home
   Assistant. Until then they went to the notify action once a day each (ruling R33, R34); the NVS `ha_notify` keys
@@ -82,15 +106,16 @@ the slice is copied from esp32-music-display (NERV OS), each copied file marked 
   from the web moves it; looked at again at every store change and by a scheduler job at the end; ruling R56), with
   the rest-end alert wake, one alarm by `ha_settings.ha_rest_alarm`:
   Notify → `POST /api/services/notify/<name>` `{"message": "Rest over. Shoulder press, set 2."}` (logged as
-  `/api/services/notify/<redacted>`); Speaker → `POST /api/services/media_player/play_media` on the Media player with
+  `/api/services/notify/<redacted>`); Speaker → `POST /api/services/media_player/play_media` on the Alarm speaker
+  (`ha_settings.rest_alarm_speaker`; empty: the Media player; owner 2026-12-29) with
   `media_content_id` `http://<the board's server address>/api/v1/sounds/<sound>/<seconds>.wav` (the `settings`
   record's `rest_alarm`, the web's REST ALARM: Chime, Pulse, Bell, Triple beep; absent or unknown: Chime, as the web
   reads it; `off`: nothing is sent, the row says No sound), `media_content_type` music, `announce` true (a player that
   supports announce pauses the music and resumes it). The media player fetches the WAV from the server
   (`protocol/README.md` "Rest alarm sounds"), which rings it for Alarm stops after (`settings.rest_alarm_stop_s`: 5,
   10 or 30 s; whole rings only, so it ends at the last ring that fits) and so ends by itself. At that time, or at a tap on the board while it rings (LVGL's
-  inactive time, checked every 250 ms; a touch in the first 500 ms not counted), `media_player.media_stop` goes too,
-  only if the player's `media_content_id` (HaMediaSource's watch) is still the sound's (`…/api/v1/sounds/….wav`) and
+  inactive time, checked every 250 ms; a touch in the first 500 ms not counted), `media_player.media_stop` goes to the
+  same entity too, only if its `media_content_id` (HaMediaSource's watch of the Alarm speaker) is still the sound's (`…/api/v1/sounds/….wav`) and
   Home Assistant is still connected. Many players keep the music's `media_content_id` during an announcement: there
   the check finds the music and sends nothing, which is safe (the file ends by itself at Alarm stops after; only a tap
   can't cut it short). A play_media answered after the 10 s drop (the request can't be cancelled) gets media_stop at
@@ -100,11 +125,12 @@ the slice is copied from esp32-music-display (NERV OS), each copied file marked 
   session's end, one
   that ran out more than 10 s before it was seen (a restart, the clock set), Home Assistant not connected, or a target missing; no queue,
   no retry; a send not answered in 10 s is dropped. Settings → HOME ASSISTANT → `Rest alarm on Home Assistant`
-  (RestAlarm.dc.html): OFF / NOTIFY / SPEAKER, the line that says where it goes or what is missing (PICK NOTIFY
-  ACTION / PICK MEDIA PLAYER open those rows' pickers, PAIR WITH SERVER the Server page; a sound is picked on the web,
-  no button), MESSAGE (Notify) or SOUND (Speaker: the sound and how long it rings, `Chime, 10 s`) and SEND TEST
+  (RestAlarm.dc.html): OFF / NOTIFY / SPEAKER, with Speaker the `Alarm speaker` row (its name, `Same as media
+  player`, or None; it opens its picker), the line that says where it goes or what is missing (PICK NOTIFY ACTION
+  opens that row's picker, PAIR WITH SERVER the Server page; no speaker at all: the warn line, the row above is the
+  picker; a sound is picked on the web, no button), MESSAGE (Notify) or SOUND (Speaker: the sound and how long it rings, `Chime, 10 s`) and SEND TEST
   (Speaker: `Sent to <player>. Nothing heard? The speaker may not reach the server.`, as Home Assistant only took
-  the call). The row's value says what is missing in warn (No Media player, No sound, Not paired, No Notify action).
+  the call). The row's value says what is missing in warn (No speaker, No sound, Not paired, No Notify action).
   An older record's `ha_rest_alarm_voice` is ignored and kept. Logs: `rest alarm: notify sent`, `… not sent
   (<error>)`, `rest alarm: dropped, no answer in 10 s`, `rest alarm: sound stopped`, `… stopped by a tap`; never the
   action, an entity, the message or the server's address.

@@ -47,6 +47,9 @@ export interface HaPickerProps {
   onRetry: () => void;
   /** NONE pinned first. */
   none?: boolean;
+  /** The pinned first item's words in place of None (Same as media player), and its second line. */
+  noneLabel?: string;
+  noneDescription?: string;
   /** The name a row and the field show (a notify action's comes from its id). */
   nameOf?: (option: HaOption) => string;
   /** A dim line under the field. */
@@ -67,6 +70,8 @@ export function HaPicker({
   on,
   onRetry,
   none = true,
+  noneLabel = words.none,
+  noneDescription,
   nameOf = (option) => option.name,
   description,
   placeholder,
@@ -91,7 +96,10 @@ export function HaPicker({
       : [];
   // NONE is in no kind: it shows only with ALL.
   // Pinned: it stays beside a notice, so a stored choice can be cleared while the list can't be read.
-  const lead = none && playerKind === 'all' ? [{ value: '', label: words.none, pinned: true }] : [];
+  const lead =
+    none && playerKind === 'all'
+      ? [{ value: '', label: noneLabel, pinned: true, ...(noneDescription ? { description: noneDescription } : {}) }]
+      : [];
   const options = [...lead, ...rows, ...stored];
 
   const failure = list.phase === 'failed' ? listLine(list.code) : null;

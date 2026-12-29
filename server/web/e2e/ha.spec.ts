@@ -396,16 +396,38 @@ test.describe('Settings → HOME ASSISTANT', () => {
       if (await mediaBar(page).isVisible()) {
         expect(list.y + list.height).toBeLessThanOrEqual((await mediaBar(page).boundingBox())!.y);
       }
-      // A popover (not the phone's sheet): inside the card's content box. MEDIA PLAYER is in the right column (or the
-      // only one), so the field's right edge is that box's: the popover ends there or inside it.
+      // A popover (not the phone's sheet): inside the card. MEDIA PLAYER heads the media entities' row (owner
+      // 2026-12-29), so the popover starts at its field and ends inside the card.
       const popover = (await page.locator('[data-part="popover"]').boundingBox())!;
       const field = (await section(page).getByRole('combobox', { name: words.mediaPlayer }).boundingBox())!;
       const panel = (await section(page).boundingBox())!;
       expect(popover.x).toBeGreaterThanOrEqual(panel.x);
-      expect(popover.x + popover.width).toBeLessThanOrEqual(field.x + field.width + 0.5);
+      expect(popover.x).toBeGreaterThanOrEqual(field.x - 0.5);
+      expect(popover.x + popover.width).toBeLessThanOrEqual(panel.x + panel.width + 0.5);
     }
     await expect(page.getByRole('option', { name: /Bedroom speaker/ })).toHaveCSS('border-top-style', 'solid');
     await shot(page, 'settings', 'picker');
+  });
+
+  // GLOSSARY "Media entities" (owner 2026-12-29): PLAYBACK CONTROL and VOLUME CONTROL beside MEDIA PLAYER, each Same
+  // as media player while empty, their lists headed by it.
+  test('the media entities: Same as media player, and its list', async ({ page }) => {
+    await open(page, reply());
+    const control = section(page).getByRole('combobox', { name: words.mediaControl });
+    const volume = section(page).getByRole('combobox', { name: words.mediaVolume });
+    await expect(control).toHaveText(words.sameAsPlayer);
+    await expect(volume).toHaveText(words.sameAsPlayer);
+    // In their order: each after the one before it, on its row or the next.
+    const after = (a: { x: number; y: number }, b: { x: number; y: number }) =>
+      Math.abs(a.y - b.y) < 1 ? a.x > b.x : a.y > b.y;
+    const player = (await section(page).getByRole('combobox', { name: words.mediaPlayer }).boundingBox())!;
+    const controlBox = (await control.boundingBox())!;
+    expect(after(controlBox, player)).toBe(true);
+    expect(after((await volume.boundingBox())!, controlBox)).toBe(true);
+    await scrollTo(control);
+    await control.click();
+    await expect(page.getByRole('option', { name: new RegExp(words.sameAsPlayer) })).toBeVisible();
+    await shot(page, 'settings', 'media-entities');
   });
 
   test('LOG OUT asks first', async ({ page }) => {
@@ -496,6 +518,8 @@ test.describe('Settings → HOME ASSISTANT', () => {
     const alarm = section(page).getByRole('radiogroup', { name: words.restAlarm });
     await scrollTo(alarm);
     await expect(section(page).getByText(words.restAlarmSpeaker(PLAYER.name))).toBeVisible();
+    // ALARM SPEAKER beside the choice: Same as media player, so the media player plays it.
+    await expect(section(page).getByRole('combobox', { name: words.alarmSpeaker })).toHaveText(words.sameAsPlayer);
     // SEND TEST: TRAINING's sound on the media player, through the server.
     await section(page).getByRole('button', { name: words.sendTestLabel('Chime', PLAYER.name) }).click();
     await expect(section(page).getByText(words.testSent(PLAYER.name))).toBeVisible();

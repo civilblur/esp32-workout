@@ -18,12 +18,15 @@ import type { Snapshot } from './replica';
 
 export const HA_FIELDS = [
   'mediaPlayer',
+  'mediaControl',
+  'mediaVolume',
   'presenceSensor',
   'referenceLight',
   'referenceMaxPct',
   'notifyAction',
   'autoWorkoutMusic',
   'haRestAlarm',
+  'restAlarmSpeaker',
 ] as const;
 export type HaField = (typeof HA_FIELDS)[number];
 export type HaSettingsChange = Partial<Pick<HaSettings, HaField>>;
@@ -75,6 +78,31 @@ export function pruneHaChange(settings: HaSettings, change: HaSettingsChange): H
     ]),
   );
 }
+
+/**
+ * The media entities in use (GLOSSARY "Media entities"): the playback control and the volume control each default to
+ * the media player; with no media player there are none (no music controls without one).
+ */
+export interface MediaEntities {
+  player: EntityChoice;
+  control: EntityChoice;
+  volume: EntityChoice;
+}
+/**
+ * An entity id a media call may name: `media_player.` and `[a-z0-9_]+`, at most 255 bytes (as the board and the
+ * server check it). Checked at use, so the record keeps what it holds: any other id counts as not set.
+ */
+export const isMediaPlayerId = (id: string) => id.length <= 255 && /^media_player\.[a-z0-9_]+$/.test(id);
+const usable = (choice: EntityChoice | null) => (choice !== null && isMediaPlayerId(choice.entityId) ? choice : null);
+
+export function mediaEntities(s: HaSettings): MediaEntities | null {
+  const player = usable(s.mediaPlayer);
+  if (player === null) return null;
+  return { player, control: usable(s.mediaControl) ?? player, volume: usable(s.mediaVolume) ?? player };
+}
+
+/** GLOSSARY "Alarm speaker": the one set, else the media player; `null` with neither (an unusable id: not set). */
+export const alarmSpeaker = (s: HaSettings): EntityChoice | null => usable(s.restAlarmSpeaker) ?? usable(s.mediaPlayer);
 
 /** GLOSSARY "Notify action": `notify.mobile_app_phone` is Phone, `notify.notify` the default notifier. */
 /** `defaultName`: the copy table's word for `notify.notify`. */

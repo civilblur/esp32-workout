@@ -1,13 +1,13 @@
 /**
  * Home Assistant as the changes channel says it now (plan 6e): the server's connection, and the chosen media player
- * (`ha_settings.media_player`) as the web media bar shows it. Only what Home Assistant reported: nothing here guesses
- * what a command will do.
+ * (`ha_settings.media_player`) as the web media bar shows it, its volume the Volume control's (`media_volume`, when
+ * another; GLOSSARY "Media entities"). Only what Home Assistant reported: nothing here guesses what a command will do.
  */
 import { useContext, useEffect, useState, useSyncExternalStore } from 'react';
 
 import type { HaStatus } from '../api/types';
 import { HaFeedContext, type HaStateMessage } from './haFeed';
-import { readHaSettings } from './haSettings';
+import { mediaEntities, readHaSettings } from './haSettings';
 import { useSnapshot } from './ReplicaProvider';
 import { serverNow } from './serverClock';
 
@@ -21,7 +21,7 @@ export interface MediaState {
   durationS: number | null;
   /** Where the track is now: counted on from Home Assistant's last position while playing, by the server's time. */
   positionS: number | null;
-  /** 0–100. */
+  /** 0–100: the Volume control's level (`null` until it is heard). */
   volumePct: number | null;
 }
 
@@ -48,10 +48,15 @@ function positionNow(message: HaStateMessage, durationS: number | null): number 
   return Math.floor(Math.min(Math.max(position, 0), most));
 }
 
-export function mediaState(message: HaStateMessage): MediaState {
+const volumePctOf = (message: HaStateMessage | null): number | null => {
+  const volume = message === null ? null : number(message.attributes.volume_level);
+  return volume === null ? null : Math.round(Math.min(Math.max(volume, 0), 1) * 100);
+};
+
+/** The media player's state; its volume from `volume` (the Volume control's message), else its own. */
+export function mediaState(message: HaStateMessage, volume: HaStateMessage | null = message): MediaState {
   const { attributes } = message;
   const durationS = number(attributes.media_duration);
-  const volume = number(attributes.volume_level);
   return {
     entityId: message.entityId,
     state: message.state,
@@ -59,7 +64,7 @@ export function mediaState(message: HaStateMessage): MediaState {
     artist: text(attributes.media_artist),
     durationS,
     positionS: positionNow(message, durationS),
-    volumePct: volume === null ? null : Math.round(Math.min(Math.max(volume, 0), 1) * 100),
+    volumePct: volumePctOf(volume),
   };
 }
 
@@ -83,9 +88,10 @@ export function useHaLiveStatusOpening(): number | null {
 
 export function useHaLive(): HaLive {
   const feed = useHaFeed();
-  const { status, state } = useSyncExternalStore(feed.subscribe, feed.read);
-  const chosen = readHaSettings(useSnapshot()).mediaPlayer?.entityId ?? null;
-  const message = state !== null && state.entityId === chosen ? state : null;
+  const { status, states } = useSyncExternalStore(feed.subscribe, feed.read);
+  const chosen = mediaEntities(readHaSettings(useSnapshot()));
+  const message = chosen === null ? null : (states[chosen.player.entityId] ?? null);
+  const volume = chosen === null ? null : (states[chosen.volume.entityId] ?? null);
   const playing = message?.state === 'playing';
   // Once a second while playing: the position counts on.
   const [, tick] = useState(0);
@@ -94,5 +100,5 @@ export function useHaLive(): HaLive {
     const timer = setInterval(() => tick((n) => n + 1), TICK_MS);
     return () => clearInterval(timer);
   }, [playing]);
-  return { status, player: message && mediaState(message) };
+  return { status, player: message && mediaState(message, volume) };
 }

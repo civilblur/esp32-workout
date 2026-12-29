@@ -19,20 +19,24 @@ down or logged out here.
   a reason only the server's settings fix, the form is open at once). A login made there (a web login) takes the env
   login's place, also after a restart: LOGIN says "Web app", and its LOG OUT ("Go back to the server's settings login?",
   naming the env login's user) goes back to the env login (owner 2026-12-28).
-- **Pick** NOTIFY ACTION, MEDIA PLAYER, REFERENCE LIGHT, PRESENCE SENSOR, set REFERENCE MAX and REST ALARM ON
-  HOME ASSISTANT. The lists can be searched; UPDATE LISTS fetches them again. SAVE writes the `ha_settings` record,
+- **Pick** MEDIA PLAYER, PLAYBACK CONTROL and VOLUME CONTROL (a row of their own; GLOSSARY "Media entities": what the
+  bar shows, where play/pause, next and previous go, where the volume goes; the last two empty read "Same as media
+  player", None with no media player), NOTIFY ACTION, REFERENCE LIGHT, PRESENCE SENSOR, set REFERENCE MAX and REST
+  ALARM ON HOME ASSISTANT (with SPEAKER, its ALARM SPEAKER beside it). The lists can be searched; UPDATE LISTS fetches them again. SAVE writes the `ha_settings` record,
   the one the device reads. Logged out, a picker shows the stored name.
 - **Trigger buttons**: LABEL, RUNS (a script, scene, automation or button), WORKOUT MUSIC, ×, ADD TRIGGER BUTTON and
   "Play workout music when a session starts". They are `trigger` records, the device's own buttons (`triggers.md`).
   The web only saves that last option; the device is what runs the music by itself.
-- **The HA rest alarm on SPEAKER**: the media player plays TRAINING's REST ALARM sound for ALARM STOPS AFTER (no
+- **The HA rest alarm on SPEAKER**: the ALARM SPEAKER (empty: the media player; owner 2026-12-29) plays TRAINING's
+  REST ALARM sound for ALARM STOPS AFTER (no
   voice, no text-to-speech; owner 2026-12-28). REST ALARM Off: the line says to pick a sound. The alarm at a rest's
   end is the device's (GLOSSARY "Rest alarm on Home Assistant"). SEND TEST (SPEAKER, connected, nothing missing)
-  plays the sound on the MEDIA PLAYER now, with the choices as edited, through the server's login
+  plays the sound on the ALARM SPEAKER (else the MEDIA PLAYER) now, with the choices as edited, through the server's login
   (`POST /api/v1/ha/rest-alarm-test`, one per 3 s). The player fetches the sound from the server's
   `WORKOUTD_PUBLIC_URL` (`server/README.md`; never the request's Host); unset, SEND TEST says to set it.
 - **The media bar**: previous, play/pause ringed by the track position, next, the song and artist, volume and the
-  trigger buttons. It shows only what Home Assistant reports. A trigger tap says Sending…, Done or why it failed.
+  trigger buttons. The song and state are the MEDIA PLAYER's; play/pause, next and previous go to the PLAYBACK
+  CONTROL, the volume to the VOLUME CONTROL, whose level it shows. It shows only what Home Assistant reports. A trigger tap says Sending…, Done or why it failed.
 
 | Width | Where the bar is |
 | --- | --- |
@@ -61,8 +65,9 @@ beside the song goes into More music controls (⋯).
   login's LOG OUT dialog says the server stays logged out until someone logs in here, or the settings are fixed and it
   restarts.
 - **Connection task** (`ha/client.rs`): one WebSocket. It connects at server start with a session file and after every
-  login, pings every 30 s, and subscribes only to the `ha_settings` media player (again after each reconnect and
-  record change).
+  login, pings every 30 s, and subscribes only to the `ha_settings` media player and, when it is another entity, its
+  volume control (again after each reconnect and record change). The playback control is never watched: the bar
+  shows nothing of it.
 - **Refresh and backoff**: the access token is refreshed 60 s before it expires and on a 401. A lost connection is
   tried again after 1, 2, 4 … 30 s.
 - **TRY AGAIN** (`POST /api/v1/ha/retry`): Settings → HOME ASSISTANT offers it while `unreachable` or the env login
@@ -73,8 +78,8 @@ beside the song goes into More music controls (⋯).
   it says `Tried again at 19:04. Still not connected`.
 - **Revocation**: only `invalid_grant` or `access_denied` on a refresh erases the session (`logged_out`; the env login
   then runs once more, after a web login's revocation too). Any other failure, a proxy's 403 page too, keeps it (`unreachable`).
-- **Live state**: the changes channel carries `ha_status` and the media player's `ha_state`, to web streams only. A
-  stream that opens gets both at once.
+- **Live state**: the changes channel carries `ha_status` and the media player's `ha_state` (and the volume
+  control's, when another), to web streams only. A stream that opens gets them at once.
 - **Lists** (`ha/options.rs`): read from Home Assistant, cached 60 s per login, only while connected.
 - **Allowlist** (`ha/actions.rs`): the server makes only these calls.
 
@@ -124,7 +129,7 @@ two-factor code) is not tried again until the server restarts or TRY AGAIN; `ha_
   to the env login (owner 2026-12-28; R10 was "neither log in nor out"). An env login's session file of another URL or
   user is erased first (R15); a web login's never is.
 - A login URL holding a user name or password is refused (R9).
-- Live state is the chosen media player's only (R26), in web frames of at most 1 KiB (R24).
+- Live state is the chosen media player's and volume control's only (R26), in web frames of at most 1 KiB (R24).
 - The bar lives in the app's shell, placed by width, not on the Dashboard (R6, R19, R30).
 
 ## Files

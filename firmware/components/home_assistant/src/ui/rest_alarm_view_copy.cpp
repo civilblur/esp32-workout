@@ -37,7 +37,7 @@ std::string get_test_failure(shared::Error error) {
 HaRowValue make_rest_alarm_row_value(const HaSettings& settings, bool has_server, std::string_view rest_alarm) {
   switch (get_rest_alarm_missing(settings, has_server, rest_alarm)) {
     case RestAlarmMissing::notify_action: return {.text = get_words(CopyId::rest_alarm_no_action), .is_warn = true};
-    case RestAlarmMissing::media_player: return {.text = get_words(CopyId::rest_alarm_no_player), .is_warn = true};
+    case RestAlarmMissing::speaker: return {.text = get_words(CopyId::rest_alarm_no_speaker), .is_warn = true};
     case RestAlarmMissing::sound: return {.text = get_words(CopyId::rest_alarm_no_sound), .is_warn = true};
     case RestAlarmMissing::server: return {.text = get_words(CopyId::rest_alarm_no_server), .is_warn = true};
     case RestAlarmMissing::none: break;
@@ -58,6 +58,18 @@ std::string get_sound_text(RestAlarmSound sound) {
     case RestAlarmSound::triple_beep: return get_words(CopyId::rest_alarm_triple_beep);
   }
   return get_words(CopyId::rest_alarm_chime);
+}
+
+std::string make_alarm_speaker_row_text(const HaSettings& settings) {
+  if (settings.rest_alarm_speaker) return std::string(settings.rest_alarm_speaker->name);
+  return get_words(settings.media_player ? CopyId::ha_same_as_player : CopyId::picker_none);
+}
+
+PickerSpec make_alarm_speaker_picker_spec(const std::optional<EntityOption>& player) {
+  PickerSpec spec = make_music_player_picker_spec();
+  spec.title = get_words(CopyId::ha_alarm_speaker);
+  set_same_as_player_row(spec, player);
+  return spec;
 }
 
 HaRestAlarm to_rest_alarm(int32_t choice) {
@@ -95,10 +107,12 @@ RestAlarmView make_rest_alarm_view(const RestAlarmInput& input) {
       }
       break;
     case HaRestAlarm::speaker:
-      if (missing == RestAlarmMissing::media_player) {
-        view.line = get_words(CopyId::rest_alarm_pick_player);
+      view.has_speaker_row = true;
+      view.speaker_label = get_words(CopyId::ha_alarm_speaker);
+      view.speaker_value = make_alarm_speaker_row_text(settings);
+      if (missing == RestAlarmMissing::speaker) {
+        view.line = get_words(CopyId::rest_alarm_pick_speaker);  // the row above is the picker: no button
         view.is_line_warn = true;
-        view.pick_action = get_words(CopyId::rest_alarm_pick_player_button);
       } else if (missing == RestAlarmMissing::sound) {
         view.line = get_words(CopyId::rest_alarm_pick_sound);  // picked on the web: no button
         view.is_line_warn = true;
@@ -107,7 +121,7 @@ RestAlarmView make_rest_alarm_view(const RestAlarmInput& input) {
         view.is_line_warn = true;
         view.pick_action = get_words(CopyId::rest_alarm_pick_server_button);
       } else {
-        view.line = format_words(CopyId::rest_alarm_speaker_line, settings.media_player->name);
+        view.line = format_words(CopyId::rest_alarm_speaker_line, get_alarm_speaker(settings)->name);
       }
       break;
   }
@@ -129,7 +143,7 @@ RestAlarmView make_rest_alarm_view(const RestAlarmInput& input) {
     if (input.test == RestAlarmTest::sent) {
       // Speaker: Home Assistant took it, but only the player fetches the sound from the server.
       view.test_result = settings.ha_rest_alarm == HaRestAlarm::speaker
-                             ? format_words(CopyId::rest_alarm_sent_speaker, settings.media_player->name)
+                             ? format_words(CopyId::rest_alarm_sent_speaker, get_alarm_speaker(settings)->name)
                              : get_words(CopyId::rest_alarm_sent);
     }
     if (input.test == RestAlarmTest::failed) {

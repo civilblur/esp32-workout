@@ -55,6 +55,7 @@ struct EntityPickerView {
   std::vector<std::string> segments;   // empty: none shown
   size_t selected_segment = 0;
   std::string pinned_label;            // empty: no pinned row
+  std::string pinned_detail;           // its second line; empty: one line
   bool is_pinned_selected = false;
   std::vector<PickerRow> rows;          // at most kPickerRowsMax
   std::string more_text;                // under the rows when the filter left more than them: Search to see more
