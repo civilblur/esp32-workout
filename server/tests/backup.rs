@@ -6,10 +6,11 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use workoutd::config::Config;
 use workoutd::slices::db::backup::{Backup, backup_if_changed, backup_once, private_files, prune};
+use workoutd::slices::devices::store as devices;
 use workoutd::slices::records::seams::{apply_versions, seed_records};
 use workoutd::store::Store;
+use workoutd::store::ha_options;
 use workoutd::store::pictures;
-use workoutd::store::{devices, ha_options};
 
 fn config(vars: &[(&str, &str)]) -> Result<Config, String> {
     let m: HashMap<&str, &str> = vars.iter().copied().collect();

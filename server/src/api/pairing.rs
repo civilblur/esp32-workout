@@ -8,7 +8,7 @@ use crate::auth::DeviceAuth;
 use crate::ids::{random_hex, sha256_hex};
 use crate::slices::accounts::{SessionHash, WebSession};
 use crate::slices::db::{Credential, Reader};
-use crate::store::devices;
+use crate::slices::devices::store as devices;
 use axum::Json;
 use axum::extract::State;
 use axum::http::StatusCode;

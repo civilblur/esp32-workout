@@ -2,5 +2,6 @@
 
 pub mod accounts;
 pub mod db;
+pub mod devices;
 pub mod records;
 pub mod streams;

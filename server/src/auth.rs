@@ -4,7 +4,7 @@ use crate::api::AppState;
 use crate::api::auth::{bearer, is_token};
 use crate::api::error::ApiError;
 use crate::ids::sha256_hex;
-use crate::store::devices;
+use crate::slices::devices::store as devices;
 use axum::extract::FromRequestParts;
 use axum::http::request::Parts;
 
