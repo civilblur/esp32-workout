@@ -753,12 +753,13 @@ void set_skip_button_enabled(lv_obj_t* button, bool is_enabled);
 lv_obj_t* make_level_bars(lv_obj_t* parent);
 void update_level_bars(lv_obj_t* bars, bool is_playing);
 
-// The volume: 24 rising segments (6..29 px, 3 px apart), the lit ones in the text colour, the rest off; Size::control
-// tall, full width. A tap or a drag sets it: the segments follow the finger, on_change gets the value (0..100) once, as
-// the finger lifts. Disabled: all off, untappable; is_readout (disabled, a level that can't be set from here): lit up
-// to the level in the secondary colour, untappable.
-lv_obj_t* make_volume_bar(lv_obj_t* parent, std::function<void(int32_t pct)> on_change);
-void update_volume_bar(lv_obj_t* bar, int32_t pct, bool is_enabled, bool is_readout = false);
+// The volume buttons (GLOSSARY "Volume buttons", Music.dc.html): − and + (a stepper's, without its repeat: one call a
+// tap), between them the level as 10 segments 12 px high, 4 px apart (lit in the text colour, or the secondary one
+// with is_dim; the rest outlined in off) and the value's words ("45 %", Muted, –), right-aligned in 56 px. Full width,
+// 48 px tall. update_volume_steps: lit 0..10; can_step false: both buttons off and untappable.
+lv_obj_t* make_volume_steps(lv_obj_t* parent, std::function<void()> on_down, std::function<void()> on_up);
+void update_volume_steps(lv_obj_t* steps, int32_t lit, bool is_dim, std::string_view value, Tone value_tone,
+                         bool can_step);
 
 // ---- The dumbbell and how-to layers' parts ----
 

@@ -1,4 +1,6 @@
 // make_media_bar, update_media_bar, update_media_bar_position: see media/ui/music_screen.h.
+#include <array>
+#include <cstddef>
 #include <utility>
 
 #include "media/ui/music_screen.h"
@@ -19,12 +21,13 @@ struct Parts {
   lv_obj_t* title = nullptr;
   lv_obj_t* artist = nullptr;
   lv_obj_t* message = nullptr;
-  lv_obj_t* workout_music = nullptr;  // WORKOUT MUSIC: hidden when no button is marked so
+  // kMaxBarTriggers trigger buttons, made once: those the view has not are hidden.
+  std::array<lv_obj_t*, kMaxBarTriggers> triggers{};
 };
 
 }  // namespace
 
-lv_obj_t* make_media_bar(lv_obj_t* slot, const MediaView& view, const WorkoutMusicView& workout_music,
+lv_obj_t* make_media_bar(lv_obj_t* slot, const MediaView& view, const BarTriggersView& triggers,
                          MediaActions actions) {
   lv_obj_t* bar = ui_kit::line(slot, Gap::under_header);
   lv_obj_set_size(bar, LV_PCT(100), LV_PCT(100));
@@ -49,34 +52,44 @@ lv_obj_t* make_media_bar(lv_obj_t* slot, const MediaView& view, const WorkoutMus
   parts->artist = ui_kit::text_cut(words, Role::body, view.artist, Tone::quiet);
   parts->message = ui_kit::paragraph(words, Role::body, view.unavailable, Tone::quiet);
 
-  parts->workout_music = ui_kit::make_trigger_button(bar, std::move(actions.on_workout_music));
+  // 8 px apart, as one group (SessionSet.dc.html).
+  lv_obj_t* group = ui_kit::line(bar, Gap::in_line);
+  std::function<void(size_t)> on_trigger = std::move(actions.on_bar_trigger);
+  for (size_t index = 0; index < kMaxBarTriggers; ++index) {
+    parts->triggers[index] = ui_kit::make_trigger_button(group, [on_trigger, index] {
+      if (on_trigger) on_trigger(index);
+    });
+  }
 
-  update_media_bar(bar, view, workout_music);
+  update_media_bar(bar, view, triggers);
   return bar;
 }
 
-void update_media_bar(lv_obj_t* bar, const MediaView& view, const WorkoutMusicView& workout_music) {
+void update_media_bar(lv_obj_t* bar, const MediaView& view, const BarTriggersView& triggers) {
   const Parts& parts = *static_cast<const Parts*>(lv_obj_get_user_data(bar));
   // A tap's words take the song's two lines: the button's label, then Sending… / Done / why it failed.
-  const bool is_tap_said = workout_music.is_shown && !workout_music.said.text.empty();
+  const bool is_tap_said = !triggers.said.text.empty();
   const bool has_lines = view.is_available || is_tap_said;
   set_shown(parts.title, has_lines);
   set_shown(parts.artist, has_lines);
   set_shown(parts.message, !has_lines);
-  ui_kit::set_text(parts.title, is_tap_said ? workout_music.button.label : view.title);
-  ui_kit::set_text(parts.artist, is_tap_said ? workout_music.said.text : view.artist);
-  ui_kit::set_tone(parts.artist, is_tap_said ? get_words_tone(workout_music.said) : Tone::quiet);
+  ui_kit::set_text(parts.title, is_tap_said ? triggers.said_label : view.title);
+  ui_kit::set_text(parts.artist, is_tap_said ? triggers.said.text : view.artist);
+  ui_kit::set_tone(parts.artist, is_tap_said ? get_words_tone(triggers.said) : Tone::quiet);
   ui_kit::set_text(parts.message, view.unavailable);
   ui_kit::set_tone(parts.message, view.is_unavailable_warn ? Tone::warn : Tone::quiet);
   ui_kit::set_skip_button_enabled(parts.previous, view.is_available && view.is_previous_shown);
   lv_obj_set_style_opa(parts.previous, view.is_previous_shown ? LV_OPA_COVER : LV_OPA_TRANSP, 0);
   ui_kit::update_play_ring(parts.ring, view.position_permille, view.is_playing, view.is_available);
   ui_kit::set_skip_button_enabled(parts.next, view.is_available);
-  set_shown(parts.workout_music, workout_music.is_shown);
-  if (workout_music.is_shown) {
-    ui_kit::update_trigger_button(parts.workout_music, get_trigger_glyph(workout_music.button),
-                                  get_trigger_look(workout_music.button));
+  for (size_t index = 0; index < kMaxBarTriggers; ++index) {
+    const bool is_shown = index < triggers.buttons.size();
+    set_shown(parts.triggers[index], is_shown);
+    if (!is_shown) continue;
+    const TriggerButtonView& button = triggers.buttons[index];
+    ui_kit::update_trigger_button(parts.triggers[index], get_trigger_glyph(button), get_trigger_look(button));
   }
+  set_shown(lv_obj_get_parent(parts.triggers[0]), !triggers.buttons.empty());
 }
 
 void update_media_bar_position(lv_obj_t* bar, const MediaView& view) {

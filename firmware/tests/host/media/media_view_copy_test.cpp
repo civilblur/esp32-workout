@@ -12,7 +12,9 @@ media::MediaState make_state() {
           .is_playing = true,
           .position_s = 134,
           .duration_s = 243,
-          .volume_pct = 45};
+          .volume_pct = 45,
+          .has_volume = true,
+          .can_step_volume = true};
 }
 
 }  // namespace
@@ -28,6 +30,8 @@ TEST_CASE("media view: the song, the times, the volume") {
   CHECK(view.volume_label == "Volume");
   CHECK(view.volume == "45 %");
   CHECK(view.volume_pct == 45);
+  CHECK(view.volume_segments == 5);  // of 10, to the nearest
+  CHECK_FALSE(view.is_volume_dim);
   CHECK(view.unavailable.empty());
 }
 
@@ -82,18 +86,33 @@ TEST_CASE("media view: why there is no player, in warn only when Home Assistant 
   CHECK(media::ui::make_media_view(make_state(), media::ui::MediaOff::unreachable).unavailable.empty());
 }
 
-TEST_CASE("media view: a player without previous or volume_set") {
+TEST_CASE("media view: a player without previous or a volume step") {
   media::MediaState state = make_state();
   state.can_previous = true;
-  state.can_set_volume = true;
   CHECK(media::ui::make_media_view(state).is_previous_shown);
-  CHECK(media::ui::make_media_view(state).can_set_volume);
+  CHECK(media::ui::make_media_view(state).can_step_volume);
   state.can_previous = false;
-  state.can_set_volume = false;
+  state.can_step_volume = false;
   const media::ui::MediaView view = media::ui::make_media_view(state);
   CHECK_FALSE(view.is_previous_shown);
-  CHECK_FALSE(view.can_set_volume);
-  CHECK(view.volume == "45 %");  // the value stays, a readout
+  CHECK_FALSE(view.can_step_volume);
+  CHECK(view.volume == "45 %");  // the value stays, dim
+  CHECK(view.is_volume_dim);
   // Without a player previous shows, off, as next does.
   CHECK(media::ui::make_media_view(media::MediaState{}).is_previous_shown);
+}
+
+// GLOSSARY "Volume buttons": only the level Home Assistant reports; muted, the level stays lit, dim.
+TEST_CASE("media view: the volume buttons' level: muted, and none reported") {
+  media::MediaState state = make_state();
+  state.is_muted = true;
+  media::ui::MediaView view = media::ui::make_media_view(state);
+  CHECK(view.volume == "Muted");
+  CHECK(view.volume_segments == 5);
+  CHECK(view.is_volume_dim);
+  state.is_muted = false;
+  state.has_volume = false;
+  view = media::ui::make_media_view(state);
+  CHECK(view.volume == "–");
+  CHECK(view.volume_segments == 0);
 }

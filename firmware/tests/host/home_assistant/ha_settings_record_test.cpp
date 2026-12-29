@@ -83,7 +83,8 @@ TEST_CASE("ha_settings_record.the_seed_is_the_defaults") {
   std::string seed_and_rest_alarm = samples[1].data;
   seed_and_rest_alarm.insert(
       seed_and_rest_alarm.size() - 1,
-      R"(,"ha_rest_alarm":"off","media_control":null,"media_volume":null,"rest_alarm_speaker":null,)"
+      R"(,"ha_rest_alarm":"off","media_control":null,"media_volume":null,"media_volume_level":null,)"
+      R"("rest_alarm_speaker":null,)"
       R"("rest_alarm_speakers":[])");
   CHECK(home_assistant::encode_ha_settings(HaSettings{}) == seed_and_rest_alarm);
 }
@@ -98,6 +99,8 @@ TEST_CASE("ha_settings_record.media_entities_default_to_the_media_player") {
   CHECK(ids.player == "media_player.lr");
   CHECK(ids.control == "media_player.lr");
   CHECK(ids.volume == "media_player.lr");
+  CHECK(ids.level == "media_player.lr");
+  CHECK_FALSE(settings.media_volume_level.has_value());
   CHECK(home_assistant::get_alarm_speaker_ids(settings) == std::vector<std::string>{"media_player.lr"});
   // Each set: its own.
   settings = parse(R"({"media_player":{"entity_id":"media_player.lr","name":"Living room"},)"
@@ -108,6 +111,7 @@ TEST_CASE("ha_settings_record.media_entities_default_to_the_media_player") {
   CHECK(ids.player == "media_player.lr");
   CHECK(ids.control == "media_player.group");
   CHECK(ids.volume == "media_player.amp");
+  CHECK(ids.level == "media_player.amp");  // no Volume level: the Volume control's own
   // An older record's single speaker: a list of one.
   CHECK(home_assistant::get_alarm_speaker_ids(settings) == std::vector<std::string>{"media_player.kitchen"});
   // No media player: no music controls; the Alarm speaker still plays.
@@ -120,9 +124,27 @@ TEST_CASE("ha_settings_record.media_entities_default_to_the_media_player") {
   settings = parse(R"({"media_player":{"entity_id":"media_player.lr","name":"Living room"}})");
   const std::string written = home_assistant::encode_ha_settings(settings);
   CHECK(written.find(R"("media_control":null)") != std::string::npos);
+  CHECK(written.find(R"("media_volume_level":null)") != std::string::npos);
   CHECK(written.find(R"("rest_alarm_speaker":null)") != std::string::npos);
   CHECK(written.find(R"("rest_alarm_speakers":[])") != std::string::npos);
   CHECK(parse(written) == settings);
+}
+
+TEST_CASE("ha_settings_record.the_volume_level_is_its_own_then_the_volume_control") {
+  HaSettings settings = parse(R"({"media_player":{"entity_id":"media_player.lr","name":"Living room"},)"
+                              R"("media_volume_level":{"entity_id":"media_player.receiver","name":"Receiver"}})");
+  REQUIRE(settings.media_volume_level.has_value());
+  CHECK(settings.media_volume_level->name == "Receiver");
+  home_assistant::MediaEntityIds ids = home_assistant::to_media_entity_ids(settings);
+  CHECK(ids.volume == "media_player.lr");
+  CHECK(ids.level == "media_player.receiver");
+  CHECK(parse(home_assistant::encode_ha_settings(settings)) == settings);
+  // A refused id counts as not set.
+  settings.media_volume_level = home_assistant::EntityOption{.entity_id = "light.x", .name = "X"};
+  CHECK(home_assistant::to_media_entity_ids(settings).level == "media_player.lr");
+  HaSettings other = settings;
+  other.media_volume_level.reset();
+  CHECK_FALSE(other == settings);
 }
 
 TEST_CASE("ha_settings_record.equality_reads_the_media_entities") {

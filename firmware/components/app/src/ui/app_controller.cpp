@@ -265,6 +265,17 @@ void AppController::open_home() {
                                                           [this, alive] {
                                                             if (!alive.expired()) show_tab(tab_);
                                                           },
+                                                      .on_page =
+                                                          [this, alive](lv_obj_t* status_bar) {
+                                                            if (alive.expired()) return;
+                                                            adopt_screen();  // the frame goes, or the page before
+                                                            page_bar_ = status_bar;
+                                                            set_page_status();
+                                                          },
+                                                      .on_close =
+                                                          [this, alive] {
+                                                            if (!alive.expired()) close_to_settings();
+                                                          },
                                                       .open_about =
                                                           [this, alive] {
                                                             if (!alive.expired()) open_about();
@@ -618,6 +629,11 @@ void AppController::close_to_settings() {
   screen_settings_.reset();
   trigger_settings_.reset();
   rest_alarm_.reset();
+  // A page a group opened goes back to that group (GLOSSARY "Settings group"), where it was scrolled.
+  if (settings_->get_group() != settings::ui::SettingsGroup::top) {
+    settings_->reopen_group();
+    return;
+  }
   show_tab(app_shell::AppTab::settings);
   settings_->restore_scroll();
 }

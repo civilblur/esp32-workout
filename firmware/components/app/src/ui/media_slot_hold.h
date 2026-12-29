@@ -56,7 +56,7 @@ inline media::ui::MediaActions make_media_actions(media::MediaSource& source) {
   return {.on_play_pause = [port] { port->play_pause(); },
           .on_previous = [port] { port->previous(); },
           .on_next = [port] { port->next(); },
-          .on_volume = [port](int32_t pct) { port->set_volume(pct); }};
+          .on_volume_step = [port](bool is_up) { port->step_volume(is_up); }};
 }
 
 }  // namespace app::ui

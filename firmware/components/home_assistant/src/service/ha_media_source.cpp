@@ -34,6 +34,7 @@ constexpr uint8_t kPlayerRole = 1;
 constexpr uint8_t kControlRole = 2;
 constexpr uint8_t kVolumeRole = 4;
 constexpr uint8_t kSpeakerRole = 8;
+constexpr uint8_t kLevelRole = 16;
 
 // Each distinct entity of `watch` once, with its roles.
 std::vector<std::pair<std::string, uint8_t>> get_watched(const MediaWatch& watch) {
@@ -51,6 +52,7 @@ std::vector<std::pair<std::string, uint8_t>> get_watched(const MediaWatch& watch
   add(watch.media.player, kPlayerRole);
   add(watch.media.control, kControlRole);
   add(watch.media.volume, kVolumeRole);
+  add(watch.media.level, kLevelRole);
   for (const std::string& speaker : watch.speakers) add(speaker, kSpeakerRole);
   return watched;
 }
@@ -87,9 +89,11 @@ media::MediaState HaMediaSource::get_state() const {
           .is_playing = now_playing_.state == PlaybackState::playing,
           .position_s = get_position_s(),
           .duration_s = duration_s,
-          .volume_pct = volume_.level_pct.value_or(0),
+          .volume_pct = level_.level_pct.value_or(0),
+          .has_volume = level_.level_pct.has_value(),
+          .is_muted = level_.is_muted,
           .can_previous = can_previous_,
-          .can_set_volume = volume_.can_set};
+          .can_step_volume = volume_.can_step};
 }
 
 // The controls come with the media player (MediaEntityIds: no player, no control or volume either).
@@ -119,11 +123,11 @@ void HaMediaSource::previous() {
   send_call(make_playback_call(control, PlaybackCommand::previous_track));
 }
 
-void HaMediaSource::set_volume(int32_t pct) {
+// NERV OS's volume taps: Home Assistant's own step (the entity's volume_step), never a level of the board's.
+void HaMediaSource::step_volume(bool is_up) {
   const std::string& volume = watch_.media.volume;
   if (watch_.media.player.empty() || volume.empty()) return;
-  const auto level_pct = static_cast<uint8_t>(std::clamp<int32_t>(pct, 0, 100));
-  connection_.send_service_call(make_volume_set_call(volume, level_pct), [](shared::Result<void>) {});
+  send_call(make_volume_call(volume, is_up ? VolumeCommand::up : VolumeCommand::down));
 }
 
 void HaMediaSource::set_entities(const MediaWatch& watch) {
@@ -137,6 +141,7 @@ void HaMediaSource::set_entities(const MediaWatch& watch) {
   if (watch.media.player != watch_.media.player) forget_player();
   if (watch.media.control != watch_.media.control) forget_control();
   if (watch.media.volume != watch_.media.volume) forget_volume();
+  if (watch.media.level != watch_.media.level) forget_level();
   if (watch.speakers != watch_.speakers) {
     // A speaker still watched keeps its report (its watch goes on, no state comes again); a new one counts from its
     // first report.
@@ -177,6 +182,7 @@ void HaMediaSource::set_status(HaStatus status) {
     forget_player();
     forget_control();
     forget_volume();
+    forget_level();
     forget_speaker();
   }
   tell_change(before);
@@ -195,6 +201,8 @@ void HaMediaSource::forget_control() {
 }
 
 void HaMediaSource::forget_volume() { volume_ = {}; }
+
+void HaMediaSource::forget_level() { level_ = {}; }
 
 void HaMediaSource::forget_speaker() {
   for (SpeakerReport& speaker : speakers_) {
@@ -226,6 +234,7 @@ void HaMediaSource::apply_entity_state(const EntityState& entity) {
     now_playing_ = reported;
   }
   if (id == watch_.media.volume) volume_ = make_volume_state(entity);
+  if (id == watch_.media.level) level_ = make_volume_state(entity);
   for (SpeakerReport& speaker : speakers_) {
     if (speaker.entity_id != id) continue;
     speaker.has_report = true;

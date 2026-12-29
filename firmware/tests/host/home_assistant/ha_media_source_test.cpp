@@ -41,10 +41,12 @@ EntityState make_song(const char* state = "playing", const char* position = "134
 
 // `player` for all three media entities (an older record, or Same as media player), no Alarm speaker.
 MediaWatch make_watch(const std::string& player, const std::string& control = {}, const std::string& volume = {},
-                      const std::string& speaker = {}) {
+                      const std::string& speaker = {}, const std::string& level = {}) {
+  const std::string volume_id = volume.empty() ? player : volume;
   return {.media = {.player = player,
                     .control = control.empty() ? player : control,
-                    .volume = volume.empty() ? player : volume},
+                    .volume = volume_id,
+                    .level = level.empty() ? volume_id : level},
           .speakers = speaker.empty() ? std::vector<std::string>{} : std::vector<std::string>{speaker}};
 }
 
@@ -92,7 +94,9 @@ TEST_CASE("ha_media: maps the media player's state") {
   CHECK(state.duration_s == 243);
   CHECK(state.volume_pct == 45);
   CHECK(state.can_previous);
-  CHECK(state.can_set_volume);
+  CHECK(state.has_volume);
+  CHECK_FALSE(state.is_muted);
+  CHECK(state.can_step_volume);
   CHECK(f.changes == changes_before + 1);
 }
 
@@ -152,7 +156,7 @@ TEST_CASE("ha_media: a player without previous or volume_set says so") {
   const media::MediaState state = f.source->get_state();
   CHECK(state.is_available);
   CHECK_FALSE(state.can_previous);
-  CHECK_FALSE(state.can_set_volume);
+  CHECK_FALSE(state.can_step_volume);
   CHECK(f.changes == changes_before + 1);  // only the abilities changed
 }
 
@@ -228,20 +232,45 @@ TEST_CASE("ha_media: next() calls media_player.media_next_track on the entity") 
   CHECK(f.connection.calls[0].entity_id == kPlayer);
 }
 
-TEST_CASE("ha_media: play_pause, previous and set_volume call the media player") {
+TEST_CASE("ha_media: play_pause, previous and the volume steps call the media player") {
   SourceFixture f;
   f.emit(make_song());
   f.source->play_pause();
   f.source->previous();
-  f.source->set_volume(45);
-  f.source->set_volume(120);
+  f.source->step_volume(true);
+  f.source->step_volume(false);
   REQUIRE(f.connection.calls.size() == 4);
   CHECK(f.connection.calls[0].service == "media_play_pause");
   CHECK(f.connection.calls[1].service == "media_previous_track");
-  CHECK(f.connection.calls[2].service == "volume_set");
+  CHECK(f.connection.calls[2].service == "volume_up");  // Home Assistant's own step (NERV OS's taps)
   CHECK(f.connection.calls[2].entity_id == kPlayer);
-  CHECK(f.connection.calls[2].data_value == doctest::Approx(0.45));
-  CHECK(f.connection.calls[3].data_value == doctest::Approx(1.0));  // clamped to 100 %
+  CHECK(f.connection.calls[3].service == "volume_down");
+  CHECK(f.source->get_state().volume_pct == 45);  // only what Home Assistant reports: no guess
+}
+
+// GLOSSARY "Volume level" (owner 2026-12-29, NERV OS's "level"): the level shown is the volume level entity's, the
+// step goes to the volume control, whose features say whether it can.
+TEST_CASE("ha_media: the level shows from the volume level, the steps go to the volume control") {
+  SourceFixture f;
+  f.source->set_entities(make_watch(kPlayer, {}, "media_player.helper", {}, "media_player.receiver"));
+  CHECK(f.connection.watches.size() == 3);
+  f.emit(make_song());
+  f.emit({"media_player.helper", "on", {{"supported_features", "1024"}}});  // VOLUME_STEP, no level of its own
+  f.emit({"media_player.receiver", "on", {{"volume_level", "0.62"}, {"is_volume_muted", "true"}}});
+  media::MediaState state = f.source->get_state();
+  CHECK(state.volume_pct == 62);
+  CHECK(state.has_volume);
+  CHECK(state.is_muted);
+  CHECK(state.can_step_volume);
+  f.source->step_volume(true);
+  REQUIRE(f.connection.calls.size() == 1);
+  CHECK(f.connection.calls[0].service == "volume_up");
+  CHECK(f.connection.calls[0].entity_id == "media_player.helper");
+  // The level entity moved back to the volume control's own: the helper reports none, so none shows.
+  f.source->set_entities(make_watch(kPlayer, {}, "media_player.helper"));
+  CHECK(f.connection.watches.size() == 2);
+  state = f.source->get_state();
+  CHECK_FALSE(state.has_volume);
 }
 
 // GLOSSARY "Media entities" (owner 2026-12-29): what is shown comes from the media player, the commands go to the
@@ -255,13 +284,13 @@ TEST_CASE("ha_media: play/pause, next and previous go to the playback control, t
   f.emit({"media_player.amp", "on", {{"volume_level", "0.3"}, {"supported_features", "4"}}});
   const media::MediaState state = f.source->get_state();
   CHECK(state.title == "Midnight City");  // the media player's
-  CHECK(state.volume_pct == 30);          // the volume control's
-  CHECK(state.can_set_volume);
+  CHECK(state.volume_pct == 30);          // the volume control's (no Volume level: its own)
+  CHECK(state.can_step_volume);
   CHECK(state.can_previous);              // the playback control's
   f.source->play_pause();
   f.source->next();
   f.source->previous();
-  f.source->set_volume(60);
+  f.source->step_volume(true);
   REQUIRE(f.connection.calls.size() == 4);
   CHECK(f.connection.calls[0].service == "media_play_pause");
   CHECK(f.connection.calls[0].entity_id == "media_player.group");
@@ -269,7 +298,7 @@ TEST_CASE("ha_media: play/pause, next and previous go to the playback control, t
   CHECK(f.connection.calls[1].entity_id == "media_player.group");
   CHECK(f.connection.calls[2].service == "media_previous_track");
   CHECK(f.connection.calls[2].entity_id == "media_player.group");
-  CHECK(f.connection.calls[3].service == "volume_set");
+  CHECK(f.connection.calls[3].service == "volume_up");
   CHECK(f.connection.calls[3].entity_id == "media_player.amp");
   // The media player's own volume and features count no more.
   f.emit(make_song("playing", "140"));
@@ -319,7 +348,7 @@ TEST_CASE("ha_media: no player, no calls") {
   f.source->play_pause();
   f.source->next();
   f.source->previous();
-  f.source->set_volume(50);
+  f.source->step_volume(true);
   CHECK(f.connection.calls.empty());
 }
 

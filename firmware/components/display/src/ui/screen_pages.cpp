@@ -95,13 +95,6 @@ BrightnessPage open_brightness_page(const BrightnessView& view) {
   ui_kit::set_gap_before(ends, Gap::tight);
   ui_kit::text(ends, Role::label, view.min_text);
   ui_kit::text(ends, Role::label, view.max_text);
-  if (view.has_light_follow) {  // Light follow: the light's name or Off, opening the light follow page
-    lv_obj_t* follow_list = ui_kit::make_grouped_list(made.column);
-    ui_kit::set_gap_before(follow_list, Gap::between_cards);
-    lv_obj_t* row = ui_kit::add_list_row(follow_list, {view.light_follow_label, {}}, view.light_follow_value, true,
-                                         view.on_light_follow);
-    set_body_name(row, view.light_follow_label);
-  }
   lv_screen_load(page.screen);
   return page;
 }

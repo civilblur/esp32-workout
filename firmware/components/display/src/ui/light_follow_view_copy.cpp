@@ -133,11 +133,12 @@ bool is_following_light(const ScreenService& screen) {
 }
 
 std::string make_brightness_row_text(const ScreenService& screen) {
-  return is_following_light(screen) ? get_text(CopyId::follows_light) : make_percent_text(screen.get_brightness_pct());
+  if (!is_following_light(screen)) return make_percent_text(screen.get_brightness_pct());
+  return format_text(CopyId::brightness_up_to, std::to_string(screen.get_brightness_pct()));
 }
 
 home_assistant::PickerSpec make_reference_light_picker_spec() {
-  return {.title = get_text(CopyId::reference_light),
+  return {.title = get_text(CopyId::relative_brightness),
           .domains = home_assistant::kLightDomains,
           .has_player_state_filter = false,
           .pinned_label = get_text(CopyId::picker_none),
@@ -145,8 +146,11 @@ home_assistant::PickerSpec make_reference_light_picker_spec() {
           .shows_states = true};
 }
 
-BrightnessView make_brightness_view(const ScreenService& screen, const HaChoices& choices) {
-  const bool is_logged_in = screen.get_ha_status() != HaStatus::logged_out;
+std::string make_relative_brightness_row_text(const HaChoices& choices) {
+  return choices.light ? std::string(choices.light->name) : get_text(CopyId::off);
+}
+
+BrightnessView make_brightness_view(const ScreenService& screen) {
   return {.title = get_text(CopyId::brightness),
           .back = get_text(CopyId::back),
           .level_label = get_text(is_following_light(screen) ? CopyId::screen_ceiling : CopyId::brightness_level),
@@ -155,22 +159,19 @@ BrightnessView make_brightness_view(const ScreenService& screen, const HaChoices
           .min_pct = kDisplayBrightnessMinPct,
           .max_pct = kDisplayBrightnessMaxPct,
           .min_text = std::to_string(kDisplayBrightnessMinPct),
-          .max_text = std::to_string(kDisplayBrightnessMaxPct),
-          .has_light_follow = is_logged_in,
-          .light_follow_label = get_text(CopyId::light_follow),
-          .light_follow_value = choices.light ? std::string(choices.light->name) : get_text(CopyId::off)};
+          .max_text = std::to_string(kDisplayBrightnessMaxPct)};
 }
 
 LightFollowView make_light_follow_view(const ScreenService& screen, const HaChoices& choices,
                                        const LightFollowDraft& draft) {
   const FollowInputs inputs = make_inputs(screen, draft);
   LightFollowView view{
-      .title = get_text(CopyId::light_follow),
+      .title = get_text(CopyId::relative_brightness),
       .back = get_text(CopyId::back),
-      .light_label = get_text(CopyId::reference_light),
+      .light_label = get_text(CopyId::relative_light),
       .light_name = choices.light ? std::string(choices.light->name) : get_text(CopyId::picker_none),
       .is_dimmable = !(inputs.now.light && inputs.now.light->is_on_off_only),
-      .reference_max = make_slider(CopyId::reference_max, inputs.relative.strongest_pct, kReferenceMaxMinPct,
+      .reference_max = make_slider(CopyId::lights_strongest, inputs.relative.strongest_pct, kReferenceMaxMinPct,
                                    kReferenceMaxMaxPct),
       .floor = make_slider(CopyId::screen_floor, inputs.floor_pct, kDisplayBrightnessMinPct, kDisplayBrightnessMaxPct),
       .ceiling =

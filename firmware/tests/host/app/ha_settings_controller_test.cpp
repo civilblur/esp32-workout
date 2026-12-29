@@ -212,7 +212,8 @@ TEST_CASE("ha_settings_controller: picking a media player writes one version wit
   CHECK(rig.players.back().media ==
         home_assistant::MediaEntityIds{.player = "media_player.kitchen",
                                        .control = "media_player.kitchen",
-                                       .volume = "media_player.kitchen"});
+                                       .volume = "media_player.kitchen",
+                                       .level = "media_player.kitchen"});
   CHECK(rig.players.back().speakers.empty());  // the rest alarm is not Speaker
 }
 
@@ -228,7 +229,8 @@ TEST_CASE("ha_settings_controller: the media watch routes each entity, and the A
   REQUIRE_FALSE(rig.players.empty());
   CHECK(rig.players.back().media == home_assistant::MediaEntityIds{.player = "media_player.lr",
                                                                     .control = "media_player.group",
-                                                                    .volume = "media_player.amp"});
+                                                                    .volume = "media_player.amp",
+                                                                    .level = "media_player.amp"});
   CHECK(rig.players.back().speakers.empty());
   rig.controller->change_settings([](HaSettings& settings) { settings.ha_rest_alarm = home_assistant::HaRestAlarm::speaker; });
   rig.settle();

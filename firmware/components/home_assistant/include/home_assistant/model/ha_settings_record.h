@@ -26,6 +26,9 @@ struct HaSettings {
   // where the volume goes (whose level shows). nullopt: the media player (an older record has neither).
   std::optional<EntityOption> media_control;
   std::optional<EntityOption> media_volume;
+  // GLOSSARY "Volume level" (owner 2026-12-29, NERV OS's "level"): whose level the volume shows. nullopt: the volume
+  // control's (and so, that empty too, the media player's).
+  std::optional<EntityOption> media_volume_level;
   std::optional<EntityOption> presence_sensor;
   std::optional<EntityOption> reference_light;
   int32_t reference_max_pct = 70;
@@ -61,14 +64,15 @@ std::string encode_ha_settings(const HaSettings& settings);  // empty when memor
 inline constexpr size_t kMaxEntityIdBytes = 255;
 bool is_media_player_id(std::string_view entity_id);
 
-// The media entities in use (GLOSSARY "Media player", "Playback control", "Volume control"), as entity ids: the
-// control and the volume each default to the player. No media player: all three empty (the controls come with it).
+// The media entities in use (GLOSSARY "Media player", "Playback control", "Volume control", "Volume level"), as entity
+// ids: the control and the volume each default to the player, the level to the volume. No media player: all three empty (the controls come with it).
 // Checked here, at use (the record keeps what it holds, written back as it came): an id that is not
 // is_media_player_id counts as not set.
 struct MediaEntityIds {
   std::string player;
   std::string control;
-  std::string volume;
+  std::string volume;  // what the volume buttons step
+  std::string level;   // whose level they show
 
   bool operator==(const MediaEntityIds&) const = default;
 };

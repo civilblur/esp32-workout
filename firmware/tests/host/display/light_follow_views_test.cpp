@@ -87,13 +87,13 @@ TEST_CASE("light follow page: its rows, sliders and toggle") {
   ScreenFixture f;
   start_following(f);
   const LightFollowView view = display::ui::make_light_follow_view(f.service, kLivingRoom);
-  CHECK(view.title == "Light follow");
+  CHECK(view.title == "Relative brightness");
   CHECK(view.back == "Back");
-  CHECK(view.light_label == "Reference light");
+  CHECK(view.light_label == "Light");
   CHECK(view.light_name == "Living room lights");
   CHECK(view.notes.empty());
   CHECK(view.is_dimmable);
-  CHECK(view.reference_max.label == "Reference max");
+  CHECK(view.reference_max.label == "Light's strongest");
   CHECK(view.reference_max.value == 70);
   CHECK(view.reference_max.min == 1);
   CHECK(view.reference_max.max == 100);
@@ -220,7 +220,7 @@ TEST_CASE("light follow: a slider's value while it moves") {
 
 TEST_CASE("the reference light's picker: lights, their states, None pinned first") {
   const home_assistant::PickerSpec spec = display::ui::make_reference_light_picker_spec();
-  CHECK(spec.title == "Reference light");
+  CHECK(spec.title == "Relative brightness");
   REQUIRE(spec.domains.size() == 1);
   CHECK(spec.domains[0] == home_assistant::kLightDomains[0]);
   CHECK(spec.pinned_label == "None");
@@ -228,41 +228,27 @@ TEST_CASE("the reference light's picker: lights, their states, None pinned first
   CHECK_FALSE(spec.has_player_state_filter);
 }
 
-TEST_CASE("SCREEN's Brightness row: the percent, or Follows light while light follow is on") {
+TEST_CASE("the Screen group's Brightness row: the percent, or Up to it while relative brightness is on") {
   ScreenFixture f;
   f.service.start();
   f.service.write_brightness_pct(75);
   CHECK(display::ui::make_brightness_row_text(f.service) == "75 %");
   f.service.set_watched(kLivingRoom);
-  CHECK(display::ui::make_brightness_row_text(f.service) == "Follows light");
-  CHECK(display::ui::make_screen_rows(f.service).brightness == "Follows light");
+  CHECK(display::ui::make_brightness_row_text(f.service) == "Up to 75 %");
+  CHECK(display::ui::make_screen_rows(f.service).brightness == "Up to 75 %");
   f.ha.status = home_assistant::HaStatus::unreachable;  // the last level kept: still following
-  CHECK(display::ui::make_brightness_row_text(f.service) == "Follows light");
+  CHECK(display::ui::make_brightness_row_text(f.service) == "Up to 75 %");
   f.ha.status = home_assistant::HaStatus::logged_out;  // light follow stops (ruling R3)
   CHECK(display::ui::make_brightness_row_text(f.service) == "75 %");
 }
 
-TEST_CASE("the Brightness page's Light follow row: hidden logged out, Off, or the light's name") {
+TEST_CASE("the Brightness page's level label, and the Screen group's Relative brightness row") {
   ScreenFixture f;
   f.service.start();
-  f.ha.status = home_assistant::HaStatus::logged_out;
-  display::ui::BrightnessView view = display::ui::make_brightness_view(f.service, {});
-  CHECK_FALSE(view.has_light_follow);
-  CHECK(view.level_label == "Level");
-
   f.ha.status = home_assistant::HaStatus::connected;
-  view = display::ui::make_brightness_view(f.service, {});
-  CHECK(view.has_light_follow);
-  CHECK(view.light_follow_label == "Light follow");
-  CHECK(view.light_follow_value == "Off");
-  CHECK(view.level_label == "Level");
-
+  CHECK(display::ui::make_brightness_view(f.service).level_label == "Level");
+  CHECK(display::ui::make_relative_brightness_row_text({}) == "Off");
   f.service.set_watched(kLivingRoom);
-  view = display::ui::make_brightness_view(f.service, kLivingRoom);
-  CHECK(view.light_follow_value == "Living room lights");
-  CHECK(view.level_label == "Screen ceiling");  // the number is the ceiling, not the level now
-
-  f.ha.status = home_assistant::HaStatus::unreachable;  // logged in: the row stays
-  view = display::ui::make_brightness_view(f.service, kLivingRoom);
-  CHECK(view.has_light_follow);
+  CHECK(display::ui::make_brightness_view(f.service).level_label == "Screen ceiling");  // the ceiling, not the level now
+  CHECK(display::ui::make_relative_brightness_row_text(kLivingRoom) == "Living room lights");
 }

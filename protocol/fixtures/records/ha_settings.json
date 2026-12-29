@@ -25,6 +25,10 @@
       "entity_id": "media_player.living_room_amp",
       "name": "Living room amp"
     },
+    "media_volume_level": {
+      "entity_id": "media_player.living_room_receiver",
+      "name": "Living room receiver"
+    },
     "rest_alarm_speaker": {
       "entity_id": "media_player.kitchen",
       "name": "Kitchen"

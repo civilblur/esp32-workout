@@ -46,6 +46,11 @@ void fill_column(lv_obj_t* column, const RestAlarmView& view) {
   lv_obj_t* choices = ui_kit::make_segmented(column, items, view.selected, view.on_choice);
   if (lv_obj_get_index(choices) > 0) ui_kit::set_gap_before(choices, Gap::under_header);
 
+  if (view.has_notify_row) {
+    lv_obj_t* list = ui_kit::make_grouped_list(column);
+    ui_kit::set_gap_before(list, Gap::under_header);
+    ui_kit::add_list_row(list, {view.notify_label, {}}, view.notify_value, true, view.on_notify);
+  }
   if (view.has_speaker_row) {
     lv_obj_t* list = ui_kit::make_grouped_list(column);
     ui_kit::set_gap_before(list, Gap::under_header);

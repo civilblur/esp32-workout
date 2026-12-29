@@ -12,7 +12,7 @@ class NoMediaSource final : public MediaSource {
   void play_pause() override {}
   void next() override {}
   void previous() override {}
-  void set_volume(int32_t) override {}
+  void step_volume(bool) override {}
 };
 
 }  // namespace media

@@ -52,6 +52,12 @@ struct RestAlarmView {
   std::string cant_reach;   // warn on top while Home Assistant can't be reached; empty: none
   std::vector<std::string> choices;  // OFF, NOTIFY, SPEAKER
   int32_t selected = 0;
+  // Notify only (owner 2026-12-29: notify, speakers and light were "quite mixed up"; only this alarm uses it): the
+  // Notify action row, its value the action's name or None (the line under it says so in warn); a tap opens the
+  // notify picker (on_notify).
+  bool has_notify_row = false;
+  std::string notify_label;
+  std::string notify_value;
   // Speaker only: the Alarm speakers row (the one's name, `2 speakers`, Same as media player, or None with neither:
   // the line under it says so in warn); a tap opens its picker (on_speaker).
   bool has_speaker_row = false;
@@ -59,7 +65,7 @@ struct RestAlarmView {
   std::string speaker_value;
   std::string line;  // where it goes, or what is missing
   bool is_line_warn = false;
-  std::string pick_action;  // the PICK … (or PAIR WITH SERVER) button's words; empty with none
+  std::string pick_action;  // the PAIR WITH SERVER button's words; empty with none
   bool has_message = false;     // something can be sent: MESSAGE (Notify) or SOUND (Speaker)
   std::string message_label;    // MESSAGE or SOUND
   std::string message;          // the message, or the sound, how long it rings and where it is picked
@@ -70,7 +76,7 @@ struct RestAlarmView {
   std::string test_result;  // Sent. or why not; empty: none
   bool is_test_result_warn = false;
 
-  std::function<void()> on_back, on_log_in, on_pick, on_test, on_speaker;
+  std::function<void()> on_back, on_log_in, on_pick, on_test, on_speaker, on_notify;
   std::function<void(int32_t)> on_choice;  // the index of choices
 };
 

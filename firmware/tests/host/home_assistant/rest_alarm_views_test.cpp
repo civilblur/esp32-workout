@@ -163,6 +163,10 @@ TEST_CASE("rest_alarm_views: notify, and without an action") {
   RestAlarmView view = make_view(settings);
   CHECK(view.selected == 1);
   CHECK(view.line == "Sent to Phone when a rest runs out.");
+  CHECK(view.has_notify_row);  // owner 2026-12-29: the Notify action here, as Alarm speakers for Speaker
+  CHECK(view.notify_label == "Notify action");
+  CHECK(view.notify_value == "Phone");
+  CHECK_FALSE(view.has_speaker_row);
   CHECK(view.has_message);
   CHECK(view.message_label == "Message");
   CHECK(view.message == kMessage);
@@ -170,7 +174,8 @@ TEST_CASE("rest_alarm_views: notify, and without an action") {
   view = make_view(settings);
   CHECK(view.line == "Pick a Notify action first. Nothing is sent without one.");
   CHECK(view.is_line_warn);
-  CHECK(view.pick_action == "Pick notify action");
+  CHECK(view.pick_action.empty());  // the row above is the picker
+  CHECK(view.notify_value == "None");
   CHECK_FALSE(view.has_message);
 }
 

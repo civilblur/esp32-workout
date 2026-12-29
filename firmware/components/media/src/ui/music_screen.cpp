@@ -15,8 +15,6 @@ using ui_kit::Role;
 using ui_kit::Size;
 using ui_kit::Tone;
 
-constexpr std::string_view kWidestPercent = "100 %";  // the value's slot
-
 struct Parts {
   lv_obj_t* status = nullptr;
   lv_obj_t* bars = nullptr;
@@ -30,20 +28,11 @@ struct Parts {
   lv_obj_t* next = nullptr;
   lv_obj_t* duration = nullptr;
   lv_obj_t* volume = nullptr;
-  lv_obj_t* percent = nullptr;
   lv_obj_t* triggers = nullptr;  // TRIGGERS: hidden without buttons
   lv_obj_t* triggers_said = nullptr;
   lv_obj_t* trigger_row = nullptr;
   std::function<void(size_t)> on_trigger;
 };
-
-// "45 %": the unit dim; the number too when the player's volume can't be set from here.
-std::array<ui_kit::TextPart, 2> make_percent_parts(const MediaView& view) {
-  const size_t space = view.volume.find(' ');
-  const Tone tone = view.is_available && view.can_set_volume ? Tone::normal : Tone::quiet;
-  return {ui_kit::TextPart{view.volume.substr(0, space), tone},
-          ui_kit::TextPart{space == std::string::npos ? "" : view.volume.substr(space), Tone::quiet}};
-}
 
 // One side of the ring: what stands beside it, against it.
 lv_obj_t* make_side(lv_obj_t* row, bool is_left) {
@@ -120,16 +109,9 @@ void fill_music(lv_obj_t* content, const MediaView& view, const TriggersView& tr
   lv_obj_set_height(volume, LV_SIZE_CONTENT);
   ui_kit::set_gap_before(volume, Gap::under_header);
   ui_kit::text(volume, Role::label, view.volume_label);
-  lv_obj_t* row = ui_kit::line(volume, Gap::columns);
-  lv_obj_set_width(row, LV_PCT(100));
-  lv_obj_set_height(row, ui_kit::size(Size::control));
-  parts->volume = ui_kit::make_volume_bar(row, std::move(actions.on_volume));
-  lv_obj_set_width(parts->volume, 0);
-  lv_obj_set_flex_grow(parts->volume, 1);
-  lv_obj_t* value = ui_kit::line(row, Gap::paragraph);
-  lv_obj_set_width(value, ui_kit::text_width(Role::body, kWidestPercent));
-  lv_obj_set_flex_align(value, LV_FLEX_ALIGN_END, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
-  parts->percent = ui_kit::text_line(value, Role::body, make_percent_parts(view));
+  std::function<void(bool)> step = std::move(actions.on_volume_step);
+  parts->volume = ui_kit::make_volume_steps(
+      volume, [step] { if (step) step(false); }, [step] { if (step) step(true); });
 
   parts->on_trigger = std::move(actions.on_trigger);
   make_triggers(root, *parts);
@@ -161,10 +143,10 @@ void update_music(lv_obj_t* content, const MediaView& view, const TriggersView& 
   lv_obj_set_style_opa(parts.previous, view.is_previous_shown ? LV_OPA_COVER : LV_OPA_TRANSP, 0);
   ui_kit::update_play_ring(parts.ring, view.position_permille, view.is_playing, is_available);
   ui_kit::set_skip_button_enabled(parts.next, is_available);
-  // A fixed volume is a readout: its level lit dim (R45).
-  ui_kit::update_volume_bar(parts.volume, view.volume_pct, is_available && view.can_set_volume,
-                            is_available && !view.can_set_volume);
-  ui_kit::update_text_line(parts.percent, make_percent_parts(view));
+  // Only Home Assistant's level (GLOSSARY "Volume buttons"); − and + off while the Volume control can't step.
+  ui_kit::update_volume_steps(parts.volume, view.volume_segments, view.is_volume_dim, view.volume,
+                              is_available && !view.is_volume_dim ? Tone::normal : Tone::quiet,
+                              is_available && view.can_step_volume);
   update_triggers(parts, triggers);
 }
 

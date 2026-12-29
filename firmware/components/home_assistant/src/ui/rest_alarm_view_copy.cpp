@@ -119,10 +119,12 @@ RestAlarmView make_rest_alarm_view(const RestAlarmInput& input) {
   switch (settings.ha_rest_alarm) {
     case HaRestAlarm::off: view.line = get_words(CopyId::rest_alarm_off_line); break;
     case HaRestAlarm::notify:
+      view.has_notify_row = true;
+      view.notify_label = get_words(CopyId::ha_notify_action);
+      view.notify_value = make_notify_row_text(settings.notify_action);
       if (missing == RestAlarmMissing::notify_action) {
-        view.line = get_words(CopyId::rest_alarm_pick_action);
+        view.line = get_words(CopyId::rest_alarm_pick_action);  // the row above is the picker: no button
         view.is_line_warn = true;
-        view.pick_action = get_words(CopyId::rest_alarm_pick_action_button);
       } else {
         view.line = format_words(CopyId::rest_alarm_notify_line, make_notify_name(*settings.notify_action));
       }

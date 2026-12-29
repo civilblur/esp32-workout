@@ -83,6 +83,7 @@ std::string_view to_rest_alarm_text(HaRestAlarm alarm) {
 bool HaSettings::operator==(const HaSettings& other) const {
   return is_same_entity(media_player, other.media_player) && is_same_entity(media_control, other.media_control) &&
          is_same_entity(media_volume, other.media_volume) &&
+         is_same_entity(media_volume_level, other.media_volume_level) &&
          std::ranges::equal(rest_alarm_speakers, other.rest_alarm_speakers,
                             [](const EntityOption& a, const EntityOption& b) {
                               return a.entity_id == b.entity_id && a.name == b.name;
@@ -105,6 +106,7 @@ shared::Result<HaSettings> parse_ha_settings(std::string_view data_text) {
   settings.media_player = parse_entity(data->take("media_player"));
   settings.media_control = parse_entity(data->take("media_control"));
   settings.media_volume = parse_entity(data->take("media_volume"));
+  settings.media_volume_level = parse_entity(data->take("media_volume_level"));
   settings.presence_sensor = parse_entity(data->take("presence_sensor"));
   settings.reference_light = parse_entity(data->take("reference_light"));
   const auto max_pct = data->take_int("reference_max_pct");
@@ -136,6 +138,7 @@ std::string encode_ha_settings(const HaSettings& settings) {
   // The keys after the seed's (2026-12-29): an older record gains them as null, which reads as the media player.
   data.add("media_control", make_entity(settings.media_control));
   data.add("media_volume", make_entity(settings.media_volume));
+  data.add("media_volume_level", make_entity(settings.media_volume_level));
   // One speaker for a board or web from before (2026-12-29), then the list.
   std::optional<EntityOption> first;
   if (!settings.rest_alarm_speakers.empty()) first = settings.rest_alarm_speakers.front();
@@ -171,7 +174,13 @@ MediaEntityIds to_media_entity_ids(const HaSettings& settings) {
   const auto or_player = [&player](const std::optional<EntityOption>& entity) {
     return is_usable(entity) ? std::string(entity->entity_id) : player;
   };
-  return {.player = player, .control = or_player(settings.media_control), .volume = or_player(settings.media_volume)};
+  std::string volume = or_player(settings.media_volume);
+  // The Volume level (owner 2026-12-29): empty, the Volume control's own level, as before it existed.
+  std::string level = is_usable(settings.media_volume_level) ? std::string(settings.media_volume_level->entity_id) : volume;
+  return {.player = player,
+          .control = or_player(settings.media_control),
+          .volume = std::move(volume),
+          .level = std::move(level)};
 }
 
 std::vector<EntityOption> get_alarm_speakers(const HaSettings& settings) {

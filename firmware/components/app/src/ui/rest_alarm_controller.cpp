@@ -94,6 +94,7 @@ home_assistant::RestAlarmView RestAlarmController::make_view() {
   };
   view.on_pick = post([this] { open_pick(); });
   view.on_speaker = post([this] { open_speaker_pick(); });
+  view.on_notify = post([this] { open_notify_pick(); });
   view.on_test = post([this] { send_test(); });
   return view;
 }
@@ -146,24 +147,25 @@ void RestAlarmController::open_picker(const home_assistant::PickerSpec& spec, st
                     spec, std::move(selected_id), std::move(on_pick));
 }
 
-// The Settings rows' own pickers, picked on purpose here: the same record fields MUSIC and the reminders use. With no
-// server, PAIR WITH SERVER: the Server page.
+// With no server, PAIR WITH SERVER: the Server page.
 void RestAlarmController::open_pick() {
   const HaSettings settings = ha_settings_.get_settings();
   if (settings.ha_rest_alarm == HaRestAlarm::speaker && !home_assistant::get_alarm_speakers(settings).empty() &&
       !ports_.sync.get_server_address().has_value()) {
     if (hooks_.open_server) hooks_.open_server();
-    return;
   }
-  if (settings.ha_rest_alarm == HaRestAlarm::notify && !settings.notify_action) {
-    open_picker(home_assistant::make_notify_picker_spec(), std::nullopt,
-                [this](std::optional<home_assistant::EntityOption> option) {
-                  std::optional<std::string> action;
-                  if (option) action = std::string(option->entity_id);
-                  change([&action](HaSettings& settings) { settings.notify_action = action; },
-                         action ? "settings: notify action set" : "settings: no notify action");
-                });
-  }
+}
+
+// The Notify action row's picker (None pinned first); the pick is saved at once.
+void RestAlarmController::open_notify_pick() {
+  const HaSettings settings = ha_settings_.get_settings();
+  open_picker(home_assistant::make_notify_picker_spec(), settings.notify_action,
+              [this](std::optional<home_assistant::EntityOption> option) {
+                std::optional<std::string> action;
+                if (option) action = std::string(option->entity_id);
+                change([&action](HaSettings& settings) { settings.notify_action = action; },
+                       action ? "settings: notify action set" : "settings: no notify action");
+              });
 }
 
 // The Alarm speakers row's picker of several: each tick is saved at once; Same as media player (the pinned row)

@@ -108,6 +108,10 @@ COPY(ha_media_player, "Media player", "Media player", "Media player")
 // ha_same_as_player is what each of them reads while empty (a Media player chosen) and their pickers' first item.
 COPY(ha_media_control, "Playback control", "Playback control", "Playback control")
 COPY(ha_media_volume, "Volume control", "Volume control", "Volume control")
+// The Volume level (GLOSSARY "Volume level"): the Media group's row and its picker's title; empty it reads
+// ha_same_as_volume, also its picker's first item.
+COPY(ha_media_volume_level, "Volume level", "Volume level", "Volume level")
+COPY(ha_same_as_volume, "Same as volume control", "Same as volume control", "Same as volume control")
 COPY(ha_alarm_speaker, "Alarm speakers", "Alarm speakers", "Alarm speakers")
 COPY(ha_same_as_player, "Same as media player", "Same as media player", "Same as media player")
 // The pinned row's second line with no Media player (its first line then picker_none).
@@ -267,8 +271,28 @@ COPY(handle_weight, "Handle {0} kg", "Handle {0} kg", "Handle {0} kg")
 COPY(other_detail, "{0} kg · {1} each side", "{0} kg · {1} each side", "{0} kg · {1} each side")
 COPY(other_detail_bare, "{0} kg · handle only", "{0} kg · handle only", "{0} kg · handle only")
 COPY(no_handle, "Add your handles and weight plates in Settings", "Add your handles and weight plates in Settings", "Add your handles and weight plates in Settings")
-// SETTINGS and About.
+// SETTINGS and About. The tab's own list (GLOSSARY "Settings group", Settings.dc.html): its sections (training,
+// settings_device, connections, system) and the rows that open a group (SettingsGroup.dc.html) with their values:
+// Reminders ({0} the weekly target: days_a_week, day_a_week), Rest alarm and Equipment (value_pair: {0} and {1} the
+// two values; rings_for), Screen (value_pair: the brightness, off_after the screen timeout), Media (the media
+// player's name). The Screen group's sections: brightness, settings_screen_off, settings_look; the Media group's:
+// settings_player, volume, then Trigger buttons without a label.
 COPY(settings_training, "Training", "Training", "Training")
+COPY(settings_device, "Device", "Device", "Device")
+COPY(settings_reminders, "Reminders", "Reminders", "Reminders")
+COPY(settings_rest_alarm, "Rest alarm", "Rest alarm", "Rest alarm")
+COPY(settings_media, "Media", "Media", "Media")
+COPY(settings_screen_off, "Screen off", "Screen off", "Screen off")
+COPY(settings_look, "Look", "Look", "Look")
+COPY(settings_player, "Player", "Player", "Player")
+COPY(on_home_assistant, "On Home Assistant", "On Home Assistant", "On Home Assistant")
+COPY(days_a_week, "{0} days a week", "{0} days a week", "{0} days a week")
+COPY(day_a_week, "1 day a week", "1 day a week", "1 day a week")
+COPY(value_pair, "{0} · {1}", "{0} · {1}", "{0} · {1}")
+// The summaries' words for a bare number (UX review 2026-12-29): {0} Alarm stops after's value, the screen timeout's.
+COPY(rings_for, "Rings {0}", "Rings {0}", "Rings {0}")
+COPY(off_after, "Off after {0}", "Off after {0}", "Off after {0}")
+COPY(always_on, "Always on", "Always on", "Always on")
 COPY(weekly_target, "Weekly target", "Weekly target", "Weekly target")
 COPY(remind_after, "Remind after", "Remind after", "Remind after")
 COPY(unit_days, "{0} days", "{0} days", "{0} days")
@@ -313,14 +337,16 @@ COPY(sleep_to, "To", "To", "To")
 COPY(sleep_tap_note, "A tap lights the screen for 30 s.", "A tap lights the screen for 30 s.", "A tap lights the screen for 30 s.")
 COPY(sleep_waits_for_clock, "The schedule starts once the clock is set.", "The schedule starts once the clock is set.", "The schedule starts once the clock is set.")
 COPY(sleep_same_times, "Off from and to are the same, so the screen stays on.", "Off from and to are the same, so the screen stays on.", "Off from and to are the same, so the screen stays on.")
-// Light follow (GLOSSARY "Light follow", "Light follow readout"; LightFollow.dc.html, ScreenBrightness.dc.html):
-// the Brightness page's row and its value, the light follow page's rows, the readout's two labels, the DAY / NIGHT
-// line, the chart's MAX ({0}: the reference max) and the lines under the row or in the panel. follow_stays_at's {0}
-// is the brightness. The Brightness page's label while light follow is on is screen_ceiling.
-COPY(light_follow, "Light follow", "Light follow", "Light follow")
-COPY(follows_light, "Follows light", "Follows light", "Follows light")
-COPY(reference_light, "Reference light", "Reference light", "Reference light")
-COPY(reference_max, "Reference max", "Reference max", "Reference max")
+// Relative brightness (GLOSSARY "Relative brightness", "Relative brightness readout"; LightFollow.dc.html,
+// SettingsGroup.dc.html; esp32-music-display's RELATIVE BRIGHTNESS, owner 2026-12-29): the Screen group's row (its
+// value the light's name, or off) and the page's title and the light picker's, the Brightness row's value while it is
+// on ({0}: the brightness), the page's rows, the readout's two labels, the DAY / NIGHT line, the chart's MAX ({0}: the
+// light's strongest) and the lines under the row or in the panel. follow_stays_at's {0} is the brightness. The
+// Brightness page's label while relative brightness is on is screen_ceiling.
+COPY(relative_brightness, "Relative brightness", "Relative brightness", "Relative brightness")
+COPY(brightness_up_to, "Up to {0} %", "Up to {0} %", "Up to {0} %")
+COPY(relative_light, "Light", "Light", "Light")
+COPY(lights_strongest, "Light's strongest", "Light's strongest", "Light's strongest")
 COPY(screen_floor, "Screen floor", "Screen floor", "Screen floor")
 COPY(screen_ceiling, "Screen ceiling", "Screen ceiling", "Screen ceiling")
 COPY(light_off_screen_off, "Screen off when the light is off", "Screen off when the light is off", "Screen off when the light is off")
@@ -465,6 +491,8 @@ COPY(playing, "Playing", "Playing", "Playing")
 COPY(paused, "Paused", "Paused", "Paused")
 COPY(volume, "Volume", "Volume", "Volume")
 COPY(percent, "{0} %", "{0} %", "{0} %")
+// The volume buttons' level while the Volume level is muted (GLOSSARY "Volume buttons"; before a level: no_value).
+COPY(volume_muted, "Muted", "Muted", "Muted")
 COPY(music_not_set_up, "Music controls come with Home Assistant", "Music controls come with Home Assistant", "Music controls come with Home Assistant")
 // Settings → HOME ASSISTANT (Settings.dc.html; the section's label is home_assistant): Notify action, Media player
 // (ha_media_player), Trigger buttons and their values (the notify action's name, picker_none; the player's name;
@@ -589,7 +617,6 @@ COPY(alarm_speakers_comma, ", ", ", ", ", ")
 COPY(alarm_speakers_full, "8 speakers at most. Untick one to tick another.", "8 speakers at most. Untick one to tick another.", "8 speakers at most. Untick one to tick another.")
 COPY(rest_alarm_pick_sound, "Pick a sound in the web app's REST ALARM first. Nothing is played without one.", "Pick a sound in the web app's REST ALARM first. Nothing is played without one.", "Pick a sound in the web app's REST ALARM first. Nothing is played without one.")
 COPY(rest_alarm_pick_server, "Pair with the server first. Nothing is played without it.", "Pair with the server first. Nothing is played without it.", "Pair with the server first. Nothing is played without it.")
-COPY(rest_alarm_pick_action_button, "Pick notify action", "Pick notify action", "Pick notify action")
 COPY(rest_alarm_pick_server_button, "Pair with server", "Pair with server", "Pair with server")
 COPY(rest_alarm_message_label, "Message", "Message", "Message")
 COPY(rest_alarm_message, "Rest over. {0}, set {1}.", "Rest over. {0}, set {1}.", "Rest over. {0}, set {1}.")
