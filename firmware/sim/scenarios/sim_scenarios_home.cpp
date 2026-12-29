@@ -12,6 +12,9 @@
 //   home.takeover_reminder    the reminder takeover (ReminderTakeover.dc.html `reminder`): 3 DAYS AGO in warn,
 //                             REMINDER / TRAIN TODAY, DISMISS, over HOME and its bars; a tap beside DISMISS does nothing
 //   home.takeover_heads_up    `heads_up`, two days after the last session: HEADS-UP / TRAIN BY TOMORROW
+//   home.takeover_heads_up_long  the longest heads-up line: remind after 30 days, heads-up 28 before, two days on:
+//                             TRAIN WITHIN 28 DAYS on one line
+//   home.takeover_one_day     remind after 2 days, heads-up 1 before, one day on: 1 DAY AGO (the singular unit)
 //   home.takeover_dismissed   DISMISS: HOME with its REMINDER notice under LAST SESSION; the dismissal kept in NVS
 //                             `reminder`, so a restart the same day shows no takeover
 //   home.empty                no session yet
@@ -44,6 +47,7 @@
 #include "copy/copy.h"
 #include "demo/demo_sync_server.h"
 #include "history/model/home_summary.h"
+#include "history/model/training_settings.h"
 #include "history/service/training_store.h"
 #include "history/ui/home_screen.h"
 #include "journal/port/journal_writer.h"
@@ -321,6 +325,31 @@ void open_takeover_reminder() {
 
 void open_takeover_heads_up() {
   open_takeover({.last_session_days_ago = 2, .has_reminder_takeover = true}, "HEADS-UP", "TRAIN BY TOMORROW");
+}
+
+// The settings record with these reminder days (a newer version of the seed's `settings/main`).
+journal::Record make_reminder_settings(int32_t remind_after_days, int32_t heads_up_days) {
+  history::TrainingSettings settings = history::make_seed_settings();
+  settings.remind_after_days = remind_after_days;
+  settings.heads_up_days = heads_up_days;
+  journal::Record record;
+  record.id = settings.id;
+  record.kind = journal::RecordKind::settings;
+  record.changed_at_ms = 1;
+  record.data = history::encode_settings_data(settings);
+  return record;
+}
+
+void open_takeover_heads_up_long() {
+  open_takeover({.last_session_days_ago = 2, .extra_records = {make_reminder_settings(30, 28)},
+                 .has_reminder_takeover = true},
+                "HEADS-UP", "TRAIN WITHIN 28 DAYS");
+}
+
+void open_takeover_one_day() {
+  open_takeover({.last_session_days_ago = 1, .extra_records = {make_reminder_settings(2, 1)},
+                 .has_reminder_takeover = true},
+                "HEADS-UP", "TRAIN BY TOMORROW");
 }
 
 void open_takeover_dismissed() {
@@ -735,6 +764,8 @@ void add_sim_scenarios_home(std::vector<SimScenario>& scenarios) {
   add_sim_scenario(scenarios, "home.reminder", open_reminder);
   add_sim_scenario(scenarios, "home.takeover_reminder", open_takeover_reminder);
   add_sim_scenario(scenarios, "home.takeover_heads_up", open_takeover_heads_up);
+  add_sim_scenario(scenarios, "home.takeover_heads_up_long", open_takeover_heads_up_long);
+  add_sim_scenario(scenarios, "home.takeover_one_day", open_takeover_one_day);
   add_sim_scenario(scenarios, "home.takeover_dismissed", open_takeover_dismissed);
   add_sim_scenario(scenarios, "home.empty", open_empty);
   add_sim_scenario(scenarios, "home.no_clock", open_no_clock);
