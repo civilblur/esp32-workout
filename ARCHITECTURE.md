@@ -39,7 +39,7 @@ The general rules the firmware follows (feature slices, layers, purity, one main
 | --- | --- |
 | `config` | The environment variables and the paths under the data dir |
 | `protocol`, `conflict` | Wire types and their validation; the one comparison rule |
-| `store/` | SQLite: `records`, `accounts`, `devices`, `ha_options`, `pictures`, `backup` (daily copy, private directories) |
+| `store/` | SQLite: `records`, `accounts`, `devices`, `ha_options`, `pictures`, `backup` (daily copy when something changed, private directories) |
 | `ha/` | The web Home Assistant login: URL normalising, `Secret`, the session file, the env login and which of the two the start uses; the connection task (`client`, `ws`, `rest`, `entities`); the picker lists (`options`), the allowlisted actions (`actions`) and the changes channel's Home Assistant frames (`live`) |
 | `seed` | Applies `protocol/seed.json` on every start (an edit or hide wins) |
 | `auth`, `pairing`, `ids`, `clock` | Password and token hashing, the login limiter, pairing codes, random ids, the time source |
