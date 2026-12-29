@@ -11,7 +11,9 @@ use workoutd::ha::HaState;
 use workoutd::seed::ensure_seeded;
 use workoutd::stats::days::Day;
 use workoutd::store::Store;
-use workoutd::store::backup::{backup_once, private_files, private_or_safe_dir, prune};
+use workoutd::store::backup::{
+    Backup, backup_if_changed, private_files, private_or_safe_dir, prune,
+};
 
 const BACKUP_EVERY: Duration = Duration::from_secs(24 * 60 * 60);
 const BACKUPS_KEPT: usize = 7;
@@ -86,7 +88,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
-/// One backup now and one every 24 h. A failure is logged and the server keeps running.
+/// One backup now and one every 24 h, each only when something changed since the newest. A failure is logged and the server keeps running.
 async fn backup_daily(state: AppState, config: Config) {
     let mut ticks = tokio::time::interval(BACKUP_EVERY);
     ticks.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
@@ -104,8 +106,10 @@ async fn backup_daily(state: AppState, config: Config) {
 }
 
 fn backup(store: &Store, dir: &Path, day: &str) -> Result<(), StoreError> {
-    let path = backup_once(&store.lock(), dir, day)?;
-    eprintln!("backup written: {}", path.display());
+    match backup_if_changed(|| store.lock(), dir, day)? {
+        Backup::Written(path) => eprintln!("backup written: {}", path.display()),
+        Backup::Skipped { newest } => eprintln!("backup skipped: nothing changed since {newest}"),
+    }
     prune(dir, BACKUPS_KEPT).map_err(StoreError::Io)?;
     Ok(())
 }
