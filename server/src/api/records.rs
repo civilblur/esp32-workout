@@ -4,54 +4,44 @@
 use super::AppState;
 use super::extract::JsonBody;
 use super::sync::{invalid, too_large};
-use crate::auth::{AccountAuth, require_session};
-use crate::error::ApiError;
+use crate::api::error::ApiError;
 use crate::protocol::{WebWriteRequest, WebWriteResponse};
-use crate::store::records::{self, WebWriteOutcome};
-use crate::store::{db_id, server_writer};
+use crate::slices::accounts::WebSession;
+use crate::slices::records::WriteError;
 use axum::Json;
 use axum::extract::State;
 use axum::http::StatusCode;
 
 pub async fn write(
-    auth: AccountAuth,
+    auth: WebSession,
     State(state): State<AppState>,
     body: Result<JsonBody<WebWriteRequest>, ApiError>,
 ) -> Result<Json<WebWriteResponse>, ApiError> {
     let JsonBody(req) = body.map_err(too_large)?;
-    req.validate().map_err(invalid)?;
-    let now = state.clock.now_ms();
-    // The session check (the body was read after auth), writer, db_id and the write under one lock, never held
-    // across an `.await` (R29).
-    let (out, db_id) = {
-        let mut conn = state.store.lock();
-        require_session(&conn, &auth, now)?;
-        let writer = server_writer(&conn)?;
-        let db_id = db_id(&conn)?;
-        (
-            records::apply_web_writes(&mut conn, &req.records, &writer, now)?,
-            db_id,
-        )
+    // The owner checks the session again under its lock: the body was read after auth.
+    match state.slices.records.write_web(&req, &auth) {
+        Ok(reply) => Ok(Json(reply)),
+        Err(e) => Err(write_error(e)),
+    }
+}
+
+/// A records owner's refusal as the API's reply.
+pub(super) fn write_error(e: WriteError) -> ApiError {
+    let record = |index: usize, code: &'static str| {
+        ApiError::new(StatusCode::UNPROCESSABLE_ENTITY, "invalid_record", code).with_index(index)
     };
-    match out {
-        WebWriteOutcome::Stored(records) => Ok(Json(WebWriteResponse { records, db_id })),
-        WebWriteOutcome::Stale { index } => Err(ApiError::new(
+    match e {
+        WriteError::Invalid(inv) => invalid(inv),
+        WriteError::Unauthorized => ApiError::unauthorized(),
+        WriteError::Stale { index } => ApiError::new(
             StatusCode::CONFLICT,
             "stale",
             "the record changed since it was read",
         )
-        .with_index(index)),
-        WebWriteOutcome::KindMismatch { index } => Err(ApiError::new(
-            StatusCode::UNPROCESSABLE_ENTITY,
-            "invalid_record",
-            "kind_mismatch",
-        )
-        .with_index(index)),
-        WebWriteOutcome::LoggedRecord { index } => Err(ApiError::new(
-            StatusCode::UNPROCESSABLE_ENTITY,
-            "invalid_record",
-            "logged_record",
-        )
-        .with_index(index)),
+        .with_index(index),
+        WriteError::KindMismatch { index } => record(index, "kind_mismatch"),
+        WriteError::LoggedRecord { index } => record(index, "logged_record"),
+        WriteError::Refused(r) => ApiError::new(StatusCode::UNPROCESSABLE_ENTITY, r.code, r.detail),
+        WriteError::Store(e) => e.into(),
     }
 }

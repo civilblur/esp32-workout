@@ -110,6 +110,9 @@ One meaning per term. Use these in docs, code and conversation; add a term here 
 | Pairing code | The 6 digits the web app shows for 10 minutes; typed on the device, traded once for a device token. It dies with the web session that asked for it. | |
 | Device token | The device's secret for the sync API; the server keeps only its hash; revoked from the web app. | |
 | Web session | The 30-day login cookie `sibyl_session`. | |
+| Server slice | A feature's folder under `server/src/slices/`: its rules, its tables, its entry points; the only writer of its tables. | A firmware component (`firmware/components/`) |
+| Slice owner | The slice that owns a table; every change to it goes through the owner's entry points, which check the input, hold the lock for the whole change, apply the conflict rule, save and tell the changes channel. | |
+| Credential check | An owner's second look, inside its lock, that the web session, device or MCP token that authorised a request still exists and has not expired. | |
 | Record | One entry in the journal: an id (128 bits; the device's ids are its writer id's first 8 bytes and a counter, not random per record), a kind, its data, its change time (maybe flagged approximate), its writer id and its journal sequence number. The later change time wins. | |
 | Outbox | The journal's records the server hasn't confirmed yet (sequence number above the acknowledged one). Never deleted; only acknowledged months may be dropped when the journal fills. | |
 | Sync | One exchange with the server: the device sends its outbox, the server stores it and confirms up to a sequence number. | |

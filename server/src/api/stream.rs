@@ -3,12 +3,12 @@
 //! server's Home Assistant status and the watched media player's state (plan 6e, `ha::live`); a device's never does.
 
 use super::AppState;
-use crate::auth::{AnyAuth, require_session};
-use crate::error::ApiError;
-use crate::ha::client::HaEvent;
-use crate::ha::live;
-use crate::store::devices;
-use crate::stream_hub::{Owner, Place};
+use crate::api::auth::AnyAuth;
+use crate::api::error::ApiError;
+use crate::slices::db::Credential;
+use crate::slices::home_assistant::client::HaEvent;
+use crate::slices::home_assistant::live;
+use crate::slices::streams::{OpenError, Owner, Place};
 use axum::extract::State;
 use axum::extract::ws::rejection::WebSocketUpgradeRejection;
 use axum::extract::ws::{CloseFrame, Message, WebSocket, WebSocketUpgrade};
@@ -41,28 +41,20 @@ fn same_origin(headers: &HeaderMap) -> bool {
     })
 }
 
-/// Takes a place in the hub, checking the credential again under the same store lock: a revocation or session end
-/// since the extractor ran either refuses here or finds the stream in the hub.
+/// Takes a place in the hub; the owner checks the credential again under the store lock.
 fn open_place(state: &AppState, auth: &AnyAuth) -> Result<Place, ApiError> {
-    let conn = state.store.lock();
-    let owner = match auth {
-        AnyAuth::Device(d) => {
-            if !devices::is_live(&conn, d.device_id)? {
-                return Err(ApiError::unauthorized());
-            }
-            Owner::Device(d.device_id)
-        }
-        AnyAuth::Account(a) => {
-            require_session(&conn, a, state.clock.now_ms())?;
-            Owner::Session(a.session_hash.clone())
-        }
+    let (owner, who): (Owner, &dyn Credential) = match auth {
+        AnyAuth::Device(d) => (Owner::Device(d.device_id()), d),
+        AnyAuth::Account(a) => (Owner::Session(a.session_hash().to_string()), a),
     };
-    state.hub.open(owner).ok_or_else(|| {
-        ApiError::new(
+    state.slices.streams.open(owner, who).map_err(|e| match e {
+        OpenError::Unauthorized => ApiError::unauthorized(),
+        OpenError::Busy => ApiError::new(
             StatusCode::SERVICE_UNAVAILABLE,
             "busy",
             "too many open streams, try again",
-        )
+        ),
+        OpenError::Store(e) => e.into(),
     })
 }
 
@@ -83,7 +75,7 @@ pub async fn stream(
     let place = open_place(&state, &auth)?;
     // A device's token does not expire. Only a web stream hears Home Assistant.
     let (expires_at_ms, web) = match &auth {
-        AnyAuth::Account(a) => (Some(a.expires_at_ms), true),
+        AnyAuth::Account(a) => (Some(a.expires_at_ms()), true),
         AnyAuth::Device(_) => (None, false),
     };
     Ok(ws
@@ -134,7 +126,7 @@ async fn serve(
     web: bool,
 ) {
     let expired = || expires_at_ms.is_some_and(|at| state.clock.now_ms() >= at);
-    let mut changes = state.store.subscribe_changes();
+    let mut changes = state.slices.records.subscribe_changes();
     // The first message says where the store is now.
     changes.mark_changed();
     let mut due = false;

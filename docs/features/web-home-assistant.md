@@ -54,7 +54,7 @@ beside the song goes into More music controls (⋯).
 
 ## How it works
 
-- **Login** (`server/src/ha/login.rs`): Home Assistant's login flow with client id `http://sibyl-workoutd.local/` and
+- **Login** (`server/src/slices/home_assistant/login.rs`): Home Assistant's login flow with client id `http://sibyl-workoutd.local/` and
   the code exchange. The flow id stays on the server, tied to the web session that started it; one login at a time, and
   a code must come within 5 minutes.
 - **Session file**: `<data>/home-assistant.json` holds the URL, user name, tokens and which login made it (`made_by`:
@@ -139,6 +139,6 @@ two-factor code) is not tried again until the server restarts or TRY AGAIN; `ha_
 
 ## Files
 
-`server/src/ha/`, `server/src/api/ha.rs`; in `server/web/src/`: `api/ha.ts`, `model/useHaLive.ts`,
+`server/src/slices/home_assistant/`, `server/src/api/ha.rs`; in `server/web/src/`: `api/ha.ts`, `model/useHaLive.ts`,
 `app/haStatus.tsx`, `app/pages/settings/HomeAssistantSection.tsx`, `app/pages/settings/HaLogin.tsx`, `SbMediaBar` (composites). Tests: `server/tests/`,
 beside each web file, and `e2e/ha.spec.ts` (Home Assistant mocked in the page).

@@ -16,11 +16,14 @@ use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::{Notify, broadcast};
 use tokio::time::advance;
-use workoutd::ha::client::{HaCallError, HaEvent, HaStatus, ServiceCall, ServiceDomainJson};
-use workoutd::ha::secret::Secret;
-use workoutd::ha::session_file::{self, HaSessionFile, MadeBy};
-use workoutd::ha::{HaEnvLogin, HaState};
 use workoutd::ids::seed_id;
+use workoutd::slices::home_assistant::client::{
+    HaCallError, HaEvent, HaStatus, ServiceCall, ServiceDomainJson,
+};
+use workoutd::slices::home_assistant::seams::{read_session_file, write_session_file};
+use workoutd::slices::home_assistant::secret::Secret;
+use workoutd::slices::home_assistant::{HaEnvLogin, HaState};
+use workoutd::slices::home_assistant::{HaSessionFile, MadeBy};
 
 const MP: &str = "media_player.kitchen";
 const MP2: &str = "media_player.office";
@@ -116,21 +119,21 @@ async fn start(s: Setup) -> Conn {
             file.made_by = MadeBy::Web;
             file.username = WEB_USER.into();
         }
-        session_file::write(&dir, &file).unwrap();
+        write_session_file(&dir, &file).unwrap();
     }
     let env = s.env.then(|| HaEnvLogin {
         url: fake.url.clone(),
         username: fake_ha::USERNAME.into(),
         password: Secret::from(fake_ha::PASSWORD),
     });
-    let mut ha = HaState::new(Some(dir.clone()), env);
+    let mut app = TestApp::new();
+    let mut ha = HaState::new(app.state.slices.db.clone(), Some(dir.clone()), env);
     if let Some(code) = s.env_error {
         ha = ha.with_env_error_for_tests(code);
     }
     if !s.production_addresses {
         ha = ha.allowing_loopback_for_tests();
     }
-    let mut app = TestApp::new();
     app.state = app.state.clone().with_ha(ha);
     if let Some(p) = s.player {
         set_player(&app, Some(p), false, 1);
@@ -162,7 +165,7 @@ fn set_player(app: &TestApp, player: Option<&str>, hidden: bool, n: i64) {
     );
     r.seq = None;
     r.hidden = hidden;
-    workoutd::store::records::apply_records(&mut app.state.store.lock(), &[r], T0).unwrap();
+    workoutd::slices::records::seams::apply_versions(&app.state.slices.records, &[r]).unwrap();
 }
 
 /// Writes the `ha_settings` record with a media player and a volume control (version `n`).
@@ -178,7 +181,7 @@ fn set_player_and_volume(app: &TestApp, player: &str, volume: Value, n: i64) {
         data,
     );
     r.seq = None;
-    workoutd::store::records::apply_records(&mut app.state.store.lock(), &[r], T0).unwrap();
+    workoutd::slices::records::seams::apply_versions(&app.state.slices.records, &[r]).unwrap();
 }
 
 impl Conn {
@@ -217,7 +220,7 @@ impl Conn {
     }
 
     fn file(&self) -> Option<HaSessionFile> {
-        session_file::read(&self.dir).unwrap()
+        read_session_file(&self.dir).unwrap()
     }
 
     fn status(&self) -> HaStatus {
@@ -229,9 +232,10 @@ impl Conn {
     }
 }
 
-/// 200 real milliseconds pass with the tokio clock where it is: for "nothing happens" checks.
+/// One real second passes with the tokio clock where it is: for "nothing happens" checks, and to let the client read
+/// what the fake has already sent before the clock moves on. A positive check waits for its event instead.
 async fn settle() {
-    real_wait(Duration::from_millis(200)).await;
+    real_wait(Duration::from_secs(1)).await;
 }
 
 #[tokio::test(start_paused = true)]
@@ -395,7 +399,7 @@ async fn the_volume_control_is_watched_with_the_media_player() {
             "media_volume": {"entity_id": MP2, "name": "Amp"}}),
     );
     r.seq = None;
-    workoutd::store::records::apply_records(&mut c.app.state.store.lock(), &[r], T0).unwrap();
+    workoutd::slices::records::seams::apply_versions(&c.app.state.slices.records, &[r]).unwrap();
     c.fake
         .wait_until("the unsubscribe", |f| f.ws().unsubscribes.len() == 3)
         .await;
@@ -601,20 +605,26 @@ async fn ping_every_30_s_and_no_pong_in_10_s_reconnects() {
     settle().await;
     assert_eq!(c.fake.ws().pings, 0);
     advance(Duration::from_secs(1)).await;
+    c.fake.wait_until("ping 1", |f| f.ws().pings == 1).await;
     c.fake
         .wait_until("ping 1 answered", |f| f.ws().pongs == 1)
         .await;
+    // The pong is on the wire: the client reads it before the 10 s run out.
+    settle().await;
     advance(Duration::from_secs(10)).await;
     settle().await;
     assert_eq!(c.connects(), 1);
     assert_eq!(c.status(), HaStatus::Connected);
+    assert_eq!(c.fake.ws().pings, 1);
 
     c.fake.script(|s| s.answer_pings = false);
     advance(Duration::from_secs(20)).await;
     c.fake.wait_until("ping 2", |f| f.ws().pings == 2).await;
+    settle().await;
     advance(Duration::from_secs(9)).await;
     settle().await;
     assert_eq!(c.status(), HaStatus::Connected);
+    assert_eq!(c.connects(), 1);
     advance(Duration::from_secs(1)).await;
     c.wait_status(HaStatus::Unreachable).await;
     advance(Duration::from_secs(1)).await;
@@ -764,12 +774,11 @@ async fn rest_errors_are_logged_out_unreachable_and_timeout() {
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let dead = format!("http://{}", listener.local_addr().unwrap());
     drop(listener);
-    session_file::write(&dir, &session_at(&dead, FRESH)).unwrap();
+    write_session_file(&dir, &session_at(&dead, FRESH)).unwrap();
     let mut app = TestApp::new();
-    app.state = app
-        .state
-        .clone()
-        .with_ha(HaState::new(Some(dir), None).allowing_loopback_for_tests());
+    app.state = app.state.clone().with_ha(
+        HaState::new(app.state.slices.db.clone(), Some(dir), None).allowing_loopback_for_tests(),
+    );
     let mut events = app.state.ha_client.subscribe();
     app.state.start_ha();
     loop {
@@ -787,7 +796,7 @@ async fn rest_errors_are_logged_out_unreachable_and_timeout() {
 
 #[tokio::test(start_paused = true)]
 async fn no_token_in_logs_during_connect_and_refresh() {
-    workoutd::ha::log::capture_start();
+    workoutd::slices::home_assistant::log::capture_start();
     let mut script = playing();
     script.auth_invalid = 1;
     let mut c = start(Setup {
@@ -815,7 +824,7 @@ async fn no_token_in_logs_during_connect_and_refresh() {
     c.fake.drop_socket();
     c.wait_status(HaStatus::Unreachable).await;
 
-    let log = workoutd::ha::log::captured().join("\n");
+    let log = workoutd::slices::home_assistant::log::captured().join("\n");
     assert!(log.contains("connected"), "{log}");
     // R31: `docker compose logs workoutd | grep -i -E 'token|password'` prints nothing.
     let lower = log.to_lowercase();
@@ -939,7 +948,7 @@ async fn a_revoked_web_login_never_resends_an_env_login_the_settings_must_fix() 
 
 #[tokio::test(start_paused = true)]
 async fn a_media_player_id_that_is_not_one_is_never_subscribed_nor_logged() {
-    workoutd::ha::log::capture_start();
+    workoutd::slices::home_assistant::log::capture_start();
     for bad in [
         "media_player.a\nplanted-newline-7c1",
         "media_player.a\"planted-quote-q2",
@@ -982,7 +991,7 @@ async fn a_media_player_id_that_is_not_one_is_never_subscribed_nor_logged() {
         .await;
     assert_eq!(c.fake.ws().subscriptions, vec![vec![MP.to_string()]]);
 
-    let log = workoutd::ha::log::captured().join("\n");
+    let log = workoutd::slices::home_assistant::log::captured().join("\n");
     assert!(log.contains("media player id refused"), "{log}");
     let lower = log.to_lowercase();
     assert!(
@@ -1073,7 +1082,9 @@ async fn fetch_with_a_held_refresh(
     answer: RefreshAnswer,
 ) -> (
     Arc<Notify>,
-    tokio::task::JoinHandle<Result<Vec<workoutd::ha::client::EntityStateJson>, HaCallError>>,
+    tokio::task::JoinHandle<
+        Result<Vec<workoutd::slices::home_assistant::client::EntityStateJson>, HaCallError>,
+    >,
 ) {
     let gate = Arc::new(Notify::new());
     let g = gate.clone();
@@ -1259,7 +1270,7 @@ async fn replies_over_their_caps_are_refused() {
     // `/api/states` over 16 MiB: refused, not read whole.
     let mut script = playing();
     script.states = json!([{"entity_id": MP, "state": "on",
-        "attributes": {"padding": "p".repeat(workoutd::ha::rest::MAX_STATES_BYTES)}}]);
+        "attributes": {"padding": "p".repeat(workoutd::slices::home_assistant::rest::MAX_STATES_BYTES)}}]);
     let mut c = start(Setup {
         script,
         ..Setup::default()
@@ -1633,9 +1644,9 @@ async fn a_session_at_a_name_connects_to_its_checked_address() {
 }
 
 /// TRY AGAIN, straight to `HaState::retry` (its web session alive).
-async fn retry(c: &Conn) -> workoutd::ha::Retry {
+async fn retry(c: &Conn) -> workoutd::slices::home_assistant::Retry {
     let clock: Arc<dyn workoutd::clock::Clock> = c.app.clock.clone();
-    within("TRY AGAIN", c.app.state.ha.retry(clock, || true)).await
+    within("TRY AGAIN", c.app.state.slices.ha.retry(clock, || true)).await
 }
 
 #[tokio::test(start_paused = true)]
@@ -1675,7 +1686,10 @@ async fn try_again_ends_the_backoff_now_and_resets_it() {
     assert_eq!(c.fake.refresh_calls(), 4);
 
     // Connected: nothing to try.
-    assert_eq!(retry(&c).await, workoutd::ha::Retry::Nothing);
+    assert_eq!(
+        retry(&c).await,
+        workoutd::slices::home_assistant::Retry::Nothing
+    );
     settle().await;
     assert_eq!(c.connects(), 1);
 }
@@ -1691,7 +1705,12 @@ async fn env_refused() -> Conn {
         ..Setup::default()
     })
     .await;
-    c.app.state.ha.env_login_at_start(&*c.app.clock).await;
+    c.app
+        .state
+        .slices
+        .ha
+        .env_login_at_start(&*c.app.clock)
+        .await;
     assert_eq!(c.fake.calls_to("/auth/login_flow").len(), 1);
     c
 }
@@ -1699,7 +1718,10 @@ async fn env_refused() -> Conn {
 #[tokio::test(start_paused = true)]
 async fn a_second_try_again_within_5_s_waits_out_the_rest() {
     let c = env_refused().await;
-    assert_eq!(retry(&c).await, workoutd::ha::Retry::Tried);
+    assert_eq!(
+        retry(&c).await,
+        workoutd::slices::home_assistant::Retry::Tried
+    );
     assert_eq!(c.fake.calls_to("/auth/login_flow").len(), 2);
     let tries = || c.fake.calls_to("/auth/login_flow").len();
     let (second, ()) = tokio::join!(retry(&c), async {
@@ -1710,7 +1732,7 @@ async fn a_second_try_again_within_5_s_waits_out_the_rest() {
         assert_eq!(tries(), 2, "not before 5 s");
         advance(Duration::from_millis(1)).await;
     });
-    assert_eq!(second, workoutd::ha::Retry::Tried);
+    assert_eq!(second, workoutd::slices::home_assistant::Retry::Tried);
     assert_eq!(tries(), 3);
 }
 
@@ -1748,7 +1770,7 @@ async fn try_again_while_the_env_login_runs_starts_nothing_more() {
         ..Setup::default()
     })
     .await;
-    let (ha, clock) = (c.app.state.ha.clone(), c.app.clock.clone());
+    let (ha, clock) = (c.app.state.slices.ha.clone(), c.app.clock.clone());
     let env = tokio::spawn(async move { ha.env_login_at_start(&*clock).await });
     c.fake
         .wait_until("the token step", |f| !f.calls_to("/auth/token").is_empty())
@@ -1757,7 +1779,7 @@ async fn try_again_while_the_env_login_runs_starts_nothing_more() {
         settle().await;
         gate.notify_one();
     });
-    assert_eq!(asked, workoutd::ha::Retry::Running);
+    assert_eq!(asked, workoutd::slices::home_assistant::Retry::Running);
     within("the env login", env).await.unwrap();
     assert_eq!(c.fake.calls_to("/auth/login_flow").len(), 1);
     assert!(c.file().is_some());
@@ -1776,7 +1798,10 @@ async fn try_again_waits_for_its_own_attempt_not_one_that_ended_during_its_wait(
     c.wait_status(HaStatus::Unreachable).await;
     settle().await;
     // The first TRY AGAIN at T: one try, then the backoff from 1 s.
-    assert_eq!(retry(&c).await, workoutd::ha::Retry::Tried);
+    assert_eq!(
+        retry(&c).await,
+        workoutd::slices::home_assistant::Retry::Tried
+    );
     assert_eq!(c.fake.refresh_calls(), 2);
     let done = std::sync::atomic::AtomicBool::new(false);
     let gate = Arc::new(Notify::new());
@@ -1814,6 +1839,6 @@ async fn try_again_waits_for_its_own_attempt_not_one_that_ended_during_its_wait(
             gate.notify_one();
         }
     );
-    assert_eq!(second, workoutd::ha::Retry::Tried);
+    assert_eq!(second, workoutd::slices::home_assistant::Retry::Tried);
     assert!(done.load(std::sync::atomic::Ordering::SeqCst));
 }

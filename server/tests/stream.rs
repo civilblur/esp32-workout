@@ -12,8 +12,7 @@ use tokio_tungstenite::tungstenite::client::IntoClientRequest;
 use tokio_tungstenite::tungstenite::{Error, Message};
 use tokio_tungstenite::{MaybeTlsStream, WebSocketStream};
 use workoutd::api::router;
-use workoutd::auth::SESSION_MS;
-use workoutd::store::records;
+use workoutd::slices::accounts::SESSION_MS;
 
 type Ws = WebSocketStream<MaybeTlsStream<TcpStream>>;
 
@@ -102,7 +101,7 @@ fn changes(change_no: i64) -> Value {
 }
 
 fn max_no(app: &TestApp) -> i64 {
-    records::max_change_no(&app.state.store.lock()).unwrap()
+    app.state.slices.records.max_change_no().unwrap()
 }
 
 /// One new record straight into the store, as any write path would leave it.
@@ -115,7 +114,7 @@ fn commit(app: &TestApp, n: u32) {
         i64::from(n),
         json!({"routine_id": null, "variant": null, "started_at_ms": T0, "day": "2026-12-24"}),
     );
-    records::apply_batch(&mut app.state.store.lock(), &batch(W_DEV, vec![record]), T0).unwrap();
+    workoutd::slices::records::seams::apply_versions(&app.state.slices.records, &[record]).unwrap();
 }
 
 async fn login(app: &TestApp) -> String {
@@ -182,9 +181,9 @@ async fn seed_is_told_and_a_commit_that_moves_nothing_is_not() {
     let cookie = app.account_cookie().await;
     let mut ws = web(serve(&app).await, &cookie).await.unwrap();
     assert_eq!(message(&mut ws).await, changes(0));
-    workoutd::seed::ensure_seeded(&mut app.state.store.lock(), T0).unwrap();
+    app.state.slices.records.apply_seed().unwrap();
     assert_eq!(message(&mut ws).await, changes(max_no(&app)));
-    workoutd::seed::ensure_seeded(&mut app.state.store.lock(), T0).unwrap();
+    app.state.slices.records.apply_seed().unwrap();
     assert_quiet(&mut ws).await;
 }
 
@@ -408,9 +407,9 @@ async fn silent_client_closed_after_75_s() {
     tokio::time::pause();
     // Nobody reads `ws`, so no ping is answered.
     tokio::time::sleep(Duration::from_secs(70)).await;
-    assert_eq!(app.state.hub.open_streams(), 1);
+    assert_eq!(app.state.slices.streams.open_streams(), 1);
     tokio::time::sleep(Duration::from_secs(10)).await;
-    assert_eq!(app.state.hub.open_streams(), 0);
+    assert_eq!(app.state.slices.streams.open_streams(), 0);
     tokio::time::resume();
     assert_eq!(frame(&mut ws).await, None);
 }
@@ -428,7 +427,7 @@ async fn a_client_that_answers_pings_stays_open() {
         // Sends the pong tungstenite queued.
         ws.flush().await.unwrap();
     }
-    assert_eq!(app.state.hub.open_streams(), 1);
+    assert_eq!(app.state.slices.streams.open_streams(), 1);
 }
 
 #[tokio::test]

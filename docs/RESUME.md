@@ -156,7 +156,10 @@ Wi-Fi network the board was paired on?
 
 ## Next plans
 
-None left. Next: the final check of what is merged, deploy and flash, then the owner's walks and the items above.
+- Server slices with owners (plan `docs/superpowers/plans/2026-12-29-server-slices.md`): built on branch
+  `server-slices` (all 11 tasks; ledger `.superpowers/plan1-progress.md`), waiting for the full merge check through the
+  shared test queue and the merge. No change to the `/api/v1` contract, the board or the web app.
+- Then the read-write MCP endpoint (plan `docs/superpowers/plans/2026-12-29-mcp-endpoint.md`), on top of the slices.
 
 Mode: **unattended** (owner: "STOP ASKING … GO UNATTENDED JUST PSH"; merge to main + push when a plan is done and
 reviewed; up to 3 agents; small flash/monitor on `/dev/cu.usbserial-16` may go direct).

@@ -3,8 +3,8 @@
 mod common;
 use common::*;
 use serde_json::{Value, json};
-use workoutd::protocol::{MAX_DATA_DEPTH, MAX_HOW_BYTES, WebWriteRequest, data_depth};
-use workoutd::store::{self, records};
+use workoutd::protocol::{MAX_DATA_DEPTH, MAX_HOW_BYTES, WebWriteRequest};
+use workoutd::slices::records::data_depth;
 
 /// The seed's Bench press (`sibyl-seed/exercise/bench-press`).
 const BENCH: &str = "5c016a58ce1d999617508ed35b900bf6";
@@ -42,21 +42,24 @@ async fn push(app: &TestApp, token: &str, req: &workoutd::protocol::PushRequest)
 }
 
 fn stored(app: &TestApp, id: &str) -> workoutd::protocol::PulledRecord {
-    records::get(&app.state.store.lock(), id)
+    app.state
+        .slices
+        .records
+        .get(id)
         .unwrap()
         .expect("record is stored")
 }
 
 fn max_no(app: &TestApp) -> i64 {
-    records::max_change_no(&app.state.store.lock()).unwrap()
+    app.state.slices.records.max_change_no().unwrap()
 }
 
 fn count(app: &TestApp) -> i64 {
-    records::count(&app.state.store.lock()).unwrap()
+    app.state.slices.records.count().unwrap()
 }
 
 fn server_writer(app: &TestApp) -> String {
-    store::server_writer(&app.state.store.lock()).unwrap()
+    app.state.slices.db.server_writer().unwrap()
 }
 
 /// The seed Bench press's data with another name.
@@ -530,7 +533,7 @@ fn data_depth_counts_nesting() {
         {"id": hex_id(1), "kind": "exercise", "hidden": false, "data": deep, "base_change_no": 0}
     ]}))
     .unwrap();
-    assert!(req.validate().is_ok());
+    assert!(workoutd::slices::records::seams::validate_web(&req).is_ok());
 }
 
 /// A device-logged session and one set in it, pushed as `W_DEV`. Returns (session id, set id).
@@ -710,7 +713,7 @@ async fn write_that_cannot_win_rolls_back_the_whole_batch() {
         hidden: false,
         data: json!({"name": "End"}),
     };
-    records::apply_records(&mut app.state.store.lock(), &[end], T0).unwrap();
+    workoutd::slices::records::seams::apply_versions(&app.state.slices.records, &[end]).unwrap();
     let before = stored(&app, &id);
     let (n, max) = (count(&app), max_no(&app));
 
@@ -975,4 +978,42 @@ async fn a_pushed_set_outside_the_limits_can_be_hidden() {
     hide["hidden"] = json!(true);
     let r = write(&app, &cookie, vec![hide]).await;
     assert_eq!(r.status, 200, "{}", r.text);
+}
+
+/// Two web writes of one new record on the same base at once: the owner's lock lets one store and the other find the
+/// record changed (Review Focus 2).
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn two_writes_on_one_base_store_one() {
+    let app = std::sync::Arc::new(TestApp::new());
+    let cookie = app.account_cookie().await;
+    let id = hex_id(950);
+    let start = std::sync::Arc::new(tokio::sync::Barrier::new(2));
+    let tasks: Vec<_> = ["First", "Second"]
+        .into_iter()
+        .map(|name| {
+            let (app, cookie, id, start) = (app.clone(), cookie.clone(), id.clone(), start.clone());
+            tokio::spawn(async move {
+                start.wait().await;
+                write(
+                    &app,
+                    &cookie,
+                    vec![wr(&id, "exercise", json!({"name": name}), 0)],
+                )
+                .await
+            })
+        })
+        .collect();
+    let mut replies = Vec::new();
+    for t in tasks {
+        replies.push(t.await.unwrap());
+    }
+    replies.sort_by_key(|r| r.status);
+    assert_eq!(replies[0].status, 200, "{}", replies[0].text);
+    assert_eq!(replies[1].status, 409, "{}", replies[1].text);
+    assert_eq!(replies[1].json["error"], "stale");
+    assert_eq!(replies[1].json["index"], 0);
+    assert_eq!(
+        stored(&app, &id).record.data,
+        replies[0].json["records"][0]["data"]
+    );
 }

@@ -4,15 +4,17 @@ use common::*;
 use std::collections::HashMap;
 use std::path::Path;
 use workoutd::config::Config;
-use workoutd::error::StoreError;
-use workoutd::ha::address::AddressPolicy;
-use workoutd::ha::secret::Secret;
-use workoutd::ha::session_file::{HaSessionFile, MadeBy, erase, read, write};
-use workoutd::ha::url::{normalize_ha_url, normalize_ha_url_for};
-use workoutd::ha::{HaEnvLogin, StartupChoice, startup_choice};
-use workoutd::seed::ensure_seeded;
-use workoutd::store::Store;
-use workoutd::store::backup::backup_once;
+use workoutd::slices::db::Store;
+use workoutd::slices::db::StoreError;
+use workoutd::slices::db::backup::backup_once;
+use workoutd::slices::home_assistant::address::AddressPolicy;
+use workoutd::slices::home_assistant::seams::{
+    erase_session_file as erase, read_session_file as read, write_session_file as write,
+};
+use workoutd::slices::home_assistant::secret::Secret;
+use workoutd::slices::home_assistant::url::{normalize_ha_url, normalize_ha_url_for};
+use workoutd::slices::home_assistant::{HaEnvLogin, StartupChoice, startup_choice};
+use workoutd::slices::home_assistant::{HaSessionFile, MadeBy};
 
 const PLANTED: &str = "planted-refresh-token-7f3a9c";
 const FILE: &str = "home-assistant.json";
@@ -217,10 +219,10 @@ fn a_corrupt_file_is_an_error_that_does_not_quote_it() {
 fn session_file_not_in_backup() {
     let data = temp_dir();
     write(&data, &session()).unwrap();
-    let store = Store::open(&data.join("workout.db")).unwrap();
-    ensure_seeded(&mut store.lock(), T0).unwrap();
+    let store = std::sync::Arc::new(Store::open(&data.join("workout.db")).unwrap());
+    records_of(&store).apply_seed().unwrap();
     let backups = data.join("backup");
-    let copy = backup_once(&store.lock(), &backups, "2026-12-24").unwrap();
+    let copy = backup_once(&store, &backups, "2026-12-24").unwrap();
 
     for entry in std::fs::read_dir(&backups).unwrap() {
         let name = entry.unwrap().file_name().into_string().unwrap();

@@ -1,4 +1,4 @@
-use crate::error::ApiError;
+use crate::api::error::ApiError;
 use axum::body::Bytes;
 use axum::extract::rejection::{JsonRejection, QueryRejection};
 use axum::extract::{FromRequest, FromRequestParts, Path, Query, Request};

@@ -1,6 +1,6 @@
 /**
  * What stats, days and rules see (GLOSSARY "Counted"): the port of the device's
- * `history/src/model/training_state.cpp`, the same rule as the server's `stats/history.rs`.
+ * `history/src/model/training_state.cpp`, the same rule as the server's `slices/stats/history.rs`.
  */
 import { EQUIPMENT, MUSCLE_GROUPS, type Exercise, type LoggedSet, type Session } from './records';
 import type { Snapshot } from './replica';

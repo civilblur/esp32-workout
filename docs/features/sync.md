@@ -79,7 +79,7 @@ GLOSSARY "Changes channel": one WebSocket from the server to each client that on
 client then runs its normal pull. Nothing waits for it (D3), and with it down the schedule above carries on. The wire
 rules are in `protocol/README.md`, "Changes channel".
 
-**Server** (`server/src/api/stream.rs`, `stream_hub.rs`). `GET /api/v1/stream` takes a device's bearer token, or the
+**Server** (`server/src/api/stream.rs`, `server/src/slices/streams/`). `GET /api/v1/stream` takes a device's bearer token, or the
 web app's cookie with an `Origin` that names the request's `Host`; a bad credential is refused before the upgrade. It
 sends one `changes` message at open and one when the newest `change_no` rises, at most one per 200 ms. The number sits
 in a `watch` channel, so a slow client gets only the latest and nothing queues. It pings every 30 s, closes a

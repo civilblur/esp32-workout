@@ -2,7 +2,7 @@
 mod common;
 use common::{Auth, TestApp, cookie_pair};
 use serde_json::json;
-use workoutd::auth::ARGON2_SLOTS;
+use workoutd::slices::accounts::ARGON2_SLOTS;
 
 #[tokio::test]
 async fn a_request_that_cannot_get_a_hash_slot_is_503_busy() {
@@ -52,7 +52,10 @@ async fn a_request_that_cannot_get_a_hash_slot_is_503_busy() {
     }
     drop(held);
     // none of them counted as a wrong guess
-    assert_eq!(app.state.login_limiter.len(), 0);
+    assert_eq!(
+        workoutd::slices::accounts::seams::login_limiter(&app.state.slices.accounts).len(),
+        0
+    );
     let r = login("owner").await;
     assert_eq!(r.status, 200, "{}", r.text);
     cookie_pair(&r.headers);

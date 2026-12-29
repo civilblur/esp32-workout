@@ -18,7 +18,7 @@ set", "New best", "Bucket", "Sets per muscle group", "Counted".
 
 ## Rules
 
-- Counted on the device from its own journal, as the server counts (`server/src/stats/`): whole Monday weeks ending
+- Counted on the device from its own journal, as the server counts (`server/src/slices/stats/`): whole Monday weeks ending
   with today's; ALL at most 520 weeks.
 - Past 100 sessions a point is a month. Reps labels only up to 16 points and never on monthly ones.
 - A deleted exercise with counted sets stays in the picker, also when none are in the range (the server drops it then).

@@ -2,6 +2,7 @@ mod common;
 use common::{Auth, T0, TestApp, fixture, temp_dir};
 use serde_json::{Value, json};
 use workoutd::ids::sha256_hex;
+use workoutd::slices::db::seams::with_connection;
 
 async fn code(app: &TestApp, cookie: &str) -> String {
     let r = app
@@ -85,8 +86,7 @@ async fn pairing_code_trades_for_a_token() {
 
     // Only the hash is stored: dump the in-memory store and look for the token's text.
     let dump = temp_dir().join("dump.db");
-    {
-        let conn = app.state.store.lock();
+    with_connection(&app.state.slices.db, |conn| {
         conn.execute("VACUUM INTO ?1", [dump.to_str().unwrap()])
             .unwrap();
         let h: String = conn
@@ -95,7 +95,7 @@ async fn pairing_code_trades_for_a_token() {
             })
             .unwrap();
         assert_eq!(h, sha256_hex(&token));
-    }
+    });
     let bytes = std::fs::read(&dump).unwrap();
     assert!(!bytes.windows(token.len()).any(|w| w == token.as_bytes()));
 }

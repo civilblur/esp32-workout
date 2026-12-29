@@ -2,42 +2,40 @@
 
 use super::AppState;
 use super::extract::{JpegBody, PathParam};
-use crate::auth::{AccountAuth, AnyAuth, require_session};
-use crate::error::ApiError;
+use crate::api::auth::AnyAuth;
+use crate::api::error::ApiError;
 use crate::ids::is_id;
-use crate::protocol::{MAX_PICTURES_BYTES, PictureResponse};
-use crate::store::pictures;
+use crate::protocol::PictureResponse;
+use crate::slices::accounts::WebSession;
+use crate::slices::pictures::PictureError;
 use axum::Json;
 use axum::extract::State;
 use axum::http::{StatusCode, header};
 use axum::response::IntoResponse;
 
 pub async fn upload(
-    auth: AccountAuth,
+    auth: WebSession,
     State(state): State<AppState>,
     JpegBody(bytes): JpegBody,
 ) -> Result<(StatusCode, Json<PictureResponse>), ApiError> {
-    // The first and last marker of a JPEG; the picture is not decoded.
-    if !(bytes.starts_with(&[0xFF, 0xD8, 0xFF]) && bytes.ends_with(&[0xFF, 0xD9])) {
-        return Err(ApiError::new(
-            StatusCode::UNPROCESSABLE_ENTITY,
-            "bad_picture",
-            "the body is not a JPEG",
-        ));
-    }
-    let now = state.clock.now_ms();
-    // The session check (the body was read after auth), the size limit and the write under one lock (R29).
-    let conn = state.store.lock();
-    require_session(&conn, &auth, now)?;
-    let is_new = pictures::get(&conn, &pictures::id_of(&bytes))?.is_none();
-    if is_new && pictures::total_bytes(&conn)? + bytes.len() as i64 > MAX_PICTURES_BYTES {
-        return Err(ApiError::new(
-            StatusCode::INSUFFICIENT_STORAGE,
-            "pictures_full",
-            "no room for another picture",
-        ));
-    }
-    let (picture_id, added) = pictures::put(&conn, &bytes, now)?;
+    let (picture_id, added) = state
+        .slices
+        .pictures
+        .upload(&bytes, &auth)
+        .map_err(|e| match e {
+            PictureError::BadPicture => ApiError::new(
+                StatusCode::UNPROCESSABLE_ENTITY,
+                "bad_picture",
+                "the body is not a JPEG",
+            ),
+            PictureError::Full => ApiError::new(
+                StatusCode::INSUFFICIENT_STORAGE,
+                "pictures_full",
+                "no room for another picture",
+            ),
+            PictureError::Unauthorized => ApiError::unauthorized(),
+            PictureError::Store(e) => e.into(),
+        })?;
     let status = if added {
         StatusCode::CREATED
     } else {
@@ -52,7 +50,7 @@ pub async fn read(
     PathParam(id): PathParam<String>,
 ) -> Result<impl IntoResponse, ApiError> {
     let found = if is_id(&id) {
-        pictures::get(&state.store.lock(), &id)?
+        state.slices.pictures.read(&id)?
     } else {
         None
     };
