@@ -1248,3 +1248,23 @@ async fn a_rest_alarm_test_while_logged_out_says_so() {
         );
     }
 }
+
+/// A call Home Assistant got and refused keeps its 3 s (it was sent); only an unsent one gives them back.
+#[tokio::test(start_paused = true)]
+async fn a_rest_alarm_test_that_reached_home_assistant_keeps_its_slot() {
+    let script = Script {
+        service_status: 500,
+        ..playing()
+    };
+    let h = connected(script).await;
+    let body = json!({"entity_id": MP, "sound": "chime", "seconds": 5});
+    let r = h.rest_alarm_test(body.clone(), "10.0.0.2").await;
+    assert_eq!(
+        (r.status, &r.json["error"]),
+        (502, &json!("ha_refused")),
+        "{}",
+        r.text
+    );
+    let r = h.rest_alarm_test(body, "10.0.0.2").await;
+    assert_eq!((r.status, &r.json["error"]), (429, &json!("rate_limited")));
+}

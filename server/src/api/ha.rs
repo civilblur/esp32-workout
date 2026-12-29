@@ -244,9 +244,18 @@ pub async fn rest_alarm_test(
         crate::store::accounts::session_account(&store.lock(), &hash, clock.now_ms())
             .is_ok_and(|found| found.is_some())
     };
-    // A call Home Assistant didn't run gives its slot back (only a sound that may be playing holds the 3 s).
+    // A call never sent gives its slot back: logged out, the session gone, or refused before sending (status 0).
+    // Not after a timeout or a lost connection, which may have reached Home Assistant and be playing.
     if let Err(e) = state.ha_client.call_while(call, alive).await {
-        state.ha.release_rest_alarm_test(taken_ms);
+        let is_unsent = matches!(
+            e,
+            HaCallError::LoggedOut
+                | HaCallError::SessionEnded
+                | HaCallError::Refused { status: 0, .. }
+        );
+        if is_unsent {
+            state.ha.release_rest_alarm_test(taken_ms);
+        }
         return Err(call_error(e));
     }
     log::line("rest alarm test sent");

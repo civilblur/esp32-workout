@@ -265,7 +265,7 @@ A at the end, Routine B after the shoulder press).
 | `GET /api/v1/ha/options?kind&refresh` | web | `kind` = `media_player`, `light`, `presence`, `action` or `notify`; `refresh=1` fetches again → `{"options":[{"entity_id","name","state"}],"fetched_at_ms"}`; see "Home Assistant options and actions" | 400 `bad_kind`; 409 `ha_logged_out`; 503 `ha_unreachable`; 502 `ha_refused`; 401 `unauthorized` (the session ended meanwhile) |
 | `POST /api/v1/ha/actions` | web | `{"action":"media","entity_id","command","volume_pct"}` or `{"action":"trigger","entity_id"}`, body ≤ 4 KiB → 204; see "Home Assistant options and actions" | 422 `not_allowed`, `bad_action`, `bad_json`; 409 `ha_logged_out`; 503 `ha_unreachable`; 502 `ha_refused`; 401 `unauthorized` (the session ended meanwhile) |
 | `POST /api/v1/ha/rest-alarm-test` | web | `{"entity_id","sound","seconds"}`, body ≤ 4 KiB → 204; SEND TEST of the Speaker rest alarm, see "Home Assistant options and actions" | 422 `not_allowed`, `bad_action`, `bad_json`; 409 `no_public_url`; 429 `rate_limited`; 409 `ha_logged_out`; 503 `ha_unreachable`; 502 `ha_refused`; 401 `unauthorized` |
-| `GET /api/v1/sounds/{sound}/{seconds}.wav` (and HEAD) | none | → the rest alarm sound ringing that long, `audio/wav`; see "Rest alarm sounds" | 404 `not_found`; 503 `busy` |
+| `GET /api/v1/sounds/{sound}/{seconds}.wav` (and HEAD) | none | → the rest alarm sound ringing that long, `audio/wav`; see "Rest alarm sounds" | 404 `not_found` |
 | `GET /api/v1/stats/training-days?range&today` | either | see "Stats replies" | 400 `bad_range`, `bad_today` |
 | `GET /api/v1/stats/muscle-groups?range&today` | either | see "Stats replies" | 400 `bad_range`, `bad_today` |
 | `GET /api/v1/stats/exercises?range&today` | either | see "Stats replies" | 400 `bad_range`, `bad_today` |
@@ -438,7 +438,7 @@ Auth is checked before the query and the body.
 | 413 | `batch_too_large` | `/sync` and `/records` only: body over 1 MiB or more than 100 records |
 | 405 | `method_not_allowed` | a known path with the wrong method |
 | 404 | `not_found` | unknown `/api` path, a non-`GET` of any other path, or no such thing |
-| 503 | `busy` | a route that checks or sets a password waited 5 s for its turn to hash; a sound file while 2 are being drawn; try again |
+| 503 | `busy` | a route that checks or sets a password waited 5 s for its turn to hash; try again |
 | 500 | `internal` | the server failed; safe to retry a `/sync` batch |
 
 A known path with the wrong method answers 405 `method_not_allowed`. A `GET` outside `/api` serves the web page.
@@ -475,10 +475,12 @@ older clients ignore them.
 `GET /api/v1/sounds/{sound}/{seconds}.wav` (GLOSSARY "Rest alarm", "Rest alarm on Home Assistant"): no auth, so
 Home Assistant's media player can fetch it; it holds nothing but the notes every copy of the web app carries.
 `sound` is `chime`, `pulse`, `bell` or `triple_beep`; `seconds` 1–30 (digits only). The reply is a RIFF WAVE, PCM
-16-bit mono at 44.1 kHz, exactly `seconds` long: the sound again and again, `ring_gap_s` after it ends, the last one
-cut at the end, as the web page rings it. Anything else is 404 `not_found`. `Cache-Control: public, max-age=3600`.
-The server keeps the last 8 files it made (most recently used first), and draws at most 2 at once: a file not kept
-while 2 are being drawn is 503 `busy` (HEAD the same), so a flood costs neither threads nor memory.
+16-bit mono at 44.1 kHz, with its `Content-Length`: the sound again and again, `ring_gap_s` after it ends, as the
+web page rings it, up to the end of the last whole ring within `seconds` (no ring is cut; when not one fits, the
+first ring whole, so Bell for 1 s is 2 s). Anything else is 404 `not_found`. `Cache-Control: public, max-age=3600`.
+Nothing is drawn per request: the server draws each sound once at its start, ringing 30 s (about 2.6 MB each, 10.6 MB
+in all), and every reply (HEAD the same) is that file's start under its own 44-byte header, sent from memory without
+a copy.
 The notes are `protocol/rest-alarm-sounds.json`, read by the web app (`server/web/src/app/pages/settings/sounds.ts`,
 Web Audio) and the server (`server/src/sounds.rs`, band-limited like Web Audio's oscillators), so both sound alike.
 

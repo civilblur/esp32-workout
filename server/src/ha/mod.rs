@@ -238,7 +238,7 @@ impl HaState {
         true
     }
 
-    /// A test taken at `taken_ms` that Home Assistant didn't run: its 3 s go back, so TRY AGAIN can ask at once.
+    /// A test taken at `taken_ms` that was never sent: its 3 s go back, so SEND TEST can ask again at once.
     pub fn release_rest_alarm_test(&self, taken_ms: i64) {
         let mut last = lock(&self.rest_alarm_test_at_ms);
         if *last == Some(taken_ms) {

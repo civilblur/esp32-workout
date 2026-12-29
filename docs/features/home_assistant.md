@@ -97,7 +97,7 @@ the slice is copied from esp32-music-display (NERV OS), each copied file marked 
   reads it; `off`: nothing is sent, the row says No sound), `media_content_type` music, `announce` true (a player that
   supports announce pauses the music and resumes it). The media player fetches the WAV from the server
   (`protocol/README.md` "Rest alarm sounds"), which rings it for Alarm stops after (`settings.rest_alarm_stop_s`: 5,
-  10, 30 s; Never: 30 s) and so ends by itself. At that time, or at a tap on the board while it rings (LVGL's
+  10, 30 s; Never: 30 s; whole rings only, so it ends at the last ring that fits) and so ends by itself. At that time, or at a tap on the board while it rings (LVGL's
   inactive time, checked every 250 ms; a touch in the first 500 ms not counted), `media_player.media_stop` goes too,
   only if the player's `media_content_id` (HaMediaSource's watch) is still the sound's (`…/api/v1/sounds/….wav`) and
   Home Assistant is still connected. Many players keep the music's `media_content_id` during an announcement: there

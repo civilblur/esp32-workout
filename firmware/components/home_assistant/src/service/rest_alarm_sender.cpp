@@ -69,15 +69,20 @@ void RestAlarmSender::send(const HaSettings& settings, const RestAlarmCall& call
   }
   if (body.empty()) return finish(std::unexpected(shared::Error::storage_failed));
   const std::string_view kind = is_speaker ? "speaker" : "notify";
+  // Every send moves the generation on: a stop for an older one (its timer, a late answer) never stops this one.
+  const uint32_t generation = ++stop_generation_;
   connection_.post_resource(
       std::move(path), std::move(body),
-      [this, alive = std::weak_ptr<bool>(alive_), finish, is_open, kind, player_id,
+      [this, alive = std::weak_ptr<bool>(alive_), finish, is_open, kind, player_id, generation,
        stop_s = call.stop_s](shared::Result<std::vector<uint8_t>> reply) {
         if (alive.expired()) return;
         // Dropped at kRestAlarmAnswerMs, but HaConnection can't cancel a request: a sound Home Assistant started late
         // is stopped at once (a late alarm is useless), if the player still plays it.
         if (!*is_open) {
-          if (reply && !player_id.empty()) stop_sound(player_id, "rest alarm: late, sound stopped");
+          // Only while no newer alarm or test went since: its sound is not this one's to stop.
+          if (reply && !player_id.empty() && generation == stop_generation_) {
+            stop_sound(player_id, "rest alarm: late, sound stopped");
+          }
           return;
         }
         if (!reply) {

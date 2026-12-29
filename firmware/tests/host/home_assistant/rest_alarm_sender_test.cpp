@@ -240,6 +240,22 @@ TEST_CASE("rest_alarm: a send not answered within 10 s is dropped") {
         std::vector<std::string>{"rest alarm: dropped, no answer in 10 s", "rest alarm: late, sound stopped"});
 }
 
+TEST_CASE("rest_alarm: a late answer never stops a newer alarm's sound") {
+  Rig rig;
+  rig.sender.send_test(make_settings(HaRestAlarm::speaker), make_call(10), {});
+  rig.scheduler.advance_ms(home_assistant::kRestAlarmAnswerMs);  // the first one dropped
+  rig.rest_over(make_settings(HaRestAlarm::speaker), "set-2 90000");  // a newer alarm, answered at once
+  rig.answer(1);
+  rig.content_id = kAnnounceId;  // the newer one plays
+  rig.answer(0);                 // the first one's late answer
+  CHECK(rig.connection.posts.size() == 2);  // no media_stop: the sound is the newer alarm's
+  rig.sender.send_test(make_settings(HaRestAlarm::speaker), make_call(10), {});  // newer still, not answered
+  rig.scheduler.advance_ms(home_assistant::kRestAlarmAnswerMs);
+  rig.sender.send_test(make_settings(HaRestAlarm::speaker), make_call(10), {});
+  rig.answer(2);  // the dropped one's late answer, while a newer send waits
+  CHECK(rig.connection.posts.size() == 4);  // no media_stop
+}
+
 TEST_CASE("rest_alarm: a late answer leaves the music alone, and a late refusal does nothing") {
   Rig rig;
   rig.sender.send_test(make_settings(HaRestAlarm::speaker), make_call(10), {});
