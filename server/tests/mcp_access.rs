@@ -285,3 +285,47 @@ async fn without_foreign_keys_a_token_still_ends_with_its_account() {
     assert!(!workoutd::slices::mcp_access::seams::is_live(access, &auth));
     assert!(access.list().unwrap().is_empty());
 }
+
+/// Security review (id reuse): a removed row's id is never given to a new token, and an old credential stays dead.
+#[tokio::test]
+async fn a_new_token_never_takes_an_old_tokens_id_or_life() {
+    let (app, owner, owner_cookie) = app_with_session().await;
+    let access = &app.state.slices.mcp_access;
+    let (guest_who, _) = guest(&app, &owner_cookie).await;
+    let old = access.create(&guest_who, "guest's").unwrap();
+    let old_auth = access.authenticate(&old.token).unwrap().unwrap();
+    let old_scope = workoutd::slices::mcp_access::seams::id_scope(&old_auth);
+    // The account goes, and its row with it: the newest id is free again.
+    app.state.slices.accounts.remove(&owner, "guest").unwrap();
+    let new = access.create(&owner, "mine").unwrap();
+    assert!(new.id > old.id, "id {} given again", new.id);
+    let new_auth = access.authenticate(&new.token).unwrap().unwrap();
+    assert_ne!(
+        workoutd::slices::mcp_access::seams::id_scope(&new_auth),
+        old_scope
+    );
+    assert!(!workoutd::slices::mcp_access::seams::is_live(
+        access, &old_auth
+    ));
+    assert!(workoutd::slices::mcp_access::seams::is_live(
+        access, &new_auth
+    ));
+}
+
+/// A credential is bound to its token, not to a row id: with the row's id taken by another token (planted, as an
+/// older database could have it), the old credential is still dead.
+#[tokio::test]
+async fn a_credential_is_its_token_not_its_row_id() {
+    let (app, owner, _) = app_with_session().await;
+    let access = &app.state.slices.mcp_access;
+    let first = access.create(&owner, "first").unwrap();
+    let auth = access.authenticate(&first.token).unwrap().unwrap();
+    with_connection(&app.state.slices.db, |c| {
+        c.execute(
+            "UPDATE mcp_tokens SET token_hash = 'another token' WHERE id = ?1",
+            [first.id],
+        )
+        .unwrap()
+    });
+    assert!(!workoutd::slices::mcp_access::seams::is_live(access, &auth));
+}

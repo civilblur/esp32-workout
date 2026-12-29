@@ -21,10 +21,12 @@ pub const TOKEN_PREFIX: &str = "sibyl_mcp_";
 /// At most this many live tokens.
 pub const MAX_TOKENS: usize = 20;
 
-/// A live MCP token, as `authenticate` found it. Only this slice makes one.
+/// A live MCP token, as `authenticate` found it. Only this slice makes one. It is bound to the exact token (its hash),
+/// not only to the row's id; ids are never given again (`AUTOINCREMENT`), so `mcp:<id>` never repeats either.
 #[derive(Debug, Clone)]
 pub struct McpAuth {
     token_id: i64,
+    token_hash: String,
 }
 
 impl McpAuth {
@@ -38,9 +40,9 @@ impl sealed::Sealed for McpAuth {}
 impl Credential for McpAuth {
     /// Not removed, and its account still holds it. A token does not expire.
     fn is_live(&self, r: &Reader<'_>, _now_ms: i64) -> Result<bool, StoreError> {
-        Ok(match store::by_id(r.conn(), self.token_id)? {
-            Some(t) => holder(r, &t)?.is_some(),
-            None => false,
+        Ok(match store::by_hash(r.conn(), &self.token_hash)? {
+            Some(t) if t.id == self.token_id => holder(r, &t)?.is_some(),
+            _ => false,
         })
     }
     fn id_scope(&self) -> String {
@@ -185,6 +187,9 @@ impl McpAccess {
             return Ok(None);
         }
         store::touch(&conn, t.id, now)?;
-        Ok(Some(McpAuth { token_id: t.id }))
+        Ok(Some(McpAuth {
+            token_id: t.id,
+            token_hash: hash,
+        }))
     }
 }

@@ -347,7 +347,7 @@ requests are ever needed.
 - Format `sibyl_mcp_` + 64 lowercase hex (32 random bytes). Device and "either" routes accept only 64 hex
   (`is_token`), so an MCP token sent there is `401`; `/mcp` accepts only this form. Stored as SHA-256 of the whole
   string, looked up through a UNIQUE index (no constant-time compare needed); shown once.
-- Table `mcp_tokens (id INTEGER PRIMARY KEY, name TEXT NOT NULL, account_id INTEGER NOT NULL REFERENCES
+- Table `mcp_tokens (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, account_id INTEGER NOT NULL REFERENCES
   accounts(id) ON DELETE CASCADE, account_stamp TEXT NOT NULL, token_hash TEXT NOT NULL UNIQUE, created_at_ms INTEGER
   NOT NULL, last_used_ms INTEGER, revoked_at_ms INTEGER)`, migration `0003_mcp_tokens.sql`, `SCHEMA_VERSION` 3.
   Removed tokens keep their row; the list shows only live ones.
@@ -359,6 +359,10 @@ requests are ever needed.
   account's other web sessions. An ended token does not count against the 20. The list shows `created_by` (the user
   name); any web session may remove any token, as with devices. The remove-account confirm in Settings says the
   account's MCP tokens stop working.
+- **A credential is its exact token** (security review, 2026-12-29): `McpAuth` holds the token's id and hash, and
+  `is_live` looks the row up by hash and needs the same id, so a row that goes (with its account) and an id given to
+  another token never make an old credential live. `AUTOINCREMENT` keeps ids, and so `mcp:<id>` scopes and the record
+  ids derived from them, from ever repeating. The down file also clears the table's `sqlite_sequence` row.
 - Name: 1–64 characters after trimming, no control characters; else `422 bad_name`. At most 20 live: `409
   too_many_tokens`.
 - Routes (web session only; a device or MCP token is `401`); documented as rows of `protocol/README.md` "Endpoints":
@@ -463,7 +467,7 @@ caw-ux-review before it is built; new words go into `docs/GLOSSARY.md` ("MCP end
   backup's, so `prune` never removes it and the daily skip never compares against it.
 - Rollback without losing anything: `workoutd --downgrade-to 2` on the stopped container. It refuses unless the
   database is at version 3, then in one transaction runs `migrations/0003_mcp_tokens.down.sql` (`DROP TABLE
-  mcp_tokens;`, read with `include_str!`) and `PRAGMA user_version = 2`. Migration 3 only adds that table, so every
+  mcp_tokens;` and its `sqlite_sequence` row, read with `include_str!`) and `PRAGMA user_version = 2`. Migration 3 only adds that table, so every
   record, set and account stays. The order, since compose runs one tag (`sibyl-workoutd:local`): stop;
   `docker compose -f server/compose.yaml run --rm --no-deps workoutd --downgrade-to 2` with the current image;
   `server/tools/docker-build.sh` at the older commit; `docker compose -f server/compose.yaml up -d`. Restoring a

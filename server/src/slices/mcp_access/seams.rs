@@ -13,3 +13,8 @@ pub fn is_live(a: &McpAccess, who: &McpAuth) -> bool {
     who.is_live(&Reader::new(&a.db.lock()), a.clock.now_ms())
         .unwrap()
 }
+
+/// The credential's id scope (`mcp:<id>`), from which retry-safe record ids are derived.
+pub fn id_scope(who: &McpAuth) -> String {
+    who.id_scope()
+}

@@ -55,16 +55,6 @@ pub(super) fn by_hash(c: &Connection, token_hash: &str) -> Result<Option<Stored>
     .optional()?)
 }
 
-/// The token with this id, unless removed.
-pub(super) fn by_id(c: &Connection, id: i64) -> Result<Option<Stored>, StoreError> {
-    Ok(c.query_row(
-        &format!("SELECT {COLUMNS} FROM mcp_tokens WHERE id = ?1 AND revoked_at_ms IS NULL"),
-        [id],
-        row,
-    )
-    .optional()?)
-}
-
 pub(super) fn touch(c: &Connection, id: i64, now_ms: i64) -> Result<(), StoreError> {
     c.execute(
         "UPDATE mcp_tokens SET last_used_ms = ?1 WHERE id = ?2",
