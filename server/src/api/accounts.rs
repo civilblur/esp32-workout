@@ -84,7 +84,7 @@ fn open_session(
     if let Some(old) = cookie_value(headers, SESSION_COOKIE) {
         let old = sha256_hex(&old);
         accounts::delete_session(&conn, &old)?;
-        state.hub.close_session(&old);
+        state.streams.close_session(&old);
     }
     Ok(Some((session_cookie(&token), expires)))
 }
@@ -197,7 +197,7 @@ pub async fn login(
     let found = {
         let conn = state.store.lock();
         for session in accounts::purge_expired_sessions(&conn, now)? {
-            state.hub.close_session(&session);
+            state.streams.close_session(&session);
         }
         accounts::find(&conn, &name)
     }?;
@@ -244,7 +244,7 @@ pub async fn logout(
     if let Some(token) = cookie_value(&headers, SESSION_COOKIE) {
         let hash = sha256_hex(&token);
         accounts::delete_session(&state.store.lock(), &hash)?;
-        state.hub.close_session(&hash);
+        state.streams.close_session(&hash);
     }
     Ok(with_cookie(StatusCode::NO_CONTENT, cleared_cookie(), None))
 }
@@ -332,7 +332,7 @@ async fn replace_password(
     let ended = accounts::delete_other_sessions(&tx, auth.account_id, &auth.session_hash)?;
     tx.commit().map_err(StoreError::from)?;
     for session in ended {
-        state.hub.close_session(&session);
+        state.streams.close_session(&session);
     }
     Ok(())
 }
@@ -364,7 +364,7 @@ pub async fn remove(
         ));
     }
     for session in ended {
-        state.hub.close_session(&session);
+        state.streams.close_session(&session);
     }
     Ok(StatusCode::NO_CONTENT)
 }

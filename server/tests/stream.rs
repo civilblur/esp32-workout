@@ -407,9 +407,9 @@ async fn silent_client_closed_after_75_s() {
     tokio::time::pause();
     // Nobody reads `ws`, so no ping is answered.
     tokio::time::sleep(Duration::from_secs(70)).await;
-    assert_eq!(app.state.hub.open_streams(), 1);
+    assert_eq!(app.state.streams.open_streams(), 1);
     tokio::time::sleep(Duration::from_secs(10)).await;
-    assert_eq!(app.state.hub.open_streams(), 0);
+    assert_eq!(app.state.streams.open_streams(), 0);
     tokio::time::resume();
     assert_eq!(frame(&mut ws).await, None);
 }
@@ -427,7 +427,7 @@ async fn a_client_that_answers_pings_stays_open() {
         // Sends the pong tungstenite queued.
         ws.flush().await.unwrap();
     }
-    assert_eq!(app.state.hub.open_streams(), 1);
+    assert_eq!(app.state.streams.open_streams(), 1);
 }
 
 #[tokio::test]

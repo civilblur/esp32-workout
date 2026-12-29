@@ -310,6 +310,23 @@ impl crate::slices::db::Credential for AccountAuth {
     }
 }
 
+// Legacy until plan 1 Task 7 (`devices::DeviceAuth`): the device is still paired.
+impl crate::slices::db::sealed::Sealed for DeviceAuth {}
+
+impl crate::slices::db::Credential for DeviceAuth {
+    fn is_live(
+        &self,
+        r: &crate::slices::db::Reader<'_>,
+        _now_ms: i64,
+    ) -> Result<bool, crate::slices::db::StoreError> {
+        devices::is_live(r.conn(), self.device_id)
+    }
+
+    fn id_scope(&self) -> String {
+        format!("device:{}", self.device_id)
+    }
+}
+
 fn device_from(parts: &Parts, state: &AppState) -> Result<DeviceAuth, ApiError> {
     let token = bearer(&parts.headers).ok_or_else(ApiError::unauthorized)?;
     if !is_token(token) {

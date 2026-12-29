@@ -98,7 +98,7 @@ pub async fn revoke(
     PathParam(id): PathParam<i64>,
 ) -> Result<StatusCode, ApiError> {
     if devices::revoke(&state.store.lock(), id, state.clock.now_ms())? {
-        state.hub.close_device(id);
+        state.streams.close_device(id);
         Ok(StatusCode::NO_CONTENT)
     } else {
         Err(ApiError::new(

@@ -10,12 +10,10 @@ pub(crate) mod sealed {
 }
 
 /// A read-only look at the locked store, for a credential check (and an `edit` plan's reads).
-#[allow(dead_code)] // read from plan 1 Task 4 on
 pub struct Reader<'a> {
     c: &'a Connection,
 }
 
-#[allow(dead_code)] // used from plan 1 Task 4 on
 impl<'a> Reader<'a> {
     pub(in crate::slices) fn new(c: &'a Connection) -> Reader<'a> {
         Reader { c }

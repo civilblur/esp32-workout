@@ -273,28 +273,14 @@ mod tests {
     use super::*;
     use crate::clock::FixedClock;
     use crate::protocol::Record;
+    use crate::slices::db::test_support::TestWho;
     use serde_json::{Value, json};
-    use std::sync::atomic::{AtomicBool, Ordering};
 
     const T0: i64 = 1_798_106_400_000;
     const W_A: &str = "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1";
 
-    /// A credential that is live while its flag says so.
-    struct TestWho(AtomicBool);
-
-    impl db::sealed::Sealed for TestWho {}
-
-    impl Credential for TestWho {
-        fn is_live(&self, _: &Reader<'_>, _: i64) -> Result<bool, StoreError> {
-            Ok(self.0.load(Ordering::SeqCst))
-        }
-        fn id_scope(&self) -> String {
-            "test:1".into()
-        }
-    }
-
     fn live() -> TestWho {
-        TestWho(AtomicBool::new(true))
+        TestWho::live()
     }
 
     fn records() -> Records {
@@ -337,7 +323,7 @@ mod tests {
     fn write_web_refuses_an_ended_credential() {
         let r = records();
         let before = r.count().unwrap();
-        let ended = TestWho(AtomicBool::new(false));
+        let ended = TestWho::ended();
         let req = WebWriteRequest {
             records: vec![web("exercise", 1, 0, json!({"name": "Row"}))],
         };

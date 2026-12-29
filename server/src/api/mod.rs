@@ -6,8 +6,8 @@ use crate::ha::client::HaHandle;
 use crate::pairing::Pairing;
 use crate::protocol::{MAX_BODY_BYTES, MAX_HA_OPTIONS_BYTES, MAX_PICTURE_BYTES};
 use crate::slices::records::Records;
+use crate::slices::streams::Streams;
 use crate::store::Store;
-use crate::slices::streams::StreamHub;
 use axum::Router;
 use axum::extract::{DefaultBodyLimit, State};
 use axum::http::{HeaderValue, StatusCode};
@@ -39,7 +39,7 @@ pub struct AppState {
     pub login_limiter: Arc<LoginLimiter>,
     pub pairing: Arc<Pairing>,
     /// The open changes channel streams.
-    pub hub: Arc<StreamHub>,
+    pub streams: Arc<Streams>,
     /// The one-time token `POST /setup` demands while no account exists; `None` once one does.
     pub setup_token: Arc<Mutex<Option<String>>>,
     /// True when the server made the token itself (so `main` prints it once); false when it came from the environment.
@@ -70,6 +70,7 @@ impl AppState {
         let ha = HaState::new(None, None);
         let store = Arc::new(store);
         let records = Records::new(store.clone(), clock.clone()).expect("records open");
+        let streams = Arc::new(Streams::new(store.clone(), clock.clone()));
         AppState {
             records: Arc::new(records),
             setup_token: Arc::new(Mutex::new(token)),
@@ -78,7 +79,7 @@ impl AppState {
             clock,
             login_limiter: Arc::new(LoginLimiter::new()),
             pairing: Arc::new(Pairing::new()),
-            hub: Arc::default(),
+            streams,
             ha_client: ha.connection.clone(),
             ha: Arc::new(ha),
         }

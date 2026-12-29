@@ -10,8 +10,9 @@ pub mod backup;
 mod credential;
 mod error;
 pub mod seams;
+#[cfg(test)]
+pub(in crate::slices) mod test_support;
 
-#[allow(unused_imports)] // implemented from plan 1 Task 4 on
 pub(crate) use credential::sealed;
 pub use credential::{Credential, Reader};
 pub use error::StoreError;

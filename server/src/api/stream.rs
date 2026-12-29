@@ -4,11 +4,11 @@
 
 use super::AppState;
 use crate::api::error::ApiError;
-use crate::auth::{AnyAuth, require_session};
+use crate::auth::AnyAuth;
 use crate::ha::client::HaEvent;
 use crate::ha::live;
-use crate::store::devices;
-use crate::slices::streams::{Owner, Place};
+use crate::slices::db::Credential;
+use crate::slices::streams::{OpenError, Owner, Place};
 use axum::extract::State;
 use axum::extract::ws::rejection::WebSocketUpgradeRejection;
 use axum::extract::ws::{CloseFrame, Message, WebSocket, WebSocketUpgrade};
@@ -41,28 +41,20 @@ fn same_origin(headers: &HeaderMap) -> bool {
     })
 }
 
-/// Takes a place in the hub, checking the credential again under the same store lock: a revocation or session end
-/// since the extractor ran either refuses here or finds the stream in the hub.
+/// Takes a place in the hub; the owner checks the credential again under the store lock.
 fn open_place(state: &AppState, auth: &AnyAuth) -> Result<Place, ApiError> {
-    let conn = state.store.lock();
-    let owner = match auth {
-        AnyAuth::Device(d) => {
-            if !devices::is_live(&conn, d.device_id)? {
-                return Err(ApiError::unauthorized());
-            }
-            Owner::Device(d.device_id)
-        }
-        AnyAuth::Account(a) => {
-            require_session(&conn, a, state.clock.now_ms())?;
-            Owner::Session(a.session_hash.clone())
-        }
+    let (owner, who): (Owner, &dyn Credential) = match auth {
+        AnyAuth::Device(d) => (Owner::Device(d.device_id), d),
+        AnyAuth::Account(a) => (Owner::Session(a.session_hash.clone()), a),
     };
-    state.hub.open(owner).ok_or_else(|| {
-        ApiError::new(
+    state.streams.open(owner, who).map_err(|e| match e {
+        OpenError::Unauthorized => ApiError::unauthorized(),
+        OpenError::Busy => ApiError::new(
             StatusCode::SERVICE_UNAVAILABLE,
             "busy",
             "too many open streams, try again",
-        )
+        ),
+        OpenError::Store(e) => e.into(),
     })
 }
 
