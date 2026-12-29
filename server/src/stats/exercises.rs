@@ -1,6 +1,6 @@
-use super::days::Day;
 use super::history::{CountedSet, History};
 use super::{Range, span};
+use crate::day::Day;
 use serde::Serialize;
 use std::cmp::Reverse;
 use std::collections::BTreeMap;

@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use std::path::PathBuf;
 use workoutd::config::Config;
 use workoutd::seed::{ensure_seeded, seed_records};
-use workoutd::store::backup::{Backup, backup_if_changed, backup_once, private_files, prune};
+use workoutd::slices::db::backup::{Backup, backup_if_changed, backup_once, private_files, prune};
 use workoutd::store::pictures;
 use workoutd::store::records::{apply_records, count, get};
 use workoutd::store::{Store, db_id};

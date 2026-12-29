@@ -3,8 +3,8 @@
 //! server's Home Assistant status and the watched media player's state (plan 6e, `ha::live`); a device's never does.
 
 use super::AppState;
+use crate::api::error::ApiError;
 use crate::auth::{AnyAuth, require_session};
-use crate::error::ApiError;
 use crate::ha::client::HaEvent;
 use crate::ha::live;
 use crate::store::devices;

@@ -1,7 +1,7 @@
 mod common;
 use common::temp_dir;
-use workoutd::error::StoreError;
 use workoutd::ids::{SEED_WRITER, is_id, seed_id};
+use workoutd::slices::db::StoreError;
 use workoutd::store::{Store, db_id, meta_get, schema_version, server_writer};
 
 #[test]

@@ -1,5 +1,5 @@
-use super::days::Day;
 use super::{History, Range, span, week_starts};
+use crate::day::Day;
 use serde::Serialize;
 use std::collections::BTreeMap;
 

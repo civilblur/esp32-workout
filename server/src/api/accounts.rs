@@ -5,12 +5,13 @@
 
 use super::AppState;
 use super::extract::{JsonBody, PathParam};
+use crate::api::error::ApiError;
 use crate::auth::{
     AccountAuth, SESSION_COOKIE, SESSION_MS, cleared_cookie, constant_time_eq, cookie_value,
     dummy_hash, hash_password_blocking, require_session, session_cookie, verify_password_blocking,
 };
-use crate::error::{ApiError, StoreError};
 use crate::ids::{random_hex, sha256_hex};
+use crate::slices::db::StoreError;
 use crate::store::accounts;
 use axum::Json;
 use axum::extract::State;

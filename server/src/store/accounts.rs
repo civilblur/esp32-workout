@@ -1,6 +1,6 @@
 //! Accounts and web sessions (R23–R25). Only hashes are stored: of passwords (PHC) and of session tokens.
 
-use crate::error::StoreError;
+use crate::slices::db::StoreError;
 use rusqlite::{Connection, OptionalExtension, params};
 
 pub fn count(c: &Connection) -> Result<i64, StoreError> {

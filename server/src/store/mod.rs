@@ -1,12 +1,11 @@
 pub mod accounts;
-pub mod backup;
 pub mod devices;
 pub mod ha_options;
 pub mod pictures;
 pub mod records;
 
-use crate::error::StoreError;
 use crate::ids::random_hex;
+use crate::slices::db::StoreError;
 use rusqlite::{Connection, OptionalExtension};
 use std::ops::{Deref, DerefMut};
 use std::path::Path;

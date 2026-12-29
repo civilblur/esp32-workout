@@ -1,7 +1,7 @@
 //! The daily copy of the database (R34, R44) and the private directories it and the database live in.
 
-use crate::error::StoreError;
-use crate::stats::days::Day;
+use crate::day::Day;
+use crate::slices::db::StoreError;
 use rusqlite::types::ValueRef;
 use rusqlite::{Connection, OpenFlags};
 use sha2::{Digest, Sha256};

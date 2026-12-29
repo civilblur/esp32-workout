@@ -4,15 +4,15 @@ use common::*;
 use std::collections::HashMap;
 use std::path::Path;
 use workoutd::config::Config;
-use workoutd::error::StoreError;
 use workoutd::ha::address::AddressPolicy;
 use workoutd::ha::secret::Secret;
 use workoutd::ha::session_file::{HaSessionFile, MadeBy, erase, read, write};
 use workoutd::ha::url::{normalize_ha_url, normalize_ha_url_for};
 use workoutd::ha::{HaEnvLogin, StartupChoice, startup_choice};
 use workoutd::seed::ensure_seeded;
+use workoutd::slices::db::StoreError;
+use workoutd::slices::db::backup::backup_once;
 use workoutd::store::Store;
-use workoutd::store::backup::backup_once;
 
 const PLANTED: &str = "planted-refresh-token-7f3a9c";
 const FILE: &str = "home-assistant.json";

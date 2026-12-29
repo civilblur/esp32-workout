@@ -1,6 +1,6 @@
 //! The latest Home Assistant options, stored whole (R36).
 
-use crate::error::StoreError;
+use crate::slices::db::StoreError;
 use rusqlite::{Connection, OptionalExtension, params};
 
 pub fn put(c: &Connection, body: &str, now_ms: i64) -> Result<(), StoreError> {

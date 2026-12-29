@@ -1,8 +1,8 @@
 //! The record store: applying a batch, server change numbers, pull pages (R9, R11–R14, R50).
 
 use crate::conflict::wins;
-use crate::error::StoreError;
 use crate::protocol::{FUTURE_MS, PulledRecord, PushRequest, Record, WebWrite};
+use crate::slices::db::StoreError;
 use rusqlite::{Connection, OptionalExtension, Row, Transaction, params};
 use serde_json::Value;
 

@@ -1,8 +1,8 @@
 mod common;
 use common::*;
 use serde_json::{Value, json};
+use workoutd::day::Day;
 use workoutd::ids::seed_id;
-use workoutd::stats::days::Day;
 use workoutd::store::records;
 
 fn bench() -> String {

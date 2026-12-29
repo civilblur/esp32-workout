@@ -4,8 +4,8 @@
 use super::AppState;
 use super::extract::JsonBody;
 use super::sync::{invalid, too_large};
+use crate::api::error::ApiError;
 use crate::auth::{AccountAuth, require_session};
-use crate::error::ApiError;
 use crate::protocol::{WebWriteRequest, WebWriteResponse};
 use crate::store::records::{self, WebWriteOutcome};
 use crate::store::{db_id, server_writer};

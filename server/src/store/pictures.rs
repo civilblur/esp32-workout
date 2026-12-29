@@ -1,7 +1,7 @@
 //! Uploaded exercise pictures, kept in the database so the backups carry them. None is ever deleted.
 
-use crate::error::StoreError;
 use crate::ids::sha256_hex;
+use crate::slices::db::StoreError;
 use rusqlite::{Connection, OptionalExtension, params};
 
 /// A picture's id is made of its bytes, so the same picture is stored once.

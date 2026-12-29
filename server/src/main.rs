@@ -6,14 +6,14 @@ use tokio::signal::unix::{SignalKind, signal};
 use workoutd::api::{AppState, router};
 use workoutd::clock::{Clock, SystemClock};
 use workoutd::config::Config;
-use workoutd::error::StoreError;
+use workoutd::day::Day;
 use workoutd::ha::HaState;
 use workoutd::seed::ensure_seeded;
-use workoutd::stats::days::Day;
-use workoutd::store::Store;
-use workoutd::store::backup::{
+use workoutd::slices::db::StoreError;
+use workoutd::slices::db::backup::{
     Backup, backup_if_changed, private_files, private_or_safe_dir, prune,
 };
+use workoutd::store::Store;
 
 const BACKUP_EVERY: Duration = Duration::from_secs(24 * 60 * 60);
 const BACKUPS_KEPT: usize = 7;

@@ -2,9 +2,9 @@
 
 use super::AppState;
 use super::extract::{PathParam, QueryParams};
+use crate::api::error::ApiError;
 use crate::auth::AnyAuth;
-use crate::error::ApiError;
-use crate::stats::days::Day;
+use crate::day::Day;
 use crate::stats::{self, History, Range};
 use axum::Json;
 use axum::extract::State;

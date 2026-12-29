@@ -1,6 +1,6 @@
+use crate::api::error::ApiError;
 use crate::auth::LoginLimiter;
 use crate::clock::Clock;
-use crate::error::ApiError;
 use crate::ha::HaState;
 use crate::ha::client::HaHandle;
 use crate::pairing::Pairing;
@@ -16,6 +16,7 @@ use axum::routing::{delete, get, post};
 use std::sync::{Arc, Mutex};
 
 pub mod accounts;
+pub mod error;
 pub mod extract;
 pub mod ha;
 pub mod health;

@@ -1,12 +1,11 @@
 //! Stats data points (R19–R22, R37, R45, R46): records are loaded per request and computed in Rust.
 
-pub mod days;
 pub mod exercises;
 pub mod history;
 pub mod muscle_groups;
 pub mod training_days;
 
-use days::Day;
+use crate::day::Day;
 
 pub use exercises::{ExerciseList, ExerciseSeries, exercise_list, exercise_series};
 pub use history::History;

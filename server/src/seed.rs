@@ -1,7 +1,7 @@
 //! Seed data: the owner's exercises, Routines A and B, the rotation, the settings and the dumbbell equipment (R17, R18).
 
-use crate::error::StoreError;
 use crate::protocol::Record;
+use crate::slices::db::StoreError;
 use crate::store::records::apply_records;
 use rusqlite::Connection;
 use serde::Deserialize;

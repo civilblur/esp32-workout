@@ -1,8 +1,8 @@
 //! The records stats read, parsed leniently (R8, R22).
 
-use super::days::Day;
 use super::muscle_groups::GROUPS;
-use crate::error::StoreError;
+use crate::day::Day;
+use crate::slices::db::StoreError;
 use crate::store::records::all_of_kind;
 use rusqlite::Connection;
 use serde_json::Value;

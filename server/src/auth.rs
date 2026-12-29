@@ -1,7 +1,7 @@
 //! Passwords, cookies, the login limiter and the auth extractors (R23–R25, R39, R40, R49).
 
 use crate::api::AppState;
-use crate::error::ApiError;
+use crate::api::error::ApiError;
 use crate::ids::sha256_hex;
 use crate::store::{accounts, devices};
 use argon2::password_hash::{PasswordHash, PasswordHasher, PasswordVerifier, SaltString};

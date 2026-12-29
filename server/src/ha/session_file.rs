@@ -1,9 +1,9 @@
 //! `<data>/home-assistant.json` (0600): the tokens of the web Home Assistant login. It is outside the database, so a
 //! backup or a restore never carries or brings back a session.
 
-use crate::error::StoreError;
 use crate::ha::secret::Secret;
-use crate::store::backup::{private_file, private_or_safe_dir};
+use crate::slices::db::StoreError;
+use crate::slices::db::backup::{private_file, private_or_safe_dir};
 use serde::{Deserialize, Serialize};
 use std::io::{ErrorKind, Write};
 use std::path::Path;

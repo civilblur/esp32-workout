@@ -2,8 +2,8 @@
 
 use super::AppState;
 use super::extract::{JpegBody, PathParam};
+use crate::api::error::ApiError;
 use crate::auth::{AccountAuth, AnyAuth, require_session};
-use crate::error::ApiError;
 use crate::ids::is_id;
 use crate::protocol::{MAX_PICTURES_BYTES, PictureResponse};
 use crate::store::pictures;

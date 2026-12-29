@@ -4,8 +4,8 @@
 
 use super::AppState;
 use super::extract::{JsonBody, QueryParams};
+use crate::api::error::ApiError;
 use crate::auth::{AccountAuth, require_session};
-use crate::error::ApiError;
 use crate::ha::actions::{
     ActionError, RestAlarmTest, WebAction, rest_alarm_test_call, to_service_call,
 };

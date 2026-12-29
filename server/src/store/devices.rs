@@ -1,6 +1,6 @@
 //! Paired devices (R23). Only the SHA-256 of a device token is stored.
 
-use crate::error::StoreError;
+use crate::slices::db::StoreError;
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::Serialize;
 

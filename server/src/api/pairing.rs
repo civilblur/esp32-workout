@@ -2,8 +2,8 @@
 
 use super::AppState;
 use super::extract::{JsonBody, PathParam};
+use crate::api::error::ApiError;
 use crate::auth::{AccountAuth, DeviceAuth, require_session};
-use crate::error::ApiError;
 use crate::ids::{random_hex, sha256_hex};
 use crate::store::{accounts, devices};
 use axum::Json;
