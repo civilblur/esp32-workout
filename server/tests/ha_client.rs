@@ -20,9 +20,10 @@ use workoutd::ids::seed_id;
 use workoutd::slices::home_assistant::client::{
     HaCallError, HaEvent, HaStatus, ServiceCall, ServiceDomainJson,
 };
+use workoutd::slices::home_assistant::seams::{read_session_file, write_session_file};
 use workoutd::slices::home_assistant::secret::Secret;
-use workoutd::slices::home_assistant::session_file::{self, HaSessionFile, MadeBy};
 use workoutd::slices::home_assistant::{HaEnvLogin, HaState};
+use workoutd::slices::home_assistant::{HaSessionFile, MadeBy};
 
 const MP: &str = "media_player.kitchen";
 const MP2: &str = "media_player.office";
@@ -118,7 +119,7 @@ async fn start(s: Setup) -> Conn {
             file.made_by = MadeBy::Web;
             file.username = WEB_USER.into();
         }
-        session_file::write(&dir, &file).unwrap();
+        write_session_file(&dir, &file).unwrap();
     }
     let env = s.env.then(|| HaEnvLogin {
         url: fake.url.clone(),
@@ -219,7 +220,7 @@ impl Conn {
     }
 
     fn file(&self) -> Option<HaSessionFile> {
-        session_file::read(&self.dir).unwrap()
+        read_session_file(&self.dir).unwrap()
     }
 
     fn status(&self) -> HaStatus {
@@ -766,7 +767,7 @@ async fn rest_errors_are_logged_out_unreachable_and_timeout() {
     let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
     let dead = format!("http://{}", listener.local_addr().unwrap());
     drop(listener);
-    session_file::write(&dir, &session_at(&dead, FRESH)).unwrap();
+    write_session_file(&dir, &session_at(&dead, FRESH)).unwrap();
     let mut app = TestApp::new();
     app.state = app.state.clone().with_ha(
         HaState::new(app.state.slices.db.clone(), Some(dir), None).allowing_loopback_for_tests(),

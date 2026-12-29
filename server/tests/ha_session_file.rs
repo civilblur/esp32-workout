@@ -8,10 +8,13 @@ use workoutd::slices::db::Store;
 use workoutd::slices::db::StoreError;
 use workoutd::slices::db::backup::backup_once;
 use workoutd::slices::home_assistant::address::AddressPolicy;
+use workoutd::slices::home_assistant::seams::{
+    erase_session_file as erase, read_session_file as read, write_session_file as write,
+};
 use workoutd::slices::home_assistant::secret::Secret;
-use workoutd::slices::home_assistant::session_file::{HaSessionFile, MadeBy, erase, read, write};
 use workoutd::slices::home_assistant::url::{normalize_ha_url, normalize_ha_url_for};
 use workoutd::slices::home_assistant::{HaEnvLogin, StartupChoice, startup_choice};
+use workoutd::slices::home_assistant::{HaSessionFile, MadeBy};
 
 const PLANTED: &str = "planted-refresh-token-7f3a9c";
 const FILE: &str = "home-assistant.json";

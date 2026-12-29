@@ -9,9 +9,10 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use tokio::sync::Notify;
+use workoutd::slices::home_assistant::seams::{read_session_file, write_session_file};
 use workoutd::slices::home_assistant::secret::Secret;
-use workoutd::slices::home_assistant::session_file::{self, HaSessionFile, MadeBy};
 use workoutd::slices::home_assistant::{HaEnvLogin, HaState, LOGIN_FLOW_MS, env_retry_delay};
+use workoutd::slices::home_assistant::{HaSessionFile, MadeBy};
 
 struct Ha {
     app: TestApp,
@@ -137,7 +138,7 @@ impl Ha {
     }
 
     fn file(&self) -> Option<HaSessionFile> {
-        session_file::read(&self.dir).unwrap()
+        read_session_file(&self.dir).unwrap()
     }
 
     /// TRY AGAIN.
@@ -996,7 +997,7 @@ async fn a_file_from_before_made_by_for_the_env_user_is_the_env_logins() {
         fake_ha::USERNAME,
         T0 + 1_800_000
     );
-    session_file::write(
+    write_session_file(
         &ha.dir,
         &HaSessionFile {
             url: ha.fake.url.clone(),
@@ -1127,7 +1128,7 @@ async fn a_web_login_file_at_an_address_no_longer_allowed_still_stops_the_env_lo
         expires_at_ms: T0 + 1_800_000,
         made_by: MadeBy::Web,
     };
-    session_file::write(&ha.dir, &web).unwrap();
+    write_session_file(&ha.dir, &web).unwrap();
     ha.app
         .state
         .slices
@@ -1233,7 +1234,7 @@ async fn env_login_erases_another_users_session_first() {
         expires_at_ms: T0,
         made_by: MadeBy::Env,
     };
-    session_file::write(&ha.dir, &old).unwrap();
+    write_session_file(&ha.dir, &old).unwrap();
     ha.app
         .state
         .slices

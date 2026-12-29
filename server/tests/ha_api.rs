@@ -28,8 +28,9 @@ use workoutd::slices::home_assistant::actions::{
 };
 use workoutd::slices::home_assistant::client::{EntityStateJson, HaEvent, HaStatus, ServiceCall};
 use workoutd::slices::home_assistant::options::{OptionKind, filter_options};
+use workoutd::slices::home_assistant::seams::write_session_file;
 use workoutd::slices::home_assistant::secret::Secret;
-use workoutd::slices::home_assistant::session_file::{self, HaSessionFile, MadeBy};
+use workoutd::slices::home_assistant::{HaSessionFile, MadeBy};
 
 const MP: &str = "media_player.lr";
 /// `WORKOUTD_PUBLIC_URL` of these tests.
@@ -74,7 +75,7 @@ async fn start(script: Script, logged_in: bool) -> Ha {
             expires_at_ms: FRESH,
             made_by: MadeBy::Web,
         };
-        session_file::write(&dir, &session).unwrap();
+        write_session_file(&dir, &session).unwrap();
     }
     let mut app = TestApp::new();
     app.state = app.state.clone().with_ha(
