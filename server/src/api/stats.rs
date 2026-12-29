@@ -5,7 +5,7 @@ use super::extract::{PathParam, QueryParams};
 use crate::api::auth::AnyAuth;
 use crate::api::error::ApiError;
 use crate::day::Day;
-use crate::stats::{self, History, Range};
+use crate::slices::stats::{self, History, Range};
 use axum::Json;
 use axum::extract::State;
 use axum::http::StatusCode;

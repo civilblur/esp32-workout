@@ -71,14 +71,7 @@ pub const READ_ALL: &[&str] = &["src/slices/db/backup.rs"];
 
 /// Paths still allowed to break rules 1–4 and 8 while they move into the slices (a folder ends with `/`). Each task
 /// that moves one removes it; Task 10 deletes the list.
-pub const LEGACY: &[&str] = &[
-    "src/store/",
-    "src/api/",
-    "src/ha/",
-    "src/stats/",
-    "src/sounds.rs",
-    "src/main.rs",
-];
+pub const LEGACY: &[&str] = &["src/store/", "src/api/", "src/ha/", "src/main.rs"];
 
 /// Rule 3's keywords: a table name comes after one of them.
 const TABLE_KEYWORDS: &[&str] = &["FROM", "INTO", "UPDATE", "JOIN", "TABLE", "EXISTS"];

@@ -3,5 +3,8 @@
 pub mod accounts;
 pub mod db;
 pub mod devices;
+pub mod pictures;
 pub mod records;
+pub mod sounds;
+pub mod stats;
 pub mod streams;

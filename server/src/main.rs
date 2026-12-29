@@ -58,7 +58,7 @@ async fn main() -> Result<(), Box<dyn Error>> {
     let mut terminate = signal(SignalKind::terminate())?;
     let mut interrupt = signal(SignalKind::interrupt())?;
     // The rest alarm sounds, drawn once now (about 2.6 MB each): no request draws one.
-    workoutd::sounds::prepare();
+    workoutd::slices::sounds::prepare();
     let listener = tokio::net::TcpListener::bind(config.listen).await?;
     eprintln!(
         "workoutd {} listening on {}, data {}",

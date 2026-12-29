@@ -1,7 +1,7 @@
 //! `GET /api/v1/sounds/{name}/{seconds}.wav`: the Speaker rest alarm's sound for Home Assistant's media player.
 mod common;
 use common::{Auth, TestApp};
-use workoutd::sounds::{SOUND_NAMES, served_samples};
+use workoutd::slices::sounds::{SOUND_NAMES, served_samples};
 
 #[tokio::test]
 async fn every_length_of_every_sound_is_a_whole_wav_without_auth() {

@@ -10,7 +10,7 @@ use tower::ServiceExt;
 use workoutd::api::router;
 use workoutd::ids::sha256_hex;
 use workoutd::protocol::{MAX_PICTURE_BYTES, MAX_PICTURES_BYTES};
-use workoutd::store::pictures;
+use workoutd::slices::pictures::store as pictures;
 
 /// The smallest thing that passes for a JPEG: its first and last marker.
 const JPEG: &[u8] = &[0xFF, 0xD8, 0xFF, 0xE0, 0x00, 0x10, b'J', b'F', 0xFF, 0xD9];

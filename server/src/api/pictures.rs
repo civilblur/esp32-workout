@@ -7,7 +7,7 @@ use crate::api::error::ApiError;
 use crate::ids::is_id;
 use crate::protocol::{MAX_PICTURES_BYTES, PictureResponse};
 use crate::slices::accounts::WebSession;
-use crate::store::pictures;
+use crate::slices::pictures::store as pictures;
 use axum::Json;
 use axum::extract::State;
 use axum::http::{StatusCode, header};

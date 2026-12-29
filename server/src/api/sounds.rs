@@ -4,7 +4,7 @@
 
 use super::extract::PathParam;
 use crate::api::error::ApiError;
-use crate::sounds::{MAX_RING_S, sound_file, sound_name};
+use crate::slices::sounds::{MAX_RING_S, sound_file, sound_name};
 use axum::body::{Body, Bytes};
 use axum::http::{HeaderValue, StatusCode, header};
 use axum::response::{IntoResponse, Response};

@@ -118,10 +118,10 @@ pub fn rest_alarm_test_call(
         return Err(ActionError::NotAllowed);
     }
     // A fixed name (`sounds::SOUND_NAMES`), never the body's text.
-    let sound = crate::sounds::sound_name(&test.sound).ok_or(ActionError::BadAction(
+    let sound = crate::slices::sounds::sound_name(&test.sound).ok_or(ActionError::BadAction(
         "sound is chime, pulse, bell or triple_beep",
     ))?;
-    if !(1..=crate::sounds::MAX_RING_S).contains(&test.seconds) {
+    if !(1..=crate::slices::sounds::MAX_RING_S).contains(&test.seconds) {
         return Err(ActionError::BadAction("seconds is 1 to 30"));
     }
     let url = format!("{base_url}/api/v1/sounds/{sound}/{}.wav", test.seconds);

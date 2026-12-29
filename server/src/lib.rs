@@ -6,6 +6,4 @@ pub mod ha;
 pub mod ids;
 pub mod protocol;
 pub mod slices;
-pub mod sounds;
-pub mod stats;
 pub mod store;

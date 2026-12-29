@@ -15,7 +15,7 @@ use std::f64::consts::PI;
 use std::sync::OnceLock;
 
 /// The notes, shared with the web app.
-pub const SOUNDS_JSON: &str = include_str!("../../protocol/rest-alarm-sounds.json");
+pub const SOUNDS_JSON: &str = include_str!("../../../../protocol/rest-alarm-sounds.json");
 /// 44.1 kHz, 16-bit, mono: what every media player plays.
 pub const SAMPLE_RATE: u32 = 44_100;
 /// The longest ring a file holds, in seconds (Alarm stops after's longest choice).
