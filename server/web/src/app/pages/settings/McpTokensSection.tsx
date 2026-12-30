@@ -117,11 +117,8 @@ export function McpTokensSection({ username }: { username: string }) {
       </SbBox>
       {making && (
         <McpTokenLayer
-          onClose={() => {
-            setMaking(false);
-            void reload();
-          }}
-          onRefused={() => void reload()}
+          onClose={() => setMaking(false)}
+          onChanged={() => void reload()}
         />
       )}
       <SbConfirm

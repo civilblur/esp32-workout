@@ -32,11 +32,11 @@ type Copied = 'token' | 'command' | 'address';
 
 interface LayerProps {
   onClose: () => void;
-  /** The server refused a token past the cap: the list behind is out of date. */
-  onRefused: () => void;
+  /** A token was made, or refused past the cap: the list behind is out of date. */
+  onChanged: () => void;
 }
 
-export function McpTokenLayer({ onClose, onRefused }: LayerProps) {
+export function McpTokenLayer({ onClose, onChanged }: LayerProps) {
   const api = useApi();
   const [name, setName] = useState('');
   const [code, setCode] = useState<string | null>(null);
@@ -58,10 +58,11 @@ export function McpTokenLayer({ onClose, onRefused }: LayerProps) {
     setCode(null);
     try {
       setMade(await api.createMcpToken(name.trim()));
+      onChanged();
     } catch (error) {
       const refused = codeOf(error);
       setCode(refused);
-      if (refused === 'too_many_tokens') onRefused();
+      if (refused === 'too_many_tokens') onChanged();
     }
     sending.current = false;
     setBusy(false);
