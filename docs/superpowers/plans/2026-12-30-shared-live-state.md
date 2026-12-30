@@ -3,17 +3,18 @@
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 > **Base:** start the whole branch from `main` **after `fix-session-offline` has merged** (it changes the web session
-> code and also `session_controller.cpp/.h` and `app_controller.cpp`, which board Tasks 8 and 9 edit). Check the
-> spec's line references for `restOf` and `restEndMs` against the merged code before Task 10.
+> code and also `session_controller.cpp/.h` and `app_controller.cpp`, which board Tasks 11 and 12 edit). Check the
+> spec's line references for `restOf` and `restEndMs` against the merged code before Task 13.
 
 **Goal:** The server decides the running session's live state (session, rest, next exercise and set) from the records,
-settles conflicts, and pushes it to every open device at once; devices show it, their own tap shows at once as a
-provisional state, and the board keeps working offline.
+settles conflicts, and pushes it to every open device at once; a device shows it with its own pending taps on top, and
+the board keeps working offline.
 
-**Architecture:** `+1 MIN` becomes an insert-only `rest_change` record. A new server slice, `live_session`, decides the
-live state from the records by rules L1–L7 and publishes it; streams opened with `?live=1` get it as a `live` message.
-The board and the web compute the same rules for their own taps and offline, pinned by one fixture run on all three
-sides, and show the server's state when caught up.
+**Architecture:** `+1 MIN` becomes an insert-only `rest_change` record. A new server slice, `live_session`, is an
+incremental projection over `records.changes` that decides the live state by rules L1–L7 and publishes it on every new
+change number; streams opened with `?live=1` get it as a `live` message. The board and the web predict by the same
+rules over the `live` state and decide alone offline, pinned by one fixture with whole-state cases run on all three
+sides.
 
 **Tech Stack:** Rust / axum / tokio (server), C++20 host tests with doctest (board), TypeScript / React / vitest (web).
 
@@ -22,21 +23,25 @@ sides, and show the server's state when caught up.
 ## Global Constraints
 
 - Never lose a logged set; nothing deletes journal or outbox records the server hasn't confirmed (P1, Y3).
-- Y12: nothing on the board waits for the server; offline it computes the state from its own journal and clock.
-- One owner per table: server `records`; `live_session` owns no table and writes nothing; board
-  `history::TrainingStore`; web outbox.
+- Y12: nothing on the board waits for the server; offline it decides from its own journal and clock.
+- One owner per table: server `records`; `live_session` owns no table, writes nothing, reads only through `records`'
+  entry points; board `history::TrainingStore`; web outbox.
 - New terms go into `docs/GLOSSARY.md` first (Task 1): "Rest change", "Live session state", "Twin session",
   "Canonical session"; "Rest end" replaced. No new words on any screen.
 - Board pushes keep skipping content checks (OWNER-NOTES 2026-12-30).
 - `rest_change` data: `session_id`, `set_id` (32 lowercase hex), `add_ms` (whole number 1000–600000); `+1 MIN` adds
-  `60000`. Nobody writes `session.rest`; it is read as `legacy`.
-- Rules L1–L7 exactly as in the spec ("The live session state and the rules that decide it").
-- `live` message: only on streams opened with `?live=1`; at open and on each change of the decided state; latest only,
-  ≤ 1 per 200 ms; ≤ 1 KiB.
-- Shown state: the server's when the stream is open, a `live` message has come, no own write is unconfirmed, and its
-  `change_no` ≥ the device's confirmed change number; else the device's own.
+  `60000`. Nobody writes `session.rest`; it is read as `legacy`, from the last set's own session.
+- Rules L1–L7 exactly as in the spec, including: sets more than 60 s ahead of now are ignored; twins capped at 8.
+- **Taps act on the state on screen:** `+1 MIN` names the shown `rest.set_id` and its session; LOG SET joins the shown
+  `session.id` only when its `routine_id` is the routine being logged (routineless matches routineless), else that
+  routine's running session, else a new one.
+- **Shown state:** online (stream open, a `live` message of the same `db_id`): the `live` state with the device's
+  pending writes on top; offline: the device's own decision. Never the device's own records while online.
+- `live` message: `?live=1` streams only; published on every new change number, stamped with the change number of the
+  records it was decided from; carries `db_id`; at most one per 200 ms per stream, the latest only; ≤ 1 KiB.
 - Board clock: the lowest round trip of the last 5 server samples; step at ≥ 50 ms off when that round trip ≤ 300 ms.
-  Board push 200 ms after an own write. Both redraw 15 ms after the turn of the second.
+  The board pushes at once after an own write. Both redraw 15 ms after the turn of the second.
+- Decide budget: ≤ 5 ms per decide on a seeded 3-year history.
 - Deploy order: server and web first, then flash the board.
 - Fast checks only (common rules): `cargo test <filter>`, the host test binary with a `-tc` filter, single vitest files,
   single e2e specs, `npm run check`. No full suites, docker or device builds.
@@ -54,32 +59,38 @@ plus `python3 firmware/tools/check_purity.py` when includes change. Every task l
 
 ## Review Focus
 
-1. Two sessions of one routine started at once must show as one live session on every device, and the next set from
-   either device must join the canonical one: `twin_cases` (Task 1), Task 3, Tasks 8 and 12.
-2. A device that just tapped must not flash back to the server's older state before its write is confirmed: Task 8
-   (board) and Task 12 (web) tests on the shown-state rule.
-3. An offline board that comes back with a newer set must move every device's rest, and one with an older set must
-   snap to the server's: Task 8 test.
-4. `+1 MIN` during a board write writes exactly one `rest_change`, none if another set came first: Task 6.
-5. Only slow server replies (round trip > 300 ms) never step the board's clock: Task 7.
+1. Two sessions of one routine started at once show as one live session everywhere; a next set of that routine joins
+   the canonical one, and a set of another routine starts its own: `state_cases`, `join_cases` (Task 1) on all three
+   sides; Tasks 11 and 15.
+2. A tap between a `live` message and its pull neither flashes back nor names an older set: Tasks 11 and 15.
+3. An offline board that comes back with a newer set moves every device's rest; with an older set it snaps to the
+   server's: Task 11.
+4. A write that changes no live field still brings a `live` message with its `change_no`, and the stamp equals the
+   newest change number of the records read: Tasks 4 and 5.
+5. Only slow server replies (round trip > 300 ms) never step the board's clock: Task 9.
 
 ---
 
-### Task 1: Glossary, protocol and the shared fixture
+### Task 1: Glossary, protocol, architecture and the shared fixture
 
 **Files:**
 - Modify: `docs/GLOSSARY.md` (the four new terms; "Rest end" replaced by L3 in words)
-- Modify: `protocol/README.md` (kind `rest_change` with its content and logged-record rules; the `session` row's
-  `rest`: read only; "Changes channel": `?live=1` and the `live` message with its fields; "Push": the reply's
+- Modify: `protocol/README.md` (kind `rest_change` and its rules; the `session` row's `rest`: read only; "Changes
+  channel": `?live=1` and the `live` message with `db_id` and its fields, the cap, the 200 ms floor; "Push": the reply's
   `change_no`; a "Deploy order" line)
+- Modify: `ARCHITECTURE.md` (the `live_session` slice, `server/src/rules/`)
 - Modify: `protocol/fixtures/push-response.json` (add `change_no`)
 - Create: `protocol/fixtures/live-state.json`
 
 **Interfaces:**
-- Produces the fixture (read by Tasks 3, 5, 9, 10, 13). Every case is one self-contained world:
+- Produces the fixture (read by Tasks 4, 6, 7, 13). Every case is one self-contained world:
 
 ```json
 {
+  "state_cases":   [{"name","now_ms","gap_min","records":[<pulled records: exercise, routine, session, set, rest_change>],
+                     "session": null | {<exactly the live message's session object>}}],
+  "join_cases":    [{"name","live_session": null | {"id","routine_id"},"running_by_routine":{"<routine or null>":"<id>"},
+                     "logging_routine_id","joins": "<id>" | "new"}],
   "end_cases":     [{"name","rest_s","sets":[{"id","logged_at_ms","hidden"}],"legacy":null,
                      "changes":[{"id","changed_at_ms","session_id","set_id","add_ms","hidden"}],"end_ms"}],
   "order_cases":   [{"name","sets":[{"id","logged_at_ms"}],"last_id"}],
@@ -90,17 +101,10 @@ plus `python3 firmware/tools/check_purity.py` when includes change. Every task l
 }
 ```
 
-  `end_cases`: all sets of one session and one exercise; `L` = the last visible set by L2; `legacy` null or
-  `{"set_id","ends_at_ms"}`; `changes` with one `id` are versions (higher `changed_at_ms` wins).
-
-- [ ] **Step 1: Glossary rows.** "Rest change" (one `+1 MIN` as its own record; `set_id` decides; never changed);
-  "Live session state" (the running session as the server decides it: session, rest, next; pushed as `live`);
-  "Twin session" (another session of the same routine whose span overlaps the running one, L1); "Canonical session"
-  (the earliest started of a twin group, tie lower id; what devices join).
-- [ ] **Step 2: Protocol sections** with the field rules, the `live` message fields of the spec, the opt-in and limits,
-  the reply's `change_no`, the deploy order and its known limits.
-- [ ] **Step 3: Fixture cases**, exactly the spec's list ("The fixture"), with ends given from the set's time
-  (one set at 1797872520000, `rest_s` 90 unless said).
+- [ ] **Step 1: Glossary rows** (the four terms, as the spec defines them).
+- [ ] **Step 2: Protocol and architecture sections**, with the spec's fields, rules and limits.
+- [ ] **Step 3: Fixture cases**, exactly the spec's list ("The fixture"), `state_cases` and `join_cases` included; ends
+  given from the set's time (one set at 1797872520000, `rest_s` 90 unless said).
 - [ ] **Step 4: Check:** `python3 -m json.tool protocol/fixtures/live-state.json > /dev/null && echo ok` → `ok`
 - [ ] **Step 5: Commit** `docs(protocol): rest_change, the live session state and its shared fixture`
 
@@ -125,20 +129,41 @@ plus `python3 firmware/tools/check_purity.py` when includes change. Every task l
 - [ ] **Step 4: Run, expect PASS:** `cd server && cargo test records::`
 - [ ] **Step 5: Commit** `feat(server): the records owner checks rest_change writes and keeps them unchanged`
 
-### Task 3: Server: the `live_session` slice decides
+### Task 3: Server: one counted rule for `stats` and `live_session`
 
 **Files:**
-- Create: `server/src/slices/live_session/mod.rs` (`LiveSession`, the task), `model.rs` (`LiveState`, `decide`)
-- Modify: `server/src/slices/mod.rs` (build it in `Slices`, start its task), `server/tests/slice_boundaries.rs` (it
-  reaches records only through `Records`)
-- Test: `server/src/slices/live_session/tests.rs`
+- Create: `server/src/rules/mod.rs`, `server/src/rules/counted.rs` (moved from `server/src/slices/stats/history.rs`)
+- Modify: `server/src/lib.rs` (`pub mod rules;`), `server/src/slices/stats/history.rs` (uses it),
+  `server/tests/slice_boundaries.rs` (`rules` is pure and reachable from every slice; it reaches no slice)
 
 **Interfaces:**
+- Produces: `rules::counted::{is_readable_exercise(data: &Value) -> bool, CountedIndex}` — `CountedIndex::new(sets,
+  sessions, exercises)` with `is_set_counted(&self, set_id) -> bool` and `is_session_counted(&self, session_id) ->
+  bool`, the GLOSSARY "Counted" rule exactly as `stats` applies it today.
+
+- [ ] **Step 1: Failing test:** `counted_rule_matches_stats` (the current stats counted tests, moved, pass against
+  `rules::counted`) and the boundary test's new rule.
+- [ ] **Step 2: Run, expect FAIL:** `cd server && cargo test counted && cargo test --test slice_boundaries`
+- [ ] **Step 3: Implement** the move; `stats` keeps its behaviour.
+- [ ] **Step 4: Run, expect PASS:** the same, then `cargo test stats`.
+- [ ] **Step 5: Commit** `refactor(server): the counted rule moves to rules::counted, shared by the slices`
+
+### Task 4: Server: the `live_session` projection decides and publishes
+
+**Files:**
+- Create: `server/src/slices/live_session/mod.rs` (`LiveSession`, its task), `index.rs` (the in-memory index),
+  `decide.rs` (`decide`), `tests.rs`
+- Modify: `server/src/slices/mod.rs` (built in `Slices`, task started), `server/tests/slice_boundaries.rs` (it reaches
+  `records` only through `Records`)
+
+**Interfaces:**
+- Consumes: Task 3's `rules::counted`; `Records::changes(since, limit, None) -> ChangesResponse {records, next, more,
+  db_id}` (one locked read per page).
 - Produces:
 
 ```rust
 #[derive(Debug, Clone, PartialEq, Serialize)]
-pub struct LiveState { pub change_no: i64, pub session: Option<LiveSessionView> }
+pub struct LiveState { pub db_id: String, pub change_no: i64, pub session: Option<LiveSessionView> }
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct LiveSessionView {
     pub id: String, pub twins: Vec<String>, pub routine_id: Option<String>, pub variant: Option<i64>,
@@ -148,66 +173,64 @@ pub struct LiveSessionView {
 pub struct LastSet { pub id: String, pub exercise_id: String, pub logged_at_ms: i64 }
 pub struct RestView { pub set_id: String, pub ends_at_ms: i64, pub total_ms: i64 }
 pub struct NextView { pub exercise_id: String, pub set_no: i64 }
-/// Pure: L1–L7 over the records at `now_ms`.
-pub fn decide(records: &[PulledRecord], change_no: i64, now_ms: i64) -> LiveState;
+pub struct Published { pub state: LiveState, pub text: Arc<str> }   // serialised once: the `live` message body
+impl LiveIndex { pub fn apply(&mut self, records: &[PulledRecord]); pub fn decide(&self, now_ms: i64) -> Option<LiveSessionView>; }
 impl LiveSession {
     pub fn new(records: Arc<Records>, clock: Arc<dyn Clock>) -> Arc<LiveSession>;
-    pub fn start(self: &Arc<Self>);                       // the task: decide on each change, and at ends_at_ms
-    pub fn subscribe(&self) -> watch::Receiver<Arc<LiveState>>;
+    pub fn start(self: &Arc<Self>);
+    pub fn subscribe(&self) -> watch::Receiver<Arc<Published>>;
 }
 ```
 
-  Counted sets and sessions follow the existing "Counted" rule (as `stats` reads it).
-
 - [ ] **Step 1: Failing tests**
-  - `fixture_end_cases`, `fixture_order_cases`, `fixture_next_cases`, `fixture_twin_cases`: each case of
-    `protocol/fixtures/live-state.json` (read as `tests/protocol_fixtures.rs` reads its files) built into records and
-    checked through `decide`.
-  - `two_sets_at_once_the_later_runs_the_rest` (L2), `two_plus_one_min_at_once_add_two_minutes` (L4),
-    `the_session_ends_after_the_gap` (L7: `session` None at `ends_at_ms`), `no_session_without_a_counted_set`.
-  - `the_task_publishes_on_a_change_and_at_the_end` (tokio test-util time): a stored set → a new state with its rest;
-    advancing past `ends_at_ms` → `session` None, without any write.
+  - `fixture_state_cases`, `fixture_end_cases`, `fixture_order_cases`, `fixture_next_cases`, `fixture_twin_cases`
+    (fixture read as `tests/protocol_fixtures.rs` reads its files), through `LiveIndex::apply` + `decide`.
+  - `publishes_on_every_change_number`: a write that changes no live field (an exercise note) → a new `Published` with
+    that `change_no` (Review Focus 4).
+  - `the_stamp_is_the_newest_change_number_read`: the state's `change_no` equals the last page's `next`.
+  - `another_db_id_reloads_from_zero`.
+  - `the_end_is_published_without_a_write`: with tokio's paused time and a fake `Clock` that advances with it, past
+    `ends_at_ms` → `session` None; a later set re-arms the sleep.
+  - `the_text_is_at_most_1_kib_with_eight_twins`.
+  - `decide_timing_on_three_years` (`#[ignore]`, run explicitly): a seeded history of 3 years (about 20 000 sets,
+    1 000 sessions, 300 rest changes), then one new set: `apply` + `decide` ≤ 5 ms (median of 20 runs).
 - [ ] **Step 2: Run, expect FAIL:** `cd server && cargo test live_session`
-- [ ] **Step 3: Implement.** The task reads `records.all_of_kinds(["set","session","rest_change","routine","exercise",
-  "settings"])` on each new change number, calls `decide`, and sends only when the result differs; it sleeps until the
-  running session's `ends_at_ms` when there is one.
-- [ ] **Step 4: Run, expect PASS:** `cd server && cargo test live_session && cargo test --test slice_boundaries`
-- [ ] **Step 5: Commit** `feat(server): the live_session slice decides the running session's live state`
+- [ ] **Step 3: Implement.** The task: on start and on each `records.subscribe_changes()` tick, page
+  `changes(cursor, 500)` until `more` is false, apply to the index, decide outside any lock, publish with the last
+  page's `next` and `db_id`; a page with another `db_id` clears the index and starts from 0. The L7 sleep is
+  `ends_at_ms − clock.now_ms()`, set again after every decision.
+- [ ] **Step 4: Run, expect PASS:** `cd server && cargo test live_session && cargo test --test slice_boundaries`, then
+  `cargo test --release live_session::tests::decide_timing_on_three_years -- --ignored`.
+- [ ] **Step 5: Commit** `feat(server): the live_session projection decides the live state on every change`
 
-### Task 4: Server: the `live` message and the push reply's change number
+### Task 5: Server: the `live` message and the push reply's change number
 
 **Files:**
-- Modify: `server/src/api/stream.rs` (`?live=1`; send at open and on change, latest only, ≤ 1 per 200 ms)
-- Modify: `server/src/protocol.rs` (`PushResponse.change_no: i64`), `server/src/slices/records/mod.rs` (`push` fills
-  it with the newest change number after the commit)
+- Modify: `server/src/api/stream.rs` (`?live=1`; send at open and for every new `Published`, latest only, ≥ 200 ms apart
+  per stream), `server/src/protocol.rs` (`PushResponse.change_no: i64`), `server/src/slices/records/mod.rs` (`push`
+  fills it with `max_change_no` after the commit)
 - Test: `server/tests/stream.rs`, `server/tests/sync_api.rs`, `server/tests/protocol_fixtures.rs`
 
-- [ ] **Step 1: Failing tests**
-  - `stream_with_live_gets_the_state_at_open_and_on_a_set` (web and device streams);
-  - `stream_without_live_gets_no_live_message` (an older board or tab);
-  - `live_messages_are_at_most_one_per_200_ms_and_the_latest`;
-  - `a_live_message_is_at_most_1_kib` (two twins, all fields);
-  - `push_reply_carries_the_newest_change_no`; the push-response fixture parses with it.
+- [ ] **Step 1: Failing tests:** `stream_with_live_gets_the_state_at_open_and_on_a_set` (web and device streams);
+  `stream_with_live_gets_every_change_number` (Review Focus 4); `stream_without_live_gets_no_live_message`;
+  `live_messages_are_at_least_200_ms_apart_and_the_latest`; `the_first_live_after_a_quiet_spell_goes_at_once`;
+  `push_reply_carries_the_newest_change_no`; the push-response fixture parses with it.
 - [ ] **Step 2: Run, expect FAIL:** `cd server && cargo test --test stream --test sync_api --test protocol_fixtures`
-- [ ] **Step 3: Implement.** In `serve`, a second `watch` receiver from `live_session.subscribe()` when the query asks;
-  its own `due`/`next_send` pair beside the `changes` one; the text is `{"type":"live","server_time_ms":T,…}` with
-  `LiveState` serialised.
+- [ ] **Step 3: Implement.** In `serve`, a second `watch` receiver from `live_session.subscribe()` when asked, with its
+  own `due`/`next_send` pair beside the `changes` one; it sends `Published.text` as is, with `server_time_ms` spliced in.
 - [ ] **Step 4: Run, expect PASS** with the same command.
-- [ ] **Step 5: Commit** `feat(server): streams opened with ?live=1 get the decided live state; push replies carry change_no`
+- [ ] **Step 5: Commit** `feat(server): streams opened with ?live=1 get the live state; push replies carry change_no`
 
-### Task 5: Board model: `rest_change` and the rules L1–L7
+### Task 6: Board model: `rest_change` and the rest end (L2, L3)
 
 **Files:**
 - Modify: `firmware/components/journal/include/journal/model/record.h`, `src/model/record.cpp`
-  (`RecordKind::rest_change`)
-- Modify: `firmware/components/session/include/session/model/session.h`, `session_record.h/.cpp` (`RestChange`),
-  `rest_timer.h/.cpp` (`get_rest_end_ms`), `session_rules.h/.cpp` (`find_next_exercise`, `find_twins`)
-- Modify: `firmware/components/history/include/history/model/training_state.h`, `src/service/training_store.cpp`
-  (`rest_changes` by `set_id`; `is_logged_before` by id)
-- Create: `firmware/components/app/include/app/model/live_state.h`, `app/src/model/live_state.cpp`
-  (`compute_live_state`, replacing `find_running_rest`'s body; `running_rest.h` keeps its name as a thin view)
-- Test: `firmware/tests/host/session/*_test.cpp`, `firmware/tests/host/history/training_store_test.cpp`, new
-  `firmware/tests/host/app/live_state_test.cpp`
+  (`RecordKind::rest_change`); `firmware/components/session/include/session/model/session.h`, `session_record.h/.cpp`
+  (`RestChange`), `rest_timer.h/.cpp` (`get_rest_end_ms`); `firmware/components/history/include/history/model/training_state.h`,
+  `src/service/training_store.cpp` (`rest_changes` by `set_id`; `is_logged_before` by id); callers in
+  `app/src/model/running_rest.cpp`, `app/src/ui/session_controller.cpp`
+- Test: `firmware/tests/host/session/rest_timer_test.cpp`, `session_record_test.cpp`,
+  `firmware/tests/host/history/training_store_test.cpp`, `firmware/tests/host/app/rest_alarm_watch_test.cpp`
 
 **Interfaces:**
 - Produces:
@@ -217,68 +240,101 @@ namespace session {
 struct RestChange { journal::RecordId id, session_id, set_id; int32_t add_ms = 0; bool is_hidden = false; };
 int64_t get_rest_end_ms(const std::optional<RestEnd>& legacy, std::span<const RestChange> changes,
                         const LoggedSet& last, int32_t rest_s);
-struct NextRow { journal::RecordId exercise_id; int32_t done = 0; int32_t sets = 0; bool is_hidden = false; };
-std::optional<journal::RecordId> find_next_exercise(std::span<const NextRow> rows, const journal::RecordId& last_exercise_id);
 }
-namespace app {
-struct LiveState {           // the spec's fields; also what a parsed `live` message becomes (Task 8)
-  int64_t change_no = 0;
-  struct Session { journal::RecordId id; std::vector<journal::RecordId> twins; std::optional<journal::RecordId> routine_id;
-                   int32_t variant_index = -1; int64_t started_at_ms = 0, ends_at_ms = 0;
-                   journal::RecordId last_set_id, last_exercise_id; int64_t last_logged_at_ms = 0;
-                   std::optional<std::pair<journal::RecordId, int64_t>> rest;  // set id, ends_at_ms
-                   int64_t rest_total_ms = 0;
-                   std::optional<journal::RecordId> next_exercise_id; int32_t next_set_no = 0; };
-  std::optional<Session> session;
-};
-LiveState compute_live_state(const history::TrainingState& state, int64_t now_ms);  // L1–L7, as the server
-}
-// TrainingState: std::map<journal::RecordId, std::vector<session::RestChange>> rest_changes;  (by set_id)
+// TrainingState: std::map<journal::RecordId, std::vector<session::RestChange>> rest_changes;   (by set_id)
 //                std::span<const session::RestChange> find_rest_changes(const journal::RecordId& set_id) const;
 ```
 
-  `add_rest_step` keeps compiling against the new `get_rest_end_ms` until Task 6 removes it (review M1).
+  `add_rest_step` keeps compiling against the new `get_rest_end_ms` until Task 8 removes it.
 
-- [ ] **Step 1: Failing tests:** `TEST_CASE("live state: the protocol fixture's <end|order|next|twin> cases")`
-  through `compute_live_state` on a store-built `TrainingState`; `TEST_CASE("rest timer: the protocol fixture's readout
-  cases")`; `TEST_CASE("session record: a rest change round-trips")`; `TEST_CASE("training store: a newer hidden
-  version of a rest change replaces it")`.
-- [ ] **Step 2: Run, expect FAIL:** board check with `-tc='live state*,rest timer*,*rest change*'`
-- [ ] **Step 3: Implement**; `find_running_rest`, `RestAlarmWatch` and `SessionController::get_rest_end_ms` read from
-  `compute_live_state` (one path).
-- [ ] **Step 4: Run, expect PASS**, then `-tc='*rest*,session*,running rest*'` and `check_purity.py`.
-- [ ] **Step 5: Commit** `feat(firmware): rest_change records and the live state rules, as the server decides them`
+- [ ] **Step 1: Failing tests:** `"rest end: the protocol fixture's end cases"` (through the store and
+  `find_running_rest`); `"rest timer: the protocol fixture's readout cases"`; `"training store: the fixture's order
+  cases"`; `"session record: a rest change round-trips"`; `"training store: a newer hidden version of a rest change
+  replaces it"`.
+- [ ] **Step 2: Run, expect FAIL:** `-tc='rest end*,rest timer*,training store*,*rest change*'`
+- [ ] **Step 3: Implement**; legacy is read from the last set's own session.
+- [ ] **Step 4: Run, expect PASS**, then `-tc='*rest*,session*'` and `check_purity.py`.
+- [ ] **Step 5: Commit** `feat(firmware): rest_change records and the rest end rule`
 
-### Task 6: Board: `+1 MIN` writes a rest change
+### Task 7: Board model: the whole decision (L1, L5, joining)
 
 **Files:**
-- Modify: `history/.../training_store.h/.cpp` (`add_rest_change`; `set_session_rest` removed), `session/.../rest_timer.h/.cpp`
-  (`add_rest_step` removed), `app/src/service/rest_minute.cpp`, `app/include/app/service/rest_minute.h`,
-  `docs/features/session.md`
-- Test: `firmware/tests/host/history/training_store_test.cpp`, `app/session_controller_test.cpp` (its `add_rest_step`
-  use goes), `app/rest_alarm_watch_test.cpp`
+- Create: `firmware/components/session/include/session/model/live_state.h`, `session/src/model/live_state.cpp`
+- Modify: `session/include/session/model/session_rules.h`, `src/model/session_rules.cpp` (`find_next_exercise`,
+  `find_session_to_join`); `firmware/components/app/src/model/running_rest.cpp` (a thin view over the decision);
+  `app/src/service/rest_alarm_watch.cpp`, `app/src/ui/session_controller.cpp` (read from it)
+- Test: new `firmware/tests/host/session/live_state_test.cpp`, `session_rules_test.cpp`
+
+**Interfaces:**
+- Produces:
+
+```cpp
+namespace session {
+struct LiveState {   // the spec's fields; also what a parsed `live` message becomes (Task 10)
+  std::string db_id; int64_t change_no = 0;
+  struct Session { journal::RecordId id; std::vector<journal::RecordId> twins; std::optional<journal::RecordId> routine_id;
+                   int32_t variant_index = -1; int64_t started_at_ms = 0, ends_at_ms = 0;
+                   journal::RecordId last_set_id, last_exercise_id; int64_t last_logged_at_ms = 0;
+                   std::optional<journal::RecordId> rest_set_id; int64_t rest_ends_at_ms = 0, rest_total_ms = 0;
+                   std::optional<journal::RecordId> next_exercise_id; int32_t next_set_no = 0; };
+  std::optional<Session> session;
+};
+// L1–L7 over the board's records (the history state's sets, sessions, rest changes, routines, exercises, settings).
+LiveState decide_live_state(const DecideInput& input, int64_t now_ms);
+struct NextRow { journal::RecordId exercise_id; int32_t done = 0; int32_t sets = 0; bool is_hidden = false; };
+std::optional<journal::RecordId> find_next_exercise(std::span<const NextRow> rows, const journal::RecordId& last_exercise_id);
+// L1's joining: the live session's id when its routine is `routine_id` (nullopt matches nullopt), else that routine's
+// running session, else nullopt (a new session).
+std::optional<journal::RecordId> find_session_to_join(const std::optional<LiveState::Session>& live,
+    const std::optional<journal::RecordId>& running_of_routine, const std::optional<journal::RecordId>& routine_id);
+}
+```
+
+  `DecideInput` holds spans of the decoded records (pure: `session` cannot include `history`); `app` builds it from
+  `TrainingState`.
+
+- [ ] **Step 1: Failing tests:** `"live state: the protocol fixture's state cases"` (each world decoded and decided;
+  the whole session object compared); `"… twin cases"`, `"… next cases"`, `"… join cases"`.
+- [ ] **Step 2: Run, expect FAIL:** `-tc='live state*,session rules*'`
+- [ ] **Step 3: Implement**; `find_running_rest`, `RestAlarmWatch` and `SessionController::get_rest_end_ms` read from
+  `decide_live_state` (one path).
+- [ ] **Step 4: Run, expect PASS**, then `-tc='*rest*,session*,running rest*'` and `check_purity.py`.
+- [ ] **Step 5: Commit** `feat(firmware): the live state decision, as the server decides it`
+
+### Task 8: Board: `+1 MIN` writes a rest change
+
+**Files:**
+- Modify: `history/.../training_store.h/.cpp` (`add_rest_change`; `set_session_rest` removed),
+  `session/.../rest_timer.h/.cpp` (`add_rest_step` removed), `app/src/service/rest_minute.cpp`,
+  `app/include/app/service/rest_minute.h`, `docs/features/session.md`
+- Test: `firmware/tests/host/history/training_store_test.cpp`, `app/session_controller_test.cpp`,
+  `app/rest_alarm_watch_test.cpp`
 
 **Interfaces:**
 - Produces: `void TrainingStore::add_rest_change(const journal::RecordId& session_id, const journal::RecordId& set_id,
   int32_t add_ms, journal::RecordTime now, Done on_done);` (own record, new id, `AppendKind::set`).
+  `RestMinute::tap(const journal::RecordId& session_id, const journal::RecordId& set_id, journal::RecordTime now, Done)`
+  takes the rest **as shown** (the session screen passes its shown state's `rest_set_id`; Task 11 makes that the
+  server's when online).
 
-- [ ] **Step 1: Failing tests:** `"session: +1 MIN writes one rest change and no session version"` (readout +60 s);
-  `"session: +1 MIN during a write is written once when it ends, and dropped after another set"` (Review Focus 4);
-  `"rest alarm watch: a pulled rest change moves the end"`.
+- [ ] **Step 1: Failing tests:** `"session: +1 MIN writes one rest change naming the shown set and no session
+  version"`; `"session: +1 MIN during a write is written once when it ends, and dropped after another set"`; `"rest
+  alarm watch: a pulled rest change moves the end"`.
 - [ ] **Step 2: Run, expect FAIL:** `-tc='session:*,rest alarm watch*,training store*'`
-- [ ] **Step 3: Implement**; `RestMinute::write` calls `add_rest_change(…, session::kRestStepS * 1000, …)`.
+- [ ] **Step 3: Implement.**
 - [ ] **Step 4: Run, expect PASS**, then `-tc='*rest*'`.
-- [ ] **Step 5: Commit** `feat(firmware): +1 MIN writes a rest_change`
+- [ ] **Step 5: Commit** `feat(firmware): +1 MIN writes a rest_change for the rest on screen`
 
-### Task 7: Board: clock filter, push delay, the second's turn
+### Task 9: Board: clock filter, push at once, the second's turn
 
 **Files:**
 - Modify: `firmware/components/local_time/include/local_time/service/clock_service.h`, `src/service/clock_service.cpp`;
-  `firmware/components/sync/include/sync/model/sync_rules.h` (`kOwnWritePushMs` 200); `session/.../rest_timer.h/.cpp`
+  `firmware/components/sync/include/sync/model/sync_rules.h` (`kOwnWritePushMs` 0) and `src/service/sync_service.cpp`
+  (an own write during a running cycle runs one more cycle right after it); `session/.../rest_timer.h/.cpp`
   (`get_rest_tick_ms`); `app/src/ui/session_controller.cpp` (`post_tick`); `docs/features/sync.md`; GLOSSARY "Sync
-  cycle" ("200 ms after the device writes its own records")
-- Test: `firmware/tests/host/local_time/clock_service_test.cpp`, the `firmware/tests/host/sync/` case that expects the
-  push at 1000 ms, `session/rest_timer_test.cpp`
+  cycle" ("at once after the device writes its own records")
+- Test: `firmware/tests/host/local_time/clock_service_test.cpp`, `firmware/tests/host/sync/sync_service_test.cpp`,
+  `session/rest_timer_test.cpp`
 
 **Interfaces:**
 - Produces: `uint32_t session::get_rest_tick_ms(int64_t ends_at_ms, int64_t now_ms);` →
@@ -287,65 +343,88 @@ LiveState compute_live_state(const history::TrainingState& state, int64_t now_ms
 
 - [ ] **Step 1: Failing tests:** `"clock: the server's best sample sets a clock 120 ms off"` (round trips 200, 40, 150;
   the 40 ms one used, carried by uptime); `"clock: a clock 40 ms off the best sample is left alone"`; `"clock: only
-  slow server samples set nothing"` (five at 500 ms, 2 s off; Review Focus 5); `"clock: the best of the last five, not
-  of all"`; SNTP still 1000 ms; `"rest tick: waits until just after the turn of the second"` (61 250 → 265; 61 000 →
-  1015; −1 300 → 715); the push expected at 200 ms.
+  slow server samples set nothing"` (Review Focus 5); `"clock: the best of the last five, not of all"`; SNTP still
+  1000 ms; `"rest tick: waits until just after the turn of the second"` (61 250 → 265; 61 000 → 1015; −1 300 → 715);
+  `"sync: an own write pushes at once"`; `"sync: an own write during a push goes in the next push, right after"`.
 - [ ] **Step 2: Run, expect FAIL:** `-tc='clock*,rest tick*,sync*'`
 - [ ] **Step 3: Implement.** The SNTP bound and server-proof checks stay, on each sample; a new server database clears
   the ring; `offer_time` uses 50 ms for `ClockSetBy::workout_server`, 1000 ms for the rest.
 - [ ] **Step 4: Run, expect PASS.**
-- [ ] **Step 5: Commit** `feat(firmware): board clock within 50 ms of the server, push in 200 ms, tick on the second`
+- [ ] **Step 5: Commit** `feat(firmware): board clock within 50 ms of the server, push at once, tick on the second`
 
-### Task 8: Board: take the server's live state
+### Task 10: Board: the `live` message and the confirmed change number
 
 **Files:**
 - Modify: `firmware/components/sync/include/sync/model/changes_message.h`, `src/model/changes_message.cpp`
-  (`parse_live_message`, ≤ 1024 bytes), `sync/include/sync/service/changes_channel.h`, `src/service/changes_channel.cpp`
-  (the URL asks `?live=1`; a `live` message goes to `on_live`), `sync/src/service/sync_service.cpp` and
-  `sync/include/sync/model/sync_wire.h` (the push reply's `change_no` kept as the confirmed change number)
-- Create: `firmware/components/app/include/app/service/shown_live_state.h`, `app/src/service/shown_live_state.cpp`
-- Modify: `firmware/components/app/src/ui/app_controller.cpp` (wires it; `RestAlarmWatch`, HOME and the session screen
-  read the shown state), `app/src/ui/session_controller.cpp` (`log_set` joins the shown session's id), `docs/features/sync.md`,
-  `docs/features/session.md`
-- Test: `firmware/tests/host/sync/changes_channel_test.cpp`, new `firmware/tests/host/app/shown_live_state_test.cpp`,
-  `app/session_controller_test.cpp`
+  (`parse_live_message`, ≤ 1024 bytes); `sync/include/sync/service/changes_channel.h`, `src/service/changes_channel.cpp`
+  (the URL asks `?live=1`; a `live` message goes to `on_live`); `sync/include/sync/model/sync_wire.h`,
+  `src/service/sync_service.cpp` (the push reply's `change_no` → `on_confirmed(change_no, is_outbox_empty)`; reset to 0
+  on a database change); `docs/features/sync.md`
+- Test: `firmware/tests/host/sync/changes_channel_test.cpp`, `sync_wire_test.cpp`, `sync_service_test.cpp`
 
 **Interfaces:**
-- Consumes: Task 5's `app::LiveState`, `compute_live_state`.
+- Consumes: Task 7's `session::LiveState`.
+- Produces: `std::optional<session::LiveState> server_sync::parse_live_message(std::string_view text);`
+  `ChangesChannel::on_live` (`std::function<void(session::LiveState)>`), `ChangesChannel::on_open_changed`
+  (`std::function<void(bool)>`), `SyncService::on_confirmed` (`std::function<void(int64_t change_no, bool
+  is_outbox_empty)>`).
+
+- [ ] **Step 1: Failing tests:** `"changes channel: asks for live and hands a live message on"`; `"… a live message over
+  1 KiB is dropped"`; `"… a changes message still pulls"`; `"sync wire: the push reply's change_no"`; `"sync: the
+  confirmed change number resets on a database change"`.
+- [ ] **Step 2: Run, expect FAIL:** `-tc='changes channel*,sync wire*,sync:*'`
+- [ ] **Step 3: Implement.**
+- [ ] **Step 4: Run, expect PASS**, then `check_purity.py`.
+- [ ] **Step 5: Commit** `feat(firmware): the board reads live messages and its confirmed change number`
+
+### Task 11: Board: show the server's state with its own pending taps on top
+
+**Files:**
+- Create: `firmware/components/app/include/app/service/shown_live_state.h`, `app/src/service/shown_live_state.cpp`
+- Modify: `firmware/components/app/src/ui/app_controller.cpp` (wires channel, sync and store into it; `RestAlarmWatch`,
+  HOME and the session screen read the shown state), `app/src/ui/session_controller.cpp` (`+1 MIN` and LOG SET act on
+  the shown state; LOG SET joins by `find_session_to_join`), `docs/features/sync.md`, `docs/features/session.md`
+- Test: new `firmware/tests/host/app/shown_live_state_test.cpp`, `app/session_controller_test.cpp`
+
+**Interfaces:**
+- Consumes: Tasks 7 and 10.
 - Produces:
 
 ```cpp
-namespace server_sync { std::optional<app::LiveState> parse_live_message(std::string_view text); }
 namespace app {
 class ShownLiveState {        // main loop only
  public:
-  void on_live(LiveState server);                   // a `live` message
-  void on_channel(bool is_open);                    // dropped: the server's state no longer counts
+  void on_live(session::LiveState server);          // ignored when its db_id is not the paired database's
+  void on_channel(bool is_open);
   void on_confirmed(int64_t change_no, bool is_outbox_empty);
-  // The server's state when caught up (spec "Devices"), else compute_live_state(state, now_ms).
-  const LiveState& get(const history::TrainingState& state, int64_t now_ms);
-  bool is_server() const;
+  // Online: the live state with the pending own writes on top (spec "Devices"); offline: decide_live_state.
+  const session::LiveState& get(const history::TrainingState& state, int64_t now_ms);
+  bool is_online() const;
   std::function<void()> on_changed;                 // the shown state may have changed: redraw
 };
 }
 ```
 
-  (`parse_live_message` lives in `sync` but `app::LiveState` in `app`: if the purity check forbids that direction,
-  move `LiveState` to `session/model/live_state.h` and keep `compute_live_state` in `app`.)
+  Pending own writes: the store's own records not yet acknowledged, plus acknowledged ones while the last `live`
+  `change_no` is below the confirmed number. The prediction follows the spec's four cases.
 
 - [ ] **Step 1: Failing tests**
-  - `"changes channel: asks for live and hands a live message on"`; `"… a live message over 1 KiB is dropped"`.
-  - `"shown live state: the server's when caught up"`; `"… its own right after a tap, until the push is confirmed and
-    a live message has caught up"` (Review Focus 2); `"… its own when the channel drops"`.
-  - `"shown live state: an offline board's newer set moves the server's rest; with an older set the board snaps to
-    the server's"` (Review Focus 3, through a fake push and a `live` message).
-  - `"session: a set logged while online joins the canonical session"` (Review Focus 1).
-- [ ] **Step 2: Run, expect FAIL:** `-tc='changes channel*,shown live state*,session:*'`
+  - `"shown live state: online, the live state"`; `"… offline, its own decision"`; `"… a live message of another
+    database is ignored"`.
+  - `"shown live state: a pending +1 MIN adds to the live rest"`; `"… a pending own set replaces last set, rest and
+    next"`; `"… plain live once confirmed and caught up"`.
+  - `"session: +1 MIN right after a live message, before its pull, names the live set and does not flash back"`
+    (Review Focus 2).
+  - `"shown live state: an offline board's newer set moves the server's rest; with an older set the board snaps to the
+    server's"` (Review Focus 3).
+  - `"session: a set of the live session's routine joins the canonical session; a set of another routine starts its
+    own"` (Review Focus 1).
+- [ ] **Step 2: Run, expect FAIL:** `-tc='shown live state*,session:*'`
 - [ ] **Step 3: Implement**; `on_changed` posts the same redraw as `post_training_change(0)`.
 - [ ] **Step 4: Run, expect PASS**, then `-tc='*rest*,app*,sync*'` and `check_purity.py`.
-- [ ] **Step 5: Commit** `feat(firmware): the board shows the server's live state when caught up, its own otherwise`
+- [ ] **Step 5: Commit** `feat(firmware): the board shows the server's live state with its own taps on top`
 
-### Task 9: Board: the session screen follows
+### Task 12: Board: the session screen follows
 
 **Files:**
 - Modify: `firmware/components/app/src/ui/session_controller.h/.cpp` (`refresh()`, `is_variant_write_pending_`,
@@ -354,26 +433,27 @@ class ShownLiveState {        // main loop only
 - Test: `firmware/tests/host/app/session_controller_test.cpp`
 
 **Interfaces:**
-- Produces: `void SessionController::refresh();` — takes the shown state's variant unless `is_variant_write_pending_`;
-  moves the selection by the rule below; refreshes the media bar; `update()`.
+- Produces: `void SessionController::refresh();` — takes the shown variant unless `is_variant_write_pending_`; moves
+  the selection by the rule below; ends the screen at the shown `ends_at_ms`; refreshes the media bar; `update()`.
 
 - [ ] **Step 1: Failing tests:** `"session: a pulled set shows without a tap, with no rest showing"`; `"session: the
-  shown variant switches the open screen"`; `"… not during an own variant write"`; `"session: a later set from
-  another device moves the selection to next"` (A shown; B 2 of 3 → B; B done → the first open row); `"… also on an
-  exercise with rest 0"`; `"session: an undo here does not move the selection"`; `"session: opening does not move
-  it"`; `"session: an own set leaves it"`; typed values stay after a move.
+  shown variant switches the open screen"`; `"… not during an own variant write"`; `"session: a later set from another
+  device moves the selection to next"` (A shown; B 2 of 3 → B; B done → the first open row); `"… also on an exercise
+  with rest 0"`; `"session: an undo here does not move the selection"`; `"session: opening does not move it"`;
+  `"session: an own set leaves it"`; typed values stay after a move; `"session: the screen ends at the shown
+  ends_at_ms"`.
 - [ ] **Step 2: Run, expect FAIL:** `-tc='session:*'`
 - [ ] **Step 3: Implement.** `last_seen_` = (`last_logged_at_ms`, `last_set_id`) of the shown state, seeded in `open()`
-  without moving; in `refresh()`, a later last set that is pulled (`seq == 0` in the store, or not in it yet) sets
+  without moving; in `refresh()`, a later last set not logged here (pulled, `seq == 0`, or not in the store yet) sets
   `selected_` to `next_exercise_id` when there is one; `last_seen_` takes any later one.
 - [ ] **Step 4: Run, expect PASS** with `-tc='session:*,app*'`.
-- [ ] **Step 5: Commit** `feat(firmware): the session screen follows the shown state: redraw, variant, next exercise`
+- [ ] **Step 5: Commit** `feat(firmware): the session screen follows the shown state: redraw, variant, next, end`
 
-### Task 10: Web model: rest changes and the rules
+### Task 13: Web model: rest changes and the whole decision
 
 **Files:**
 - Modify: `server/web/src/model/records.ts` (`RestChange`, `parseRecord`), `model/replica.ts` (`Snapshot.restChanges`),
-  `model/session.ts` (`restEndMs`, `setsOf` by id, `restOf`, `nextExerciseId`, `twinsOf`, `liveStateOf`),
+  `model/session.ts` (`restEndMs`, `setsOf` by id, `restOf`, `nextExerciseId`, `sessionToJoin`, `liveStateOf`),
   `app/pages/session/useSessionModel.ts` (callers)
 - Test: `server/web/src/model/session.test.ts`, `model/records.test.ts`
 
@@ -382,29 +462,32 @@ class ShownLiveState {        // main loop only
 
 ```ts
 export interface RestChange extends Base { sessionId: string; setId: string; addMs: number }
-export interface LiveState {               // the `live` message's shape, camel-cased (Task 12 parses into it)
-  changeNo: number;
+export interface LiveState {               // the `live` message, camel-cased (Task 15 parses into it)
+  dbId: string; changeNo: number;
   session: null | { id: string; twins: string[]; routineId: string | null; variant: number | null;
     startedAtMs: number; endsAtMs: number; lastSet: { id: string; exerciseId: string; loggedAtMs: number };
     rest: null | { setId: string; endsAtMs: number; totalMs: number };
     next: null | { exerciseId: string; setNo: number } };
 }
-export function liveStateOf(s: Snapshot, nowMs: number): LiveState;   // L1–L7, as the server
-export function restEndMs(session: Session, last: LoggedSet, restS: number, changes: RestChange[]): number;
+export function liveStateOf(s: Snapshot, nowMs: number): LiveState['session'];   // L1–L7, as the server
+export function restEndMs(last: LoggedSet, ownSession: Session, restS: number, changes: RestChange[]): number;
 export function restOf(s: Snapshot, routine: Routine | null, variantIndex: number, exerciseId: string): number;
 export function nextExerciseId(rows: Array<{exerciseId: string; done: number; sets: number; hidden: boolean}>,
                                lastExerciseId: string): string | null;
+export function sessionToJoin(live: LiveState['session'], runningOfRoutine: string | null,
+                              routineId: string | null): string | null;   // null: a new session
 ```
 
-- [ ] **Step 1: Failing tests:** `live state: the protocol fixture's <end|order|next|twin> cases` through `liveStateOf`
-  (fixture at `resolve(process.cwd(), '../../protocol/fixtures/live-state.json')`); `rest view: the readout cases`;
-  `restOf: a hidden exercise keeps its routine entry's rest`; `parseRecord: a rest_change` (and null without `add_ms`).
+- [ ] **Step 1: Failing tests:** `live state: the protocol fixture's state cases` (fixture at
+  `resolve(process.cwd(), '../../protocol/fixtures/live-state.json')`, whole session compared); `… end, order, next,
+  twin and join cases`; `rest view: the readout cases`; `restOf: a hidden exercise keeps its routine entry's rest`;
+  `parseRecord: a rest_change` (and null without `add_ms`).
 - [ ] **Step 2: Run, expect FAIL:** `cd server/web && TZ=Europe/Stockholm npx vitest run src/model/session.test.ts src/model/records.test.ts`
 - [ ] **Step 3: Implement.**
 - [ ] **Step 4: Run, expect PASS**, then `npm run check`.
-- [ ] **Step 5: Commit** `feat(web): rest_change records and the live state rules, as the server decides them`
+- [ ] **Step 5: Commit** `feat(web): rest_change records and the live state decision, as the server decides it`
 
-### Task 11: Web: `+1 MIN` writes a rest change; redraw after the turn
+### Task 14: Web: `+1 MIN` writes a rest change; redraw after the turn
 
 **Files:**
 - Modify: `server/web/src/model/localStore.ts` and `model/session.ts` (kind `'rest_change'`),
@@ -414,7 +497,7 @@ export function nextExerciseId(rows: Array<{exerciseId: string; done: number; se
 
 **Interfaces:**
 - Produces: `addRestMinute()` enqueues one write `{id: newId(), kind: 'rest_change', patch: {session_id, set_id:
-  rest.setId, add_ms: 60000}}`; no session write.
+  rest.setId, add_ms: 60000}}` for the rest on screen; no session write.
 
 - [ ] **Step 1: Failing tests:** `+1 MIN enqueues one rest change and no session write`; `+1 MIN offline shows at
   once`; `a pulled rest change moves the readout`; `RestBlock redraws 15 ms after the turn` (61 000 left → +1015 ms).
@@ -423,33 +506,36 @@ export function nextExerciseId(rows: Array<{exerciseId: string; done: number; se
 - [ ] **Step 4: Run, expect PASS**, then `npm run check`.
 - [ ] **Step 5: Commit** `feat(web): +1 MIN writes a rest_change; the countdown redraws just after the turn`
 
-### Task 12: Web: take the server's live state
+### Task 15: Web: show the server's state with the page's pending taps on top
 
 **Files:**
-- Modify: `server/web/src/api/stream.ts` (`?live=1`; parse `live`), `model/ReplicaProvider.tsx` (holds the last
-  `live` message; `useShownLiveState()`), `model/outbox.ts` (the newest confirmed `change_no`),
-  `app/pages/session/useSessionModel.ts` (rest, session to join and `ends_at` from the shown state),
+- Modify: `server/web/src/api/stream.ts` (`?live=1`; parse `live`), `model/localStore.ts` and `model/outbox.ts` (the
+  newest confirmed `change_no` in the shared `meta` store, written in the same transaction as `removePending`; reset on
+  a new `db_id`), `model/ReplicaProvider.tsx` (holds the last `live` message; `useShownLiveState()`),
+  `app/pages/session/useSessionModel.ts` (rest, session to join and `endsAt` from the shown state; taps act on it),
   `app/useRunningSession.ts` (the session pill from the shown state), `docs/features/web-session.md`,
   `docs/features/web-app.md`
-- Test: `api/stream.test.ts` (or the existing stream tests), `model/ReplicaProvider.test.tsx`,
-  `app/pages/session/SessionPage.test.tsx`
+- Test: `model/outbox.test.ts`, `model/ReplicaProvider.test.tsx`, `app/pages/session/SessionPage.test.tsx`
 
 **Interfaces:**
-- Consumes: Task 10's `LiveState`, `liveStateOf`.
-- Produces: `export function useShownLiveState(): { state: LiveState; fromServer: boolean }` — the server's when the
-  stream is open, a `live` message has come, the web outbox is empty and its `changeNo` ≥ the newest confirmed one;
-  else `liveStateOf(snapshot, serverNow())`.
+- Consumes: Task 13.
+- Produces: `export function useShownLiveState(): { session: LiveState['session']; online: boolean }` — online (stream
+  open, a `live` message of the replica's `db_id`): the `live` state with the shared outbox's pending writes on top;
+  offline: `liveStateOf(snapshot, serverNow())`. `outbox.confirmedChangeNo(): Promise<number>` and a subscription.
 
-- [ ] **Step 1: Failing tests:** `the stream asks for live and parses a live message`; `shown state: the server's when
-  caught up`; `… the page's own after LOG SET until confirmed and caught up` (Review Focus 2); `… its own when the
-  stream drops`; `a set logged while the server's state names a canonical session joins it` (Review Focus 1);
-  `the countdown follows a live message from the board without a pull`.
-- [ ] **Step 2: Run, expect FAIL:** `cd server/web && TZ=Europe/Stockholm npx vitest run src/model/ReplicaProvider.test.tsx src/app/pages/session/SessionPage.test.tsx`
+- [ ] **Step 1: Failing tests:** `the stream asks for live and parses a live message`; `the confirmed change number is
+  shared by two tabs` (two outbox instances on one fake IndexedDB: one sends the other's write, both read the number);
+  `shown state: the live state online, the page's own offline`; `a live message of another db_id is ignored`;
+  `LOG SET right after a live message, before its pull, shows the new set's rest without flashing back` (Review
+  Focus 2); `a set of the live session's routine joins the canonical session; another routine starts its own` (Review
+  Focus 1); `the countdown follows a live message from the board without a pull`; `the pill ends at endsAt by server
+  time`.
+- [ ] **Step 2: Run, expect FAIL:** `cd server/web && TZ=Europe/Stockholm npx vitest run src/model/outbox.test.ts src/model/ReplicaProvider.test.tsx src/app/pages/session/SessionPage.test.tsx`
 - [ ] **Step 3: Implement.**
 - [ ] **Step 4: Run, expect PASS**, then `npm run check` and `npx playwright test -c e2e/playwright.config.ts e2e/session.spec.ts`.
-- [ ] **Step 5: Commit** `feat(web): the session page shows the server's live state when caught up, its own otherwise`
+- [ ] **Step 5: Commit** `feat(web): the session page shows the server's live state with its own taps on top`
 
-### Task 13: Web: the session page follows a later set logged elsewhere
+### Task 16: Web: the session page follows a later set logged elsewhere
 
 **Files:**
 - Modify: `server/web/src/app/pages/session/useSessionModel.ts` (enqueued ids; `lastSeen`; the effect),
@@ -457,12 +543,12 @@ export function nextExerciseId(rows: Array<{exerciseId: string; done: number; se
 - Test: `app/pages/session/SessionPage.test.tsx`
 
 - [ ] **Step 1: Failing tests:** `a later set logged on the board moves the selection to next` (typed weight of A kept);
-  `an undo here does not move it`; `the first load does not`; `a reload does not`; `a set logged here keeps the
-  page's own rule` (F10 and `keptByUndo` hold).
+  `a set logged in another tab of this browser moves it too`; `an undo here does not move it`; `the first load does
+  not`; `a reload does not`; `a set logged here keeps the page's own rule` (F10 and `keptByUndo` hold).
 - [ ] **Step 2: Run, expect FAIL:** `cd server/web && TZ=Europe/Stockholm npx vitest run src/app/pages/session/SessionPage.test.tsx`
 - [ ] **Step 3: Implement.** `write()` adds each enqueued id to a `useRef<Set<string>>`; `lastSeen` holds
-  (`loggedAtMs`, id) of the shown state's `lastSet`, seeded on the first render with `ready`, without moving; when the
-  shown `lastSet` is later and not enqueued here: `setTappedId(next.exerciseId)`, `setKeptByUndo(false)`; `lastSeen`
+  (`loggedAtMs`, id) of the shown `lastSet`, seeded on the first render with `ready`, without moving; when the shown
+  `lastSet` is later and not enqueued by this page: `setTappedId(next.exerciseId)`, `setKeptByUndo(false)`; `lastSeen`
   takes any later one.
 - [ ] **Step 4: Run, expect PASS**, then `npm run check`.
 - [ ] **Step 5: Commit** `feat(web): a set logged on another device moves the session page to what comes next`
