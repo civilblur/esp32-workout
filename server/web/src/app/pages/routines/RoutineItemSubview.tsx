@@ -50,6 +50,7 @@ export function RoutineItemSubview({ draft, snapshot, row, tried, onChange, onEx
     [lessLabel, moreLabel]: [string, string],
     format?: (value: number) => string,
     parse?: (text: string) => number | null,
+    entryHint?: string,
   ) => (
     <Group label={label}>
       <SbStepper
@@ -62,6 +63,7 @@ export function RoutineItemSubview({ draft, snapshot, row, tried, onChange, onEx
         format={format}
         parse={parse}
         inputMode="numeric"
+        entryHint={entryHint}
         size="lg"
         lessLabel={lessLabel}
         moreLabel={moreLabel}
@@ -81,7 +83,15 @@ export function RoutineItemSubview({ draft, snapshot, row, tried, onChange, onEx
     >
       {number('sets', words.sets, [1, MAX_SETS, 1], [words.setsLess, words.setsMore])}
       {number('reps', words.reps, [1, MAX_REPS, 1], [words.repsLess, words.repsMore])}
-      {number('restS', words.rest, [0, MAX_REST_S, REST_STEP_S], [copy.exercises.restShorter, copy.exercises.restLonger], formatRest, parseRest)}
+      {number(
+        'restS',
+        words.rest,
+        [0, MAX_REST_S, REST_STEP_S],
+        [copy.exercises.restShorter, copy.exercises.restLonger],
+        formatRest,
+        parseRest,
+        copy.exercises.restTyped,
+      )}
       <SbDivider />
       <SbText variant="body" tone="description">
         {words.appliesEverywhere}

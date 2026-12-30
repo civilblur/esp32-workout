@@ -33,8 +33,9 @@
 - While writes wait to be sent, the browser asks before a reload or a close (not when a worker serves the page and the
   outbox is on disk), and where no worker keeps the app the offline banner says "Offline: N changes waiting. Keep this
   page open until they are sent." (F03).
-- An editor's SAVE with the server gone says "Not saved: offline. Keep this page open and it will save when the server is back.", keeps the draft and
-  saves it once the server answers (Settings, Equipment, Exercises, routine editor, rotation; F08).
+- An editor's SAVE with the server gone says "Not saved: offline. Keep this page open and it will save when the server
+  is back.", keeps the draft and saves it once the server answers (Settings, Equipment, Exercises, routine editor,
+  rotation; F08).
 - Settings → HOME ASSISTANT → MEDIA → VOLUME LEVEL (GLOSSARY "Volume level", owner 2026-12-29/30): the entity whose
   level the media bar's volume shows; a slide still sets the VOLUME CONTROL. Empty: `Same as volume control`.
   `HaSettings.mediaVolumeLevel` (`media_volume_level`), `MediaEntities.level`.
@@ -303,6 +304,23 @@
 - Settings' conflict line names what the other side set: "WEEKLY TARGET (DAYS) is now 7" (F17).
 - "Can't reach the server." comes within a moment of the stream ending (was 10–15 s) and goes within 2 s of the
   server's return (was about 15 s): a visible tab asks every 2 s while offline, never while hidden (F18).
+- A server whose address can't be reached no longer stacks pulls: no probe starts while one is out, asks made while a
+  refresh waits join it (one pull on the return, not a backlog), and the records and stats requests turn offline after
+  8 s (`REPLY_TIMEOUT_MS`), so an editor's SAVE says "Not saved: offline" instead of spinning (review I1). While
+  offline, Dashboard and Stats ask the server again only once it answers, and work out the replica's numbers again
+  only when it changes (review M7).
+- Session detail: HIDE on a set in the middle renumbers no other row (a hidden set keeps its place, unless it was
+  undone and logged again) (review M1).
+- A typed rest shows what it will be stored as before it is taken ("130 → 2:15"), and "Plain digits are seconds" before
+  it is a number: the phone's number pad has no ":". Any typed stepper value the bounds or steps change shows the same
+  line (review M2).
+- A stepper's button: Enter or Space after a hold the finger slid off steps again (was dropped once), and a stepper
+  made unavailable mid-hold stops repeating (review M3, M4).
+- Equipment: an offline SAVE with nothing left to save (the value put back meanwhile) no longer leaves "Not saved:
+  offline" up (review M5).
+- With a worker, the reload question is dropped only once the worker's cache holds the page and its scripts and
+  styles, not as soon as the worker is in control (the second load) (review M8).
+- The rest's kept tap-line room stays after +1 MIN (review M9).
 - Home Assistant screens after the visual review (plan 6e): the media bar measures its trigger buttons as drawn
   (hidden), so SHUFFLE PLAYLIST fits beside the song at 1280 px; More music controls closes on any press outside it,
   the rest of the bar too, and after any trigger runs. A switched-off select shows its value in description (AA),

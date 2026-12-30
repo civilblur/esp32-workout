@@ -138,6 +138,9 @@ test('the tap that turns sound on also does what it hit, and nothing under the f
   // The line is still there, unseen: a phone's tap lands where the finger went down, so nothing may move up under it.
   expect(screen.getByText(copy.session.tapForAlarm)).toBe(hint);
   expect(hint).toHaveClass('invisible');
+  // +1 MIN moves the end, not the rest: the room stays (review M9).
+  await user.click(screen.getByRole('button', { name: words.addMinuteLabel(2) }));
+  expect(screen.getByText(copy.session.tapForAlarm)).toBe(hint);
   // The next rest has no tap line to keep.
   await user.click(logButton(2));
   expect(timer()).toHaveTextContent('1:30');

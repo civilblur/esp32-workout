@@ -243,9 +243,70 @@ describe('a held button repeats as the board does', () => {
     act(() => vi.advanceTimersByTime(SB_STEPPER_HOLD_MS + 5 * SB_STEPPER_REPEAT_MS));
     expect(onValueChange).toHaveBeenCalledTimes(1);
   });
+  test('after a hold the pointer left, Enter on the button still steps (review M3)', () => {
+    const onValueChange = vi.fn();
+    render(<Held initial={0} min={0} max={100} onValueChange={onValueChange} />);
+    const more = screen.getByRole('button', { name: 'More' });
+    fireEvent.pointerDown(more, { button: 0 });
+    act(() => vi.advanceTimersByTime(SB_STEPPER_HOLD_MS));
+    fireEvent.pointerLeave(more);
+    expect(onValueChange).toHaveBeenLastCalledWith(1);
+    // A key's click: keydown, then the click the browser makes of it.
+    fireEvent.keyDown(more, { key: 'Enter' });
+    fireEvent.click(more);
+    expect(onValueChange).toHaveBeenLastCalledWith(2);
+  });
+
+  test('made unavailable mid-hold, it stops repeating (review M4)', () => {
+    const onValueChange = vi.fn();
+    const { rerender } = render(<Held initial={0} min={0} max={100} onValueChange={onValueChange} />);
+    const more = screen.getByRole('button', { name: 'More' });
+    fireEvent.pointerDown(more, { button: 0 });
+    act(() => vi.advanceTimersByTime(SB_STEPPER_HOLD_MS + 2 * SB_STEPPER_REPEAT_MS));
+    expect(onValueChange).toHaveBeenCalledTimes(3);
+    rerender(<Held initial={0} min={0} max={100} onValueChange={onValueChange} disabled />);
+    rerender(<Held initial={0} min={0} max={100} onValueChange={onValueChange} />);
+    act(() => vi.advanceTimersByTime(10 * SB_STEPPER_REPEAT_MS));
+    expect(onValueChange).toHaveBeenCalledTimes(3);
+  });
 });
 
 describe('a tap on the value types a number', () => {
+  test('while typed, a line says how to type it, then what it will be stored as (review M2)', async () => {
+    const onValueChange = vi.fn();
+    const rest = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+    render(
+      <Held
+        initial={90}
+        min={0}
+        max={600}
+        step={15}
+        format={rest}
+        parse={(text) => (/^\d+$/.test(text) ? Number(text) : null)}
+        entryHint="Plain digits are seconds"
+        onValueChange={onValueChange}
+      />,
+    );
+    await userEvent.click(screen.getByRole('spinbutton'));
+    const field = screen.getByRole('textbox', { name: 'Weekly target' });
+    // "1:30" is no number for this parse: the hint.
+    expect(field).toHaveAccessibleDescription('Plain digits are seconds');
+    await userEvent.keyboard('{Control>}a{/Control}130');
+    expect(field).toHaveAccessibleDescription('130 → 2:15');
+    await userEvent.keyboard('{Enter}');
+    expect(onValueChange).toHaveBeenLastCalledWith(135);
+    expect(screen.queryByText('130 → 2:15')).toBeNull();
+  });
+
+  test('a typed number stored as typed has no line', async () => {
+    render(<Held initial={3} min={1} max={7} />);
+    await userEvent.click(screen.getByRole('spinbutton'));
+    await userEvent.keyboard('{Control>}a{/Control}5');
+    expect(screen.getByRole('textbox')).not.toHaveAttribute('aria-describedby');
+    await userEvent.keyboard('{Control>}a{/Control}9');
+    expect(screen.getByRole('textbox')).toHaveAccessibleDescription('9 → 7');
+  });
+
   test('a number keyboard opens with the value selected; Enter takes it', async () => {
     const onValueChange = vi.fn();
     render(<Held initial={3} min={1} max={7} onValueChange={onValueChange} />);

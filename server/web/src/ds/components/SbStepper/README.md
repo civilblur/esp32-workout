@@ -25,6 +25,9 @@ A number with − and +. Layer: composites.
   `parse` reads the text in the shown unit (`parseKg`: `"80"` → `80000` g); without it a plain number, point or comma.
   The number is kept within `min` and `max` and put on the steps' grid (from `min`); with `stepTo` only bounded. Enter
   on text that is no number keeps the field open, marked `aria-invalid`, its text selected; leaving it changes nothing.
+  While typed, a line under the field (over what lies below, so nothing moves) says what the number will be stored as
+  where that differs from the text ("130 → 2:15", "9 → 7"); before the text is a number it shows `entryHint` (the rest:
+  "Plain digits are seconds"). A key's click on a button always steps; a stepper made `disabled` mid-hold stops.
 - `xl` steps a long figure down so it stays between the buttons, as the board's stepper does: 40 px up to 4 characters,
   32 px for 5, then the plain title; a typed text by its own length.
 - Keyboard: the value is a `spinbutton` (↑ ↓, PageUp and PageDown for ten steps, Home, End). At a bound a button is `aria-disabled` and keeps the focus.

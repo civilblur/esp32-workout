@@ -62,6 +62,7 @@ function Form({ snapshot, draft, record, errors, problem, onChange, onDelete, wi
         format={formatRest}
         parse={parseRest}
         inputMode="numeric"
+        entryHint={words.restTyped}
         size={wide ? 'md' : 'lg'}
         lessLabel={words.restShorter}
         moreLabel={words.restLonger}

@@ -4,7 +4,7 @@
  * session come from the replica; the counts from the server's stats, or the replica's own while they can't be read
  * (F04).
  */
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 
 import type { TrainingDaysReply } from '../../api/types';
 import {
@@ -55,19 +55,27 @@ function useTrainingDays() {
 
   useEffect(() => {
     let asked = 0;
+    let failed = false;
     const read = () => {
       const turn = ++asked;
       void api.trainingDays({ range: 'all', today: localDay(now()) }).then(
         (reply) => {
-          if (turn === asked) setState({ reply, failed: false });
+          if (turn !== asked) return;
+          failed = false;
+          setState({ reply, failed: false });
         },
         () => {
-          if (turn === asked) setState((held) => ({ reply: held.reply, failed: true }));
+          if (turn !== asked) return;
+          failed = true;
+          setState((held) => (held.failed ? held : { reply: held.reply, failed: true }));
         },
       );
     };
     read();
-    const stop = replica.subscribeExchanges(read);
+    // Failed with the replica offline: asked again once the server answers it, not on every probe (review M7).
+    const stop = replica.subscribeExchanges(() => {
+      if (!(failed && replica.offline())) read();
+    });
     return () => {
       // No answer lands after this.
       asked = Infinity;
@@ -347,7 +355,12 @@ export function DashboardPage() {
   const snapshot = useSnapshot();
   const today = localDay(now());
   // While the stats can't be read: the replica's own, its pending sets too (F04).
-  const reply = failed && replica.loaded() ? localTrainingDays(snapshot, { range: 'all', today }) : served;
+  const loaded = replica.loaded();
+  const local = useMemo(
+    () => (failed && loaded ? localTrainingDays(snapshot, { range: 'all', today }) : null),
+    [failed, loaded, snapshot, today],
+  );
+  const reply = local ?? served;
 
   // Phone: THIS WEEK's line wraps under the number, so LAST SESSION keeps its room.
   const phone = width === 'phone';

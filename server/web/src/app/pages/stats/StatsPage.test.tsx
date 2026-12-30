@@ -326,6 +326,21 @@ test('offline, every part of the page comes from the replica (F04)', async () =>
   expect(screen.getByRole('region', { name: /CONSISTENCY/i })).toBeInTheDocument();
 });
 
+test('offline, the stats are not asked again on every probe, and again once the server answers (review M7)', async () => {
+  const gone = () => Promise.reject(new ApiError(0, 'offline', 'no'));
+  const trainingDays = vi.fn(gone);
+  const { api, replica } = await open({ api: { trainingDays } });
+  expect(trainingDays).toHaveBeenCalledTimes(1);
+  const changes = api.changes;
+  api.changes = gone;
+  for (let probe = 0; probe < 5; probe++) await act(() => replica.refresh().catch(() => {}));
+  expect(replica.offline()).toBe(true);
+  expect(trainingDays).toHaveBeenCalledTimes(1);
+  api.changes = changes;
+  await act(() => replica.refresh());
+  expect(trainingDays).toHaveBeenCalledTimes(2);
+});
+
 test('no sessions in the range', async () => {
   await open({ series: {} });
   expect(screen.getByText('No sessions in this range')).toBeInTheDocument();

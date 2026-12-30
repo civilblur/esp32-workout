@@ -131,11 +131,33 @@ describe('reload and close while writes wait (F03)', () => {
     expect(unload()).toBe(false);
   });
 
-  test('a page the worker serves, with the outbox on disk, opens again without the server: no question', async () => {
+  test('a page the worker serves and keeps, the outbox on disk, opens again without the server: no question', async () => {
     Object.defineProperty(navigator, 'serviceWorker', { value: { controller: {} }, configurable: true });
+    vi.stubGlobal('caches', { match: () => Promise.resolve(new Response('')) });
     await open({ waiting: 1, durable: true, api: { changes: offline, writeRecords: offline } });
+    await act(async () => {});
     expect(unload()).toBe(false);
     expect(screen.getByRole('alert').textContent).toBe("Can't reach the server. 1 waiting on this browser.");
+    vi.unstubAllGlobals();
+  });
+
+  test('a page the worker serves but has not kept yet (the second load) still asks first (review M8)', async () => {
+    Object.defineProperty(navigator, 'serviceWorker', { value: { controller: {} }, configurable: true });
+    // The page is kept, its script not yet.
+    const match = (url: string) => Promise.resolve(url === '/index.html' ? new Response('') : undefined);
+    vi.stubGlobal('caches', { match });
+    const script = document.createElement('script');
+    script.type = 'module';
+    script.src = '/assets/index-1.js';
+    document.head.append(script);
+    await open({ waiting: 1, durable: true, api: { changes: offline, writeRecords: offline } });
+    await act(async () => {});
+    expect(unload()).toBe(true);
+    expect(screen.getByRole('alert').textContent).toBe(
+      'Offline: 1 change waiting. Keep this page open until it is sent.',
+    );
+    script.remove();
+    vi.unstubAllGlobals();
   });
 });
 

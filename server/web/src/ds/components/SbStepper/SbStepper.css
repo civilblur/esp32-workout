@@ -76,6 +76,27 @@
     outline-offset: -2px;
   }
 
+  /* The line under a typed number: over what lies below, so nothing moves while it is typed. */
+  [data-component="SbStepper"] {
+    position: relative;
+  }
+
+  [data-component="SbStepper"] > [data-part="entry-note"] {
+    position: absolute;
+    top: 100%;
+    left: 0;
+    right: 0;
+    z-index: 1;
+    /* approved-override: a hairline's 1 px, as the stepper's own */
+    border: 1px solid rgb(var(--sb-color-outline));
+    border-top: 0;
+    padding: var(--sb-space-xs) var(--sb-space-sm);
+    background: rgb(var(--sb-color-surface));
+    text-align: center;
+    white-space: normal;
+    pointer-events: none;
+  }
+
   [data-component="SbStepper"][data-disabled] {
     border-color: rgb(var(--sb-color-disabled));
   }

@@ -107,6 +107,14 @@ function useStats(range: StatsRange) {
       );
       return assemble(replica.snapshot(), query, days, muscles, series);
     };
+    /** The replica's own numbers, for the snapshot and the day they are worked out for. */
+    const showLocal = () => {
+      askedOf = replica.snapshot();
+      askedOn = localDay(now());
+      // Before the replica holds anything an empty page would read as an empty history.
+      const stats = replica.loaded() ? localStats(askedOf, { range, today: askedOn }) : null;
+      setState((held) => ({ stats: stats ?? held.stats, failed: true }));
+    };
     const ask = () => {
       const turn = ++asked;
       askedOf = replica.snapshot();
@@ -119,16 +127,19 @@ function useStats(range: StatsRange) {
         () => {
           if (turn !== asked) return;
           failed = true;
-          // Before the replica holds anything an empty page would read as an empty history.
-          const stats = replica.loaded() ? localStats(replica.snapshot(), { range, today: localDay(now()) }) : null;
-          setState((held) => ({ stats: stats ?? held.stats, failed: true }));
+          showLocal();
         },
       );
     };
     ask();
-    // An exchange that brought nothing changes no number; after a failure or on a new day it asks all the same.
+    // An exchange that brought nothing changes no number; after a failure or on a new day it asks all the same. Failed
+    // with the replica offline, the server is asked again once it answers the replica, and meanwhile the replica's
+    // numbers are worked out again only when it changes (review M7), not on every probe.
     const stop = replica.subscribeExchanges(() => {
-      if (failed || replica.snapshot() !== askedOf || localDay(now()) !== askedOn) ask();
+      const changed = replica.snapshot() !== askedOf || localDay(now()) !== askedOn;
+      if (failed && replica.offline()) {
+        if (changed) showLocal();
+      } else if (failed || changed) ask();
     });
     return () => {
       // No answer lands after this.

@@ -1,9 +1,9 @@
 /** How the app says that something went wrong with the server. */
-import { useCallback, useEffect, useLayoutEffect, useRef, useSyncExternalStore, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 
 import { SbBox, SbButton, SbIcon, SbText } from '../ds';
 import { useOutboxState, useReplica } from '../model/ReplicaProvider';
-import { opensWithoutServer } from '../pwa/register';
+import { checkOfflineShell, opensWithoutServer } from '../pwa/register';
 import { copy } from './copy';
 
 /** A warning line, announced when it appears. */
@@ -66,7 +66,13 @@ export function LoadFailed() {
  */
 export function useUnsentGuard(): void {
   const { waiting, durable } = useOutboxState();
-  const ask = waiting > 0 && !(durable && opensWithoutServer());
+  // Looked at again each time writes start to wait; the answer comes later, so it is drawn again then.
+  const [, setShell] = useState(false);
+  const pending = waiting > 0;
+  useEffect(() => {
+    if (pending) void checkOfflineShell().then(setShell);
+  }, [pending]);
+  const ask = pending && !(durable && opensWithoutServer());
   useEffect(() => {
     if (!ask) return;
     const warn = (event: BeforeUnloadEvent) => event.preventDefault();

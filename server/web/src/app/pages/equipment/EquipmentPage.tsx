@@ -69,9 +69,12 @@ export function EquipmentPage() {
         const stale = error instanceof StaleError;
         setHeld((h) => {
           const edit = stale && h.edit ? rebaseEquipment(h.edit, replica.snapshot()) : h.edit;
-          // The other writer may have made the very same change: then there is nothing to say or save.
+          // The other writer may have made the very same change, or the value was put back while the answer was out:
+          // then there is nothing to say or save (offline either: nothing waits for the server).
           const failed = isOfflineError(error) ? 'offline' : 'saveFailed';
-          if (!edit || !isEquipmentDirty(edit)) return { ...untouched, problem: stale ? null : failed };
+          if (!edit || !isEquipmentDirty(edit)) {
+            return { ...untouched, problem: stale || failed === 'offline' ? null : failed };
+          }
           return { ...h, busy: false, edit, problem: stale ? 'stale' : failed };
         });
       },

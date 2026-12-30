@@ -12,6 +12,8 @@ import { copy } from '../../copy';
 const words = copy.session;
 
 export interface RestBlockProps {
+  /** The set the rest follows: which rest this is, also after `+1 MIN` moved its end. */
+  restOf: string;
   /** The rest end, in server time. */
   endMs: number;
   totalMs: number;
@@ -36,16 +38,16 @@ function useSecondTick(endMs: number, running: boolean): void {
 
 const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
 
-export function RestBlock({ endMs, totalMs, setNumber, needsTap, onAddMinute, ref }: RestBlockProps) {
+export function RestBlock({ restOf, endMs, totalMs, setNumber, needsTap, onAddMinute, ref }: RestBlockProps) {
   const view = restView(endMs, totalMs, serverNow());
   useSecondTick(endMs, view.shown);
   // The rest whose tap line was shown. Once a tap turns sound on, the line keeps its room until that rest ends: the
   // controls under the finger must not move between the press and the release, or a phone's tap lands beside the
-  // control it was meant for and is lost (F01).
-  const [tapLineOf, setTapLineOf] = useState<number | null>(null);
-  if (needsTap && tapLineOf !== endMs) setTapLineOf(endMs);
+  // control it was meant for and is lost (F01). Kept by the rest's set, so a `+1 MIN` keeps it too (review M9).
+  const [tapLineOf, setTapLineOf] = useState<string | null>(null);
+  if (needsTap && tapLineOf !== restOf) setTapLineOf(restOf);
   if (!view.shown) return null;
-  const tapLine = needsTap || tapLineOf === endMs;
+  const tapLine = needsTap || tapLineOf === restOf;
   const label = view.over
     ? words.restOver(view.seconds, setNumber)
     : words.restLeft(view.seconds, setNumber, Math.round(totalMs / 1000));

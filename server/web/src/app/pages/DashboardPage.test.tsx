@@ -422,6 +422,21 @@ test('offline, THIS WEEK and TRAINING DAYS come from the replica, its waiting se
   expect(trained).toHaveLength(2);
 });
 
+test('offline, TRAINING DAYS is not asked again on every probe, and again once the server answers (review M7)', async () => {
+  const gone = () => Promise.reject(new ApiError(0, 'offline', 'no'));
+  const trainingDays = vi.fn<ApiClient['trainingDays']>(gone);
+  const { api, replica } = await open({ api: { trainingDays } });
+  expect(trainingDays).toHaveBeenCalledTimes(1);
+  const changes = api.changes;
+  api.changes = gone;
+  for (let probe = 0; probe < 5; probe++) await act(() => replica.refresh().catch(() => {}));
+  expect(replica.offline()).toBe(true);
+  expect(trainingDays).toHaveBeenCalledTimes(1);
+  api.changes = changes;
+  await act(() => replica.refresh());
+  expect(trainingDays).toHaveBeenCalledTimes(2);
+});
+
 test('wide: the OTHER ROUTINE chevron does not run past the content column', async () => {
   await open();
   expect(chevron()!.className).not.toMatch(/(^| )-me-/);

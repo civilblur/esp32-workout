@@ -157,6 +157,7 @@ export function SessionForm({ model, wide, list, needsTap, tabOnly, layer, onOpe
   const restBlock = model.rest && (
     <RestBlock
       ref={restRef}
+      restOf={model.rest.setId}
       endMs={model.rest.endMs}
       totalMs={model.rest.totalMs}
       setNumber={setNumber}

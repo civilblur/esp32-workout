@@ -14,17 +14,20 @@ export interface SetGroup {
   tag: string | null;
   sets: LoggedSet[];
   /**
-   * Each set's number as shown: the visible ones 1, 2, 3 … in the order shown, so two devices' sets with the same
-   * `set_no` (merged after both were offline) are not both SET 2 and the last number is the session page's count. A
-   * hidden set has the number of the visible set it stood before (an undone SET 2 and the SET 2 logged again).
+   * Each set's number as shown: 1, 2, 3 … in the order shown, so two devices' sets with the same `set_no` (merged after
+   * both were offline) are not both SET 2. A hidden set has a place of its own (HIDE renumbers no other row), unless a
+   * later visible set has its `set_no`: then it was undone and logged again, and both read the same number.
    */
   numberOf: ReadonlyMap<string, number>;
 }
 
 function numbered(sets: LoggedSet[]): Map<string, number> {
   const numbers = new Map<string, number>();
-  let visible = 0;
-  for (const set of sets) numbers.set(set.id, set.hidden ? visible + 1 : ++visible);
+  let n = 0;
+  sets.forEach((set, at) => {
+    const redone = set.hidden && sets.slice(at + 1).some((later) => !later.hidden && later.setNo === set.setNo);
+    numbers.set(set.id, redone ? n + 1 : ++n);
+  });
   return numbers;
 }
 

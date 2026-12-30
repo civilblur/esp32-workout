@@ -49,6 +49,12 @@ export interface SbStepperProps extends Omit<HTMLAttributes<HTMLDivElement>, 'ch
   parse?: (text: string) => number | null;
   /** The phone's keyboard for a typed number. @default 'numeric' with whole steps and no `parse`, else 'decimal' */
   inputMode?: 'numeric' | 'decimal';
+  /**
+   * A line under the field while a number is typed, as long as what is typed is no number yet: how to type it ("Plain
+   * digits are seconds"). Once it is one, the line says what it will be stored as when it differs ("130 → 2:15"), so a
+   * value the bounds or the steps change is seen before it is taken. @default undefined
+   */
+  entryHint?: string;
   /** The value's unit, read out after it ("8.25 kg"); not shown: the visible label carries it ("WEIGHT (KG)"), so the
    * number has the room and keeps one size. @default undefined */
   unit?: string;
@@ -96,6 +102,7 @@ export function SbStepper({
   format = String,
   parse,
   inputMode,
+  entryHint,
   unit,
   lessLabel,
   moreLabel,
@@ -105,6 +112,7 @@ export function SbStepper({
   ...rest
 }: SbStepperProps) {
   const valueId = useId();
+  const noteId = useId();
   const text = format(value);
   /** The typed text while the number is typed. */
   const [entry, setEntry] = useState<string | null>(null);
@@ -137,6 +145,10 @@ export function SbStepper({
     hold.current.timer = undefined;
   };
   useEffect(() => stopHold, []);
+  // Made unavailable mid-hold: the button may never see its release.
+  useEffect(() => {
+    if (disabled) stopHold();
+  }, [disabled]);
   /** One step of a held button; at the end of its way the repeat stops. */
   const stepHeld = (direction: -1 | 1) => {
     const { value: from, towards: to, change: go } = latest.current;
@@ -208,6 +220,14 @@ export function SbStepper({
     if (parsed !== null) change(fit(parsed));
     if (refocus) queueMicrotask(() => valueRef.current?.focus());
   };
+  /** What the typed text will be stored as, where that is not what it reads; else the hint, if any. */
+  const noteOf = (typed: string) => {
+    const parsed = read(typed);
+    if (parsed === null) return entryHint ?? null;
+    const stored = format(fit(parsed));
+    return stored === typed.trim() ? null : `${typed.trim()} → ${stored}`;
+  };
+  const note = entry === null ? null : noteOf(entry);
   const keyboard = inputMode ?? (parse === undefined && Number.isInteger(step) ? 'numeric' : 'decimal');
 
   // At a bound a button is `aria-disabled`, not `disabled`: the one just pressed keeps the focus.
@@ -225,6 +245,10 @@ export function SbStepper({
         onPointerCancel={stopHold}
         onPointerLeave={stopHold}
         onContextMenu={(event) => event.preventDefault()}
+        onKeyDown={(event) => {
+          // A click from a key always steps, also after a hold that the pointer left or cancelled (no click cleared it).
+          if (event.key === 'Enter' || event.key === ' ') hold.current.repeated = false;
+        }}
         onClick={() => {
           // The release of a held button steps no more (the board's: a short click steps, a long press repeats).
           if (hold.current.repeated) {
@@ -276,6 +300,7 @@ export function SbStepper({
               autoComplete="off"
               aria-label={label}
               aria-labelledby={labelledBy}
+              aria-describedby={note === null ? undefined : noteId}
               value={entry}
               onChange={(event) => {
                 event.target.removeAttribute('aria-invalid');
@@ -298,6 +323,13 @@ export function SbStepper({
         </div>
       )}
       {button(moreLabel, 'plus', higher, max)}
+      {note !== null && (
+        <span id={noteId} data-part="entry-note" aria-live="polite">
+          <SbText variant="label" tone="description">
+            {note}
+          </SbText>
+        </span>
+      )}
     </SbBox>
   );
 }

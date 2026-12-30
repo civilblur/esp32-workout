@@ -88,6 +88,16 @@ describe('sessionDetail', () => {
     expect(group!.sets.map((s) => group!.numberOf.get(s.id))).toEqual([1, 2, 2, 3]);
   });
 
+  it('HIDE on the middle of three renumbers no other row (review M1)', () => {
+    const detail = detailOf([
+      set('one', bench, 1, { setNo: 1 }),
+      set('two', bench, 2, { setNo: 2, hidden: true }),
+      set('three', bench, 3, { setNo: 3 }),
+    ]);
+    const [group] = detail.groups;
+    expect(group!.sets.map((s) => group!.numberOf.get(s.id))).toEqual([1, 2, 3]);
+  });
+
   it('is null for a session the records do not hold', () => {
     expect(sessionDetail(seed, 'nothing')).toBeNull();
   });

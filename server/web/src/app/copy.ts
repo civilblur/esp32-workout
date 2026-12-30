@@ -284,6 +284,8 @@ export const copy = {
     rest: 'REST',
     restShorter: 'Rest 15 seconds shorter',
     restLonger: 'Rest 15 seconds longer',
+    /** Under a typed rest: the phone's number pad has no ":". */
+    restTyped: 'Plain digits are seconds',
     note: 'NOTE',
     notePlaceholder: 'Your own reminder, e.g. seat at 4',
     steps: 'STEPS',
