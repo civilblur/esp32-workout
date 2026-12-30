@@ -200,3 +200,6 @@ Relayed from the esp32-music-display session, then answered in this repo's plan 
 - 2026-12-30: The web app needs no install as a PWA (plain HTTP on the local network, no HTTPS for now). It should run
   offline for most things and sync again once the connection is back.
 - 2026-12-30: Board pushes keep skipping the content checks (never refused), as recommended.
+- 2026-12-30: "you can't assume HTTPS every time … most of the time it will not be that". Plain HTTP on the local
+  network is the normal case: every web feature must work, or have a fallback, without a secure context (no service
+  worker, no Wake Lock). HTTPS is an extra, never a requirement.
