@@ -273,6 +273,16 @@ test('save_stale_keeps_the_draft', async () => {
   expect(screen.queryByRole('alert')).not.toBeInTheDocument();
 });
 
+test('a save with the server gone says it will save when back online and keeps the draft (F08)', async () => {
+  const { user } = await open(`/exercises/${idOf('Shoulder press')}`, 1280, {
+    writeRecords: () => Promise.reject(new ApiError(0, 'offline', 'no answer')),
+  });
+  await user.type(nameField(), '!');
+  await user.click(save());
+  expect(screen.getByText(copy.saveOffline)).toBeInTheDocument();
+  expect(nameField()).toHaveValue('Shoulder press!');
+});
+
 test('a save that fails says so and keeps the draft', async () => {
   const { user } = await open(`/exercises/${idOf('Shoulder press')}`, 1280, {
     writeRecords: () => Promise.reject(new ApiError(422, 'invalid_record', '', 0)),

@@ -833,6 +833,13 @@ export const copy = {
     retry: 'RETRY',
   },
   stale: 'This changed elsewhere since you opened it. Your changes are kept: SAVE again to replace it.',
+  /** The same, naming what the other side set (`WEEKLY TARGET (DAYS) is now 7`, F17). */
+  staleNow: (changes: string[]) =>
+    `This changed elsewhere since you opened it: ${changes.join(', ')}. Your changes are kept: SAVE again to replace it.`,
+  /** One field the other side set, for `staleNow`. */
+  isNow: (field: string, value: string) => `${field} is now ${value}`,
+  /** An editor's SAVE with the server gone: the draft stays and is saved once the server answers (F08). */
+  saveOffline: 'Not saved: offline. It will save when back online.',
   unsaved: 'Unsaved changes',
   save: 'SAVE',
   notFound: 'No such page',
