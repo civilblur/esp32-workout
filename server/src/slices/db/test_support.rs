@@ -27,3 +27,36 @@ impl Credential for TestWho {
         "test:1".into()
     }
 }
+
+/// A file store with a new change log and `query_only` enforced, for the owners' change log tests.
+pub fn logged_store(name: &str) -> std::sync::Arc<super::Store> {
+    let dir = std::env::temp_dir().join(format!(
+        "workoutd-owner-{name}-{}-{}",
+        std::process::id(),
+        crate::ids::random_hex(4)
+    ));
+    std::fs::create_dir_all(&dir).unwrap();
+    std::sync::Arc::new(
+        super::Store::open_enforcing_with_new_log(
+            &dir.join("workout.db"),
+            &dir.join("changes"),
+            1_798_106_400_000,
+        )
+        .unwrap(),
+    )
+}
+
+/// Every entry of the store's change log, in order.
+pub fn logged(store: &super::Store) -> Vec<super::LoggedChange> {
+    let dir = store.lock().log_dir().expect("a store with a change log");
+    super::change_log::read_dir_entries(&dir).unwrap()
+}
+
+/// The last entry of `owner` and `kind`.
+pub fn last_of(store: &super::Store, owner: super::Owner, kind: &str) -> super::LoggedChange {
+    logged(store)
+        .into_iter()
+        .rev()
+        .find(|e| e.owner == owner && e.kind == kind)
+        .unwrap_or_else(|| panic!("no {owner:?}/{kind} entry"))
+}

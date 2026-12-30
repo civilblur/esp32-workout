@@ -1,16 +1,7 @@
 //! Accounts and web sessions (R23–R25). Only hashes are stored: of passwords (PHC) and of session tokens.
 
-use crate::slices::db::StoreError;
-use rusqlite::{Connection, OptionalExtension, Transaction, params};
-
-/// Starts the transaction a password change writes in.
-pub(super) fn begin(c: &mut Connection) -> Result<Transaction<'_>, StoreError> {
-    Ok(c.transaction()?)
-}
-
-pub(super) fn commit(tx: Transaction<'_>) -> Result<(), StoreError> {
-    Ok(tx.commit()?)
-}
+use crate::slices::db::{Bookkeeping, StoreError, WriteTx};
+use rusqlite::{Connection, OptionalExtension, params};
 
 pub(super) fn count(c: &Connection) -> Result<i64, StoreError> {
     Ok(c.query_row("SELECT COUNT(*) FROM accounts", [], |r| r.get(0))?)
@@ -18,7 +9,7 @@ pub(super) fn count(c: &Connection) -> Result<i64, StoreError> {
 
 /// `Ok(None)` when the (already lowercased) name is taken.
 pub(super) fn create(
-    c: &Connection,
+    c: &WriteTx<'_>,
     username: &str,
     password_hash: &str,
     now_ms: i64,
@@ -51,7 +42,7 @@ pub(super) fn list(c: &Connection) -> Result<Vec<String>, StoreError> {
 }
 
 pub(super) fn create_session(
-    c: &Connection,
+    c: &Bookkeeping<'_>,
     account_id: i64,
     token_hash: &str,
     expires_at_ms: i64,
@@ -78,7 +69,7 @@ pub(super) fn session_account(
     .optional()?)
 }
 
-pub(super) fn delete_session(c: &Connection, token_hash: &str) -> Result<(), StoreError> {
+pub(super) fn delete_session(c: &Bookkeeping<'_>, token_hash: &str) -> Result<(), StoreError> {
     c.execute(
         "DELETE FROM web_sessions WHERE token_hash = ?1",
         [token_hash],
@@ -88,7 +79,7 @@ pub(super) fn delete_session(c: &Connection, token_hash: &str) -> Result<(), Sto
 
 /// Deletes the expired sessions; returns their token hashes.
 pub(super) fn purge_expired_sessions(
-    c: &Connection,
+    c: &Bookkeeping<'_>,
     now_ms: i64,
 ) -> Result<Vec<String>, StoreError> {
     let mut st =
@@ -118,7 +109,7 @@ pub(super) fn name_and_hash(
     .optional()?)
 }
 
-pub(super) fn set_password(c: &Connection, account_id: i64, phc: &str) -> Result<(), StoreError> {
+pub(super) fn set_password(c: &WriteTx<'_>, account_id: i64, phc: &str) -> Result<(), StoreError> {
     c.execute(
         "UPDATE accounts SET password_hash = ?1 WHERE id = ?2",
         params![phc, account_id],
@@ -137,7 +128,7 @@ pub(super) fn session_hashes(c: &Connection, username: &str) -> Result<Vec<Strin
 
 /// Ends every session of the account but the one with `keep_hash`; returns their token hashes.
 pub(super) fn delete_other_sessions(
-    c: &Connection,
+    c: &WriteTx<'_>,
     account_id: i64,
     keep_hash: &str,
 ) -> Result<Vec<String>, StoreError> {
@@ -150,6 +141,32 @@ pub(super) fn delete_other_sessions(
 
 /// False when no account has this (lowercased) name. Its sessions go with it (ON DELETE CASCADE). The id may be
 /// given to the next account made: whoever held it across an `.await` checks again before writing.
-pub(super) fn remove(c: &Connection, username: &str) -> Result<bool, StoreError> {
+pub(super) fn remove(c: &WriteTx<'_>, username: &str) -> Result<bool, StoreError> {
     Ok(c.execute("DELETE FROM accounts WHERE username = ?1", [username])? > 0)
+}
+
+/// A replayed account, with the id it had (spec "Replay").
+pub(super) fn insert_with_id(
+    c: &WriteTx<'_>,
+    id: i64,
+    username: &str,
+    password_hash: &str,
+    created_at_ms: i64,
+) -> Result<(), StoreError> {
+    c.execute(
+        "INSERT INTO accounts (id, username, password_hash, created_at_ms) VALUES (?1, ?2, ?3, ?4)",
+        params![id, username, password_hash, created_at_ms],
+    )?;
+    Ok(())
+}
+
+/// A replayed removal: by id (its sessions and MCP tokens go by cascade).
+pub(super) fn remove_by_id(c: &WriteTx<'_>, id: i64) -> Result<(), StoreError> {
+    c.execute("DELETE FROM accounts WHERE id = ?1", [id])?;
+    Ok(())
+}
+
+/// Ends every web session; returns how many.
+pub(super) fn delete_all_sessions(c: &Bookkeeping<'_>) -> Result<usize, StoreError> {
+    Ok(c.execute("DELETE FROM web_sessions", [])?)
 }

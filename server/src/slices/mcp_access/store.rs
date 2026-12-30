@@ -1,7 +1,7 @@
 //! MCP tokens. Only the SHA-256 of a token is stored; a removed token keeps its row. Each row names the account that
 //! made it (`account_id`, cascade-deleted with the account) and that account's password stamp at the time.
 
-use crate::slices::db::StoreError;
+use crate::slices::db::{Bookkeeping, StoreError, WriteTx};
 use rusqlite::{Connection, OptionalExtension, params};
 
 /// A token row that is not removed. Whether its account still holds it is the slice's check.
@@ -15,7 +15,7 @@ pub(super) struct Stored {
 }
 
 pub(super) fn create(
-    c: &Connection,
+    c: &WriteTx<'_>,
     name: &str,
     account_id: i64,
     account_stamp: &str,
@@ -55,7 +55,7 @@ pub(super) fn by_hash(c: &Connection, token_hash: &str) -> Result<Option<Stored>
     .optional()?)
 }
 
-pub(super) fn touch(c: &Connection, id: i64, now_ms: i64) -> Result<(), StoreError> {
+pub(super) fn touch(c: &Bookkeeping<'_>, id: i64, now_ms: i64) -> Result<(), StoreError> {
     c.execute(
         "UPDATE mcp_tokens SET last_used_ms = ?1 WHERE id = ?2",
         params![now_ms, id],
@@ -72,15 +72,40 @@ pub(super) fn not_removed(c: &Connection) -> Result<Vec<Stored>, StoreError> {
     Ok(rows.collect::<Result<Vec<_>, _>>()?)
 }
 
-/// False when there is no such token. Removing twice keeps the first time.
-pub(super) fn revoke(c: &Connection, id: i64, now_ms: i64) -> Result<bool, StoreError> {
-    c.execute(
+/// (the token exists, this call revoked it). Removing twice keeps the first time.
+pub(super) fn revoke(c: &WriteTx<'_>, id: i64, now_ms: i64) -> Result<(bool, bool), StoreError> {
+    let revoked = c.execute(
         "UPDATE mcp_tokens SET revoked_at_ms = ?1 WHERE id = ?2 AND revoked_at_ms IS NULL",
         params![now_ms, id],
+    )? > 0;
+    let exists = c.query_row("SELECT COUNT(*) FROM mcp_tokens WHERE id = ?1", [id], |r| {
+        r.get::<_, i64>(0)
+    })? > 0;
+    Ok((exists, revoked))
+}
+
+/// A replayed token, with the id it had (`sqlite_sequence` follows an explicit id).
+#[allow(clippy::too_many_arguments)]
+pub(super) fn insert_with_id(
+    c: &WriteTx<'_>,
+    id: i64,
+    name: &str,
+    account_id: i64,
+    account_stamp: &str,
+    token_hash: &str,
+    created_at_ms: i64,
+) -> Result<(), StoreError> {
+    c.execute(
+        "INSERT INTO mcp_tokens (id, name, account_id, account_stamp, token_hash, created_at_ms) \
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+        params![
+            id,
+            name,
+            account_id,
+            account_stamp,
+            token_hash,
+            created_at_ms
+        ],
     )?;
-    Ok(
-        c.query_row("SELECT COUNT(*) FROM mcp_tokens WHERE id = ?1", [id], |r| {
-            r.get::<_, i64>(0)
-        })? > 0,
-    )
+    Ok(())
 }

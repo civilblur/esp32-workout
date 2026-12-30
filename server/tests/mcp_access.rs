@@ -346,3 +346,33 @@ async fn a_credential_is_its_token_not_its_row_id() {
     });
     assert!(!workoutd::slices::mcp_access::seams::is_live(access, &auth));
 }
+
+#[tokio::test]
+async fn create_logs_created_and_revoke_logs_revoked() {
+    use workoutd::slices::db::Owner;
+    let (app, dir) = TestApp::logged();
+    let pair = app.account_cookie().await;
+    let who = web_session(
+        &app.state.slices.accounts,
+        pair.trim_start_matches("sibyl_session="),
+    );
+    let access = &app.state.slices.mcp_access;
+    let made = access.create(&who, "Claude").unwrap();
+    let e = app
+        .logged_entries(&dir)
+        .into_iter()
+        .rfind(|e| e.owner == Owner::McpAccess && e.kind == "created")
+        .unwrap();
+    assert_eq!(e.body["id"], made.id);
+    assert_eq!(e.body["name"], "Claude");
+    assert_eq!(e.body["token_hash"], sha256_hex(&made.token));
+    assert!(!e.body.to_string().contains(&made.token));
+    // A call with the token logs nothing.
+    let before = app.logged_entries(&dir).len();
+    access.authenticate(&made.token).unwrap().unwrap();
+    assert_eq!(app.logged_entries(&dir).len(), before);
+    assert!(access.revoke(&who, made.id).unwrap());
+    let e = app.logged_entries(&dir).pop().unwrap();
+    assert_eq!((e.owner, e.kind.as_str()), (Owner::McpAccess, "revoked"));
+    assert_eq!(e.body["id"], made.id);
+}
