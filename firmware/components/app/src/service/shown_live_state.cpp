@@ -114,7 +114,14 @@ void ShownLiveState::tell() {
   if (on_changed) on_changed();
 }
 
+void ShownLiveState::on_unpaired() {
+  is_open_ = false;
+  live_.reset();
+  tell();
+}
+
 bool ShownLiveState::is_online() const {
+  if (ports_.is_paired && !ports_.is_paired()) return false;
   return is_open_ && live_ && ports_.get_db_id && live_->db_id == ports_.get_db_id();
 }
 

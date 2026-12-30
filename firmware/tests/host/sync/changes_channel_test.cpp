@@ -9,6 +9,8 @@
 #include <vector>
 
 #include "fakes/fake_ws_client.h"
+#include "app/model/running_rest.h"
+#include "app/service/shown_live_state.h"
 #include "sync/model/changes_message.h"
 #include "sync_test_support.h"
 
@@ -419,4 +421,55 @@ TEST_CASE("changes channel: a changes message still pulls") {
   CHECK(rig.count_pulls() == pulls + 1);
   CHECK(count == 0);
   CHECK_FALSE(rig.has_line("changes channel: bad message"));
+}
+
+// Security review: a teardown on the board's side ends the server's state as a drop does.
+namespace {
+
+// The shown live state wired as AppController wires it, over the real channel and sync.
+struct ShownRig : Rig {
+  ShownRig() {
+    open_channel();
+    channel->on_live = [this](session::LiveState live) { shown.on_live(std::move(live)); };
+    channel->on_open_changed = [this](bool is_open) { shown.on_channel(is_open); };
+    sync.service->on_pairing_changed = [this](bool is_paired) {
+      if (is_paired) {
+        channel->on_paired();
+      } else {
+        channel->on_unpaired();
+      }
+      shown.on_unpaired();
+    };
+    shown.on_channel(true);  // it opened before the hooks were set
+    std::string text = kLiveText;
+    const std::string db = sync.service->get_marks().db_id;
+    text.replace(text.find("db0000000000000000000000000000d1"), 32, db);
+    ws.receive(text);
+    REQUIRE(shown.is_online());
+  }
+  app::ShownLiveState shown{{.get_db_id = [this] { return sync.service->get_marks().db_id; },
+                             .get_acked_seq = [this] { return sync.service->get_marks().acked_seq; },
+                             .is_paired = [this] { return sync.service->get_channel_target().has_value(); }}};
+};
+
+}  // namespace
+
+TEST_CASE("changes channel: unpairing drops the shown state back to the board's own") {
+  ShownRig rig;
+  REQUIRE(rig.sync.service->unpair().has_value());
+  rig.sync.settle();
+  CHECK_FALSE(rig.shown.is_online());
+  const auto& state = rig.sync.training->get_state();
+  CHECK(rig.shown.get(state, sync_test::kStartMs) == app::decide_live_state(state, sync_test::kStartMs));
+}
+
+TEST_CASE("changes channel: link down drops the shown state back to the board's own") {
+  ShownRig rig;
+  rig.channel->set_link_up(false);
+  CHECK_FALSE(rig.shown.is_online());
+  // Not paired any more, even with a stream that says open: never online.
+  ShownRig other;
+  other.sync.service->on_pairing_changed = {};  // a teardown that reports nothing
+  REQUIRE(other.sync.service->unpair().has_value());
+  CHECK_FALSE(other.shown.is_online());
 }

@@ -191,7 +191,8 @@ void AppController::start_normal() {
   // The live session state the screens show: the server's with this board's pending writes on top, else its own.
   shown_live_ = std::make_unique<ShownLiveState>(
       ShownLiveStatePorts{.get_db_id = [&sync = ports_.sync] { return sync.get_marks().db_id; },
-                          .get_acked_seq = [&sync = ports_.sync] { return sync.get_marks().acked_seq; }});
+                          .get_acked_seq = [&sync = ports_.sync] { return sync.get_marks().acked_seq; },
+                          .is_paired = [&sync = ports_.sync] { return sync.get_channel_target().has_value(); }});
   shown_live_->on_changed = [this, alive] {
     if (alive.expired() || is_training_change_posted_) return;
     is_training_change_posted_ = true;
@@ -212,6 +213,16 @@ void AppController::start_normal() {
       if (!alive.expired()) shown_live_->on_channel(is_open);
     };
     link_changes_channel(*ports_.changes, ports_.sync);
+    // Pairing lost or changed: the old server's state goes at once (the channel's teardown says closed too).
+    ports_.sync.on_pairing_changed = [this, alive, changes = ports_.changes](bool is_paired) {
+      if (alive.expired()) return;
+      if (is_paired) {
+        changes->on_paired();
+      } else {
+        changes->on_unpaired();
+      }
+      shown_live_->on_unpaired();
+    };
     ports_.changes->log = [this, alive](std::string_view line) {
       if (!alive.expired()) log(line);
     };

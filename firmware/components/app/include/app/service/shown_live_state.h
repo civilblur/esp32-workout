@@ -19,6 +19,7 @@ struct ShownLiveStatePorts {
   std::function<std::string()> get_db_id;   // the paired database's (the sync marks'); a live message of another is
                                             // ignored
   std::function<uint64_t()> get_acked_seq;  // the sync's ack: own records up to it are on the server
+  std::function<bool()> is_paired;          // a current pairing (token and address); none: taken as paired
 };
 
 class ShownLiveState {
@@ -30,6 +31,7 @@ class ShownLiveState {
 
   void on_live(session::LiveState server);  // ignored when its db_id is not the paired database's
   void on_channel(bool is_open);            // the stream; closed: offline until the next live message
+  void on_unpaired();                       // pairing lost, a new token or address: the server's state is dropped
   // An acked push's reply change number (0: the database changed, nothing confirmed).
   void on_confirmed(int64_t change_no, bool is_outbox_empty);
   // The store's own records as written (TrainingStore::on_own_records): pending until a live message covers them.

@@ -83,6 +83,8 @@ void ChangesChannel::close_socket() {
   is_socket_started_ = false;
   ++socket_number_;
   ws_.stop_socket();
+  // A teardown here (link down, unpaired, a new token or address, stop) ends the stream as a drop does.
+  if (on_open_changed) on_open_changed(false);
 }
 
 // The try after link up is not a reconnect: the first drop still waits the first delay.
