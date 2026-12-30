@@ -296,6 +296,8 @@ test.beforeEach(async ({ page }) => {
 
 test.describe('Settings → HOME ASSISTANT', () => {
   const section = (page: Page) => page.locator('#home-assistant');
+  /** REST ALARM (owner 2026-12-29): the sound, ALARM STOPS AFTER and the rest alarm on Home Assistant in one card. */
+  const alarmCard = (page: Page) => page.getByRole('region', { name: copy.settings.restAlarm, exact: true });
 
   async function open(page: Page, status: HaStatusReply) {
     ha.set(status);
@@ -419,8 +421,10 @@ test.describe('Settings → HOME ASSISTANT', () => {
     await open(page, reply());
     const control = section(page).getByRole('combobox', { name: words.mediaControl });
     const volume = section(page).getByRole('combobox', { name: words.mediaVolume });
+    const level = section(page).getByRole('combobox', { name: words.mediaVolumeLevel });
     await expect(control).toHaveText(words.sameAsPlayer);
     await expect(volume).toHaveText(words.sameAsPlayer);
+    await expect(level).toHaveText(words.sameAsVolume);
     // In their order: each after the one before it, on its row or the next.
     const after = (a: { x: number; y: number }, b: { x: number; y: number }) =>
       Math.abs(a.y - b.y) < 1 ? a.x > b.x : a.y > b.y;
@@ -428,10 +432,18 @@ test.describe('Settings → HOME ASSISTANT', () => {
     const controlBox = (await control.boundingBox())!;
     expect(after(controlBox, player)).toBe(true);
     expect(after((await volume.boundingBox())!, controlBox)).toBe(true);
+    expect(after((await level.boundingBox())!, (await volume.boundingBox())!)).toBe(true);
     await scrollTo(control);
     await control.click();
     await expect(page.getByRole('option', { name: new RegExp(words.sameAsPlayer) })).toBeVisible();
     await shot(page, 'settings', 'media-entities');
+    await page.keyboard.press('Escape');
+    // SCREEN: RELATIVE BRIGHTNESS, LIGHT'S STRONGEST, PRESENCE SENSOR and this browser's own dimming.
+    const screenGroup = section(page).getByText(words.screen, { exact: true });
+    await scrollTo(screenGroup);
+    await expect(section(page).getByRole('combobox', { name: words.referenceLight })).toBeVisible();
+    await expect(section(page).getByRole('checkbox', { name: words.dimWithLight })).not.toBeChecked();
+    await shot(page, 'settings', 'screen-group');
   });
 
   test('LOG OUT asks first', async ({ page }) => {
@@ -504,7 +516,7 @@ test.describe('Settings → HOME ASSISTANT', () => {
   test('unreachable', async ({ page }) => {
     await open(page, reply({ status: 'unreachable' }));
     await expect(section(page).getByText(words.statuses.unreachable)).toBeVisible();
-    await expect(section(page).getByText(words.restAlarmNotConnected)).toBeVisible();
+    await expect(alarmCard(page).getByText(words.restAlarmNotConnected)).toBeVisible();
     await expect(section(page).getByRole('button', { name: words.retryLabel })).toBeVisible();
     await topShot(page, 'unreachable');
   });
@@ -519,18 +531,24 @@ test.describe('Settings → HOME ASSISTANT', () => {
     // From the caption: the column heads (WORKOUT MUSIC over its two columns) and the rows.
     await scrollTo(section(page).getByText(words.triggers, { exact: true }));
     await shot(page, 'settings', 'triggers');
-    const alarm = section(page).getByRole('radiogroup', { name: words.restAlarm });
-    await scrollTo(alarm);
-    await expect(section(page).getByText(words.restAlarmSpeaker(PLAYER.name))).toBeVisible();
+    const card = alarmCard(page);
+    const alarm = card.getByRole('radiogroup', { name: words.restAlarm });
+    await scrollTo(card);
+    await expect(card.getByText(words.restAlarmSpeaker(PLAYER.name))).toBeVisible();
     // ALARM SPEAKERS beside the choice: Same as media player, so the media player plays it.
-    await expect(section(page).getByRole('combobox', { name: words.alarmSpeakers })).toHaveText(words.sameAsPlayer);
-    // SEND TEST: TRAINING's sound on the media player, through the server; STOP TEST while it rings.
-    await section(page).getByRole('button', { name: words.sendTestLabel('Chime', PLAYER.name) }).click();
-    await expect(section(page).getByText(words.testPlaying(PLAYER.name))).toBeVisible();
+    await expect(card.getByRole('combobox', { name: words.alarmSpeakers })).toHaveText(words.sameAsPlayer);
+    // SEND TEST: the card's SOUND on the media player, through the server; STOP TEST while it rings.
+    await card.getByRole('button', { name: words.sendTestLabel('Chime', PLAYER.name) }).click();
+    await expect(card.getByText(words.testPlaying(PLAYER.name))).toBeVisible();
     expect(ha.restAlarmTests).toEqual([{ entity_ids: [PLAYER.entity_id], sound: 'chime', seconds: 10 }]);
     await shot(page, 'settings', 'rest-alarm-speaker');
-    await section(page).getByRole('button', { name: words.stopTestLabel(PLAYER.name) }).click();
-    await expect(section(page).getByText(words.testStopped)).toBeVisible();
+    await card.getByRole('button', { name: words.stopTestLabel(PLAYER.name) }).click();
+    await expect(card.getByText(words.testStopped)).toBeVisible();
+    // NOTIFY: NOTIFY ACTION beside the choice (owner 2026-12-29: only this alarm uses it).
+    await alarm.getByRole('radio', { name: words.restAlarms.notify }).click();
+    await expect(card.getByRole('combobox', { name: words.notifyAction })).toHaveText('Phone');
+    await expect(card.getByText(words.restAlarmNotify('Phone'))).toBeVisible();
+    await shot(page, 'settings', 'rest-alarm-notify');
     expect(ha.restAlarmStops).toEqual([{ entity_ids: [PLAYER.entity_id] }]);
   });
 
@@ -616,7 +634,14 @@ test.describe('the media bar, in a session', () => {
     await expect(menu).toBeHidden();
     await shot(page, 'session', 'more-closed');
     await more.click();
-    await menu.getByRole('menuitem', { name: 'Lights down' }).click();
+    const item = menu.getByRole('menuitem', { name: 'Lights down' });
+    if (width() >= 600 && width() < 900) {
+      // Every trigger button as its glyph in the bar (owner 2026-12-29); ⋯ holds volume.
+      await expect(item).toHaveCount(0);
+      await expect(region(page).getByRole('button', { name: 'Lights down', exact: true })).toBeVisible();
+      return;
+    }
+    await item.click();
     await expect(menu).toBeHidden();
   });
 
