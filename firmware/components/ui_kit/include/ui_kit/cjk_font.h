@@ -16,10 +16,22 @@
 
 namespace ui_kit {
 
-// Reads the table's header and index from store into PSRAM; store must outlive every drawing. false when the store or
-// its table is missing or unsound, or PSRAM is full (the fallback then draws nothing and LVGL shows its box). Call
-// before the first screen, under the LVGL lock.
-bool start_cjk_font(const GlyphStore& store);
+// How start_cjk_font went; anything but started leaves the fallback without glyphs (LVGL shows its box).
+enum class CjkFontStart {
+  started,
+  unreadable,   // no `fonts` partition, or its header does not read
+  unsound,      // not a version 2 table, a broken index, or cut short (its last byte does not read)
+  other_table,  // a sound table, but not the one this firmware was built with (ui_kit/cjk_table_id.h): the app was
+                // updated without the `fonts` partition (`idf.py app-flash`; updates over Wi-Fi write only the app)
+  no_memory,    // no PSRAM for the index or the cache
+};
+
+// Reads the table's header and index from store into PSRAM; store must outlive every drawing. Call before the first
+// screen, under the LVGL lock.
+CjkFontStart start_cjk_font(const GlyphStore& store);
+
+// The words for a log line, e.g. "another table than this firmware's (flash the fonts partition)".
+const char* to_cjk_font_start_text(CjkFontStart start);
 
 // The bytes start_cjk_font keeps (the index and the glyph cache), for the memory notes; 0 before it.
 size_t get_cjk_font_bytes();

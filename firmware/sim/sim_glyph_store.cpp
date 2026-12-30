@@ -22,7 +22,10 @@ bool FileGlyphStore::read_glyph_bytes(uint32_t offset, std::span<uint8_t> bytes)
 
 void start_sim_cjk_font() {
   static const FileGlyphStore store(SIM_CJK_TABLE_PATH);
-  if (!ui_kit::start_cjk_font(store)) std::fprintf(stderr, "cjk font: %s not started\n", SIM_CJK_TABLE_PATH);
+  const ui_kit::CjkFontStart started = ui_kit::start_cjk_font(store);
+  if (started != ui_kit::CjkFontStart::started) {
+    std::fprintf(stderr, "cjk font: %s not started, %s\n", SIM_CJK_TABLE_PATH, ui_kit::to_cjk_font_start_text(started));
+  }
 }
 
 }  // namespace sim

@@ -8,8 +8,8 @@ namespace ui_kit {
 namespace {
 
 constexpr std::array<uint8_t, 4> kMagic = {'C', 'J', 'K', 'T'};
-constexpr uint32_t kVersion = 1;
-constexpr uint32_t kBlockMaxCount = 4096;              // far above the about 70 of tools/make_cjk_font.py
+constexpr uint32_t kVersion = 2;
+constexpr uint32_t kBlockMaxCount = 4096;              // far above the 97 of tools/make_cjk_font.py
 constexpr uint32_t kIndexMaxBytes = 256 * 1024;        // the index is kept in memory: refuse a silly one
 constexpr uint8_t kCombiningFlag = 1;
 constexpr uint8_t kMaskedFlag = 2;
@@ -60,8 +60,10 @@ std::optional<GlyphTableHeader> parse_glyph_table_header(std::span<const uint8_t
       get_u32(bytes, 4) != kVersion) {
     return std::nullopt;
   }
-  const GlyphTableHeader header{
-      .block_count = get_u32(bytes, 8), .mask_bytes = get_u32(bytes, 12), .bitmap_bytes = get_u32(bytes, 16)};
+  const GlyphTableHeader header{.block_count = get_u32(bytes, 8),
+                                .mask_bytes = get_u32(bytes, 12),
+                                .bitmap_bytes = get_u32(bytes, 16),
+                                .table_id = get_u32(bytes, 20)};
   if (header.block_count == 0 || header.block_count > kBlockMaxCount || header.mask_bytes > kIndexMaxBytes) {
     return std::nullopt;
   }
@@ -70,6 +72,10 @@ std::optional<GlyphTableHeader> parse_glyph_table_header(std::span<const uint8_t
 
 size_t get_glyph_index_bytes(const GlyphTableHeader& header) {
   return size_t{header.block_count} * kGlyphBlockBytes + header.mask_bytes;
+}
+
+uint64_t get_glyph_table_bytes(const GlyphTableHeader& header) {
+  return kGlyphTableHeaderBytes + uint64_t{get_glyph_index_bytes(header)} + header.bitmap_bytes;
 }
 
 size_t get_glyph_bytes(uint8_t width_px) { return size_t{width_px} / 8 * kGlyphCellPx; }
@@ -91,10 +97,14 @@ std::optional<GlyphIndex> GlyphIndex::make(const GlyphTableHeader& header, std::
       if (block.mask_offset % 4 != 0 || block.mask_offset + uint64_t{get_mask_bytes(block)} > masks.size()) {
         return std::nullopt;
       }
-      const uint32_t last_word = get_word_count(block) - 1;
-      const uint32_t last_bits = get_u32(masks, block.mask_offset + size_t{last_word} * 4);
-      block_glyphs = get_u16(masks, block.mask_offset + size_t{get_word_count(block)} * 4 + size_t{last_word} * 2) +
-                     uint64_t(std::popcount(last_bits));
+      // Every word's count is the glyphs of the words before it: a lookup's glyph number then stays in its block.
+      uint64_t before = 0;
+      for (uint32_t word = 0; word < get_word_count(block); ++word) {
+        const uint16_t count = get_u16(masks, block.mask_offset + size_t{get_word_count(block)} * 4 + size_t{word} * 2);
+        if (count != before) return std::nullopt;
+        before += static_cast<uint64_t>(std::popcount(get_u32(masks, block.mask_offset + size_t{word} * 4)));
+      }
+      block_glyphs = before;
     }
     if (block.bitmap_offset + block_glyphs * get_glyph_bytes(block.width_px) > header.bitmap_bytes) {
       return std::nullopt;

@@ -89,4 +89,11 @@ TEST_CASE("a cut CJK line loses its trailing ideographic punctuation before the 
   CHECK(trim_cut_end("歌（") == "歌");
   CHECK(trim_cut_end("歌\u3000") == "歌");
   CHECK(fit_one_line("高橋洋子、林原めぐみ", 60, measure) == "高橋洋子…");  // 5 characters fit with "…": the "、" goes
+  CHECK(trim_cut_end("周杰倫，") == "周杰倫");
+  CHECK(trim_cut_end("晴天：") == "晴天");
+  CHECK(trim_cut_end("周杰倫【") == "周杰倫");
+  CHECK(trim_cut_end("歌『") == "歌");
+  CHECK(trim_cut_end("歌《") == "歌");
+  CHECK(trim_cut_end("歌〈") == "歌");
+  CHECK(fit_one_line("周杰倫，晴天", 50, measure) == "周杰倫…");
 }

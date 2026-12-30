@@ -454,10 +454,11 @@ extern "C" void app_main() {
   if (lvgl_port_lock(0)) {  // the boot screen shows from here until start_app's first screen
     {  // the CJK fallback (media metadata) before any screen: its index from the fonts partition into PSRAM
       static const ui_kit::PartitionGlyphStore glyph_store;
-      if (ui_kit::start_cjk_font(glyph_store)) {
+      const ui_kit::CjkFontStart started = ui_kit::start_cjk_font(glyph_store);
+      if (started == ui_kit::CjkFontStart::started) {
         ESP_LOGI(kLogTag, "cjk font: %u B kept", static_cast<unsigned>(ui_kit::get_cjk_font_bytes()));
       } else {
-        ESP_LOGW(kLogTag, "cjk font: not started (fonts partition empty or unsound); CJK shows boxes");
+        ESP_LOGW(kLogTag, "cjk font: not started, %s; CJK shows boxes", ui_kit::to_cjk_font_start_text(started));
       }
     }
     {  // GLOSSARY "Screen rotation": turned before the first screen, also in a safe start (as the theme)

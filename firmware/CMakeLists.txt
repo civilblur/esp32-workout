@@ -49,6 +49,8 @@ project(sibyl_os)
 # flash (`idf.py flash`), never into the app image, which runs from PSRAM (docs/foundations/flash-and-crashes.md). The
 # build fails when it no longer fits the partition. As esp32-music-display's font_unifont.bin.
 set(cjk_table "${CMAKE_SOURCE_DIR}/components/ui_kit/src/ui/fonts/font_cjk.bin")
+# A regenerated table reconfigures the next build, so the size check below runs then, not only on a fresh configure.
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${cjk_table}")
 partition_table_get_partition_info(fonts_partition_size "--partition-name fonts" "size")  # hex, e.g. 0xc0000
 math(EXPR fonts_partition_size "${fonts_partition_size}")
 file(SIZE "${cjk_table}" cjk_table_size)

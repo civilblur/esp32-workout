@@ -11,14 +11,16 @@ constexpr std::string_view kEllipsis = "\u2026";  // "…"
 bool is_line_break(char c) { return c == '\n' || c == '\r'; }
 
 // The characters trimmed before the "…" (trim_cut_end), the multi-byte ones as their whole UTF-8 sequences.
-constexpr std::array<std::string_view, 17> kTrimmedEnds = {
+constexpr std::array<std::string_view, 23> kTrimmedEnds = {
     " ", ",", ".", ":", "/", "(", "-",
     "\u2013",  // "–"
     "\u00b7",  // "·"
     "\u2192",  // "→"
     // CJK media metadata (ui_kit/cjk_font.h): the ideographic space, comma and full stop, the middle dot, the opening
-    // brackets and the wave dash read broken before "…" as their Latin kin do.
+    // brackets and the wave dash read broken before "…" as their Latin kin do; Chinese titles use the full-width comma
+    // and colon and the 【 】『 』《 》〈 〉 brackets.
     "\u3000", "\u3001", "\u3002", "\u30fb", "\u300c", "\uff08", "\u301c",
+    "\uff0c", "\uff1a", "\u3010", "\u300e", "\u300a", "\u3008",
 };
 
 }  // namespace

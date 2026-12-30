@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "doctest/doctest.h"
+#include "ui_kit/cjk_table_id.h"
 #include "ui_kit/model/glyph_scale.h"
 #include "ui_kit/model/glyph_table.h"
 #include "ui_kit/text_fit.h"
@@ -43,10 +44,11 @@ struct TestBlock {
 std::vector<uint8_t> make_table(const std::vector<TestBlock>& blocks, const std::vector<uint8_t>& masks,
                                 uint32_t bitmap_bytes) {
   std::vector<uint8_t> table = {'C', 'J', 'K', 'T'};
-  put_u32(table, 1);
+  put_u32(table, 2);
   put_u32(table, static_cast<uint32_t>(blocks.size()));
   put_u32(table, static_cast<uint32_t>(masks.size()));
   put_u32(table, bitmap_bytes);
+  put_u32(table, 0x12345678);  // the table id (not checked by the model)
   for (const TestBlock& block : blocks) {
     put_u32(table, block.first);
     put_u16(table, block.span);
@@ -183,12 +185,33 @@ TEST_CASE("an unsound table is refused, not read past its end") {
   CHECK_FALSE(load(make_table({{0x4E00, 40, 16, 2, 0, 8}}, make_mask(), 3 * 32)).index);
   // A width LVGL cannot draw.
   CHECK_FALSE(load(make_table({{0x3000, 1, 12, 0, 0, 0}}, {}, 32)).index);
+  // A first word's count that is not 0, a later one that is not the glyphs before it (would point past the block).
+  std::vector<uint8_t> high_first = make_mask();
+  high_first[8] = 1;
+  CHECK_FALSE(load(make_table({{0x4E00, 40, 16, 2, 0, 0}}, high_first, 4 * 32)).index);
+  std::vector<uint8_t> high_second = make_mask();
+  high_second[10] = 9;
+  CHECK_FALSE(load(make_table({{0x4E00, 40, 16, 2, 0, 0}}, high_second, 12 * 32)).index);
+  // A version 1 table (before the table id).
+  std::vector<uint8_t> old_version = make_sample_table();
+  old_version[4] = 1;
+  CHECK_FALSE(ui_kit::parse_glyph_table_header(old_version));
+}
+
+TEST_CASE("the header gives the table's id and its whole size") {
+  const Loaded loaded = load(make_sample_table());
+  REQUIRE(loaded.index);
+  CHECK(loaded.header.table_id == 0x12345678);
+  CHECK(ui_kit::get_glyph_table_bytes(loaded.header) == loaded.table.size());
 }
 
 TEST_CASE("the committed table draws Chinese, Japanese and Korean song titles") {
   const Loaded& loaded = get_committed_table();
   REQUIRE(loaded.index);
   CHECK(loaded.table.size() <= 768 * 1024);  // the fonts partition (partitions.csv)
+  CHECK(ui_kit::get_glyph_table_bytes(loaded.header) == loaded.table.size());
+  // The firmware's id is this table's: regenerate both with tools/make_cjk_font.py.
+  CHECK(loaded.header.table_id == ui_kit::kCjkTableId);
   for (const std::string_view title :
        {"晴天", "孤勇者", "後來", "夜に駆ける", "紅蓮華", "ハルジオン", "残酷な天使のテーゼ", "봄날", "사랑해요",
         "다이너마이트", "똠양꿍", "뷁", "ＹＯＡＳＯＢＩ", "「アイドル」", "☆♪✨❤⭐", "가", "ｶﾀｶﾅ", "山﨑", "陶喆"}) {

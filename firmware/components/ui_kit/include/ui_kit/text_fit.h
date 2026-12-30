@@ -16,7 +16,8 @@ using MeasureLine = std::function<int32_t(std::string_view)>;
 std::string to_one_line(std::string_view text);
 
 // A cut text's end before its "…": its trailing spaces, commas, periods, colons, "/", "(", "-", "–", "·" and "→"
-// trimmed, and their CJK kin (U+3000 space, "、", "。", "・", "「", "（", "〜"), again and again ("Radiohuset / …" and "Odenplan (…" read broken), whole characters only.
+// trimmed, and their CJK kin (U+3000 space, "、", "。", "，", "：", "・", "「", "『", "【", "《", "〈", "（", "〜"), again
+// and again ("Radiohuset / …" and "Odenplan (…" read broken), whole characters only.
 std::string trim_cut_end(std::string_view cut);
 
 // text (on one line, to_one_line) cut to fit width_px: the longest prefix of whole UTF-8 characters, trimmed

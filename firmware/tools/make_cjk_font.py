@@ -26,7 +26,9 @@ the character before them, as Unifont places them.
 
 Layout, little-endian (ui_kit/model/glyph_table.h parses it; after esp32-music-display's font_unifont.bin, whose run
 index would be 77 KB here, as the chosen Han are scattered):
-  header   "CJKT", u32 version (1), u32 block count, u32 mask bytes, u32 bitmap bytes
+  header   "CJKT", u32 version (2), u32 block count, u32 mask bytes, u32 bitmap bytes, u32 table id (the first four
+           bytes of the SHA-256 of everything after the header, little-endian: the firmware compares it with the id it
+           was built with, components/ui_kit/include/ui_kit/cjk_table_id.h, also written here)
   blocks   per block (16 bytes): u32 first code point, u16 span (code points), u8 width px (8, 16; 0 = zero-width),
            u8 flags (1: combining, 2: masked), u32 bitmap offset, u32 mask offset; sorted, not overlapping.
            A plain block has a glyph for each of its code points. A masked block (the Han, the Hangul) has a glyph for
@@ -35,13 +37,15 @@ index would be 77 KB here, as the chosen Han are scattered):
            then as many u16, the glyphs before each word (so a lookup is one popcount, nothing to compute at start).
   bitmap   each glyph 16 rows top to bottom of 1 (8 px) or 2 (16 px) bytes, most significant bit left, as in the .hex.
 
-Fails when the table no longer fits the `fonts` partition. To cover more Han, widen HAN_CHARSETS (each glyph is
+Checks the Unifont file against its sha256 in tools/font_deps.txt. Fails when the table no longer fits the `fonts`
+partition. To cover more Han, widen HAN_CHARSETS (each glyph is
 32 bytes; Big5 level 2 would add about 190 KB, more than is left).
 
 Usage: python3 tools/make_cjk_font.py     (tools/make_fonts.sh runs it last)
 """
 
 import gzip
+import hashlib
 import struct
 import sys
 import unicodedata
@@ -50,10 +54,12 @@ from pathlib import Path
 REPO = Path(__file__).resolve().parent.parent
 HEX_FILE = REPO / "build/fonts/unifont-18.0.01.hex.gz"
 OUTPUT_FILE = REPO / "components/ui_kit/src/ui/fonts/font_cjk.bin"
+ID_HEADER = REPO / "components/ui_kit/include/ui_kit/cjk_table_id.h"
+FONT_DEPS = REPO / "tools/font_deps.txt"
 PARTITIONS = REPO / "partitions.csv"
 PARTITION_NAME = "fonts"
 MAGIC = b"CJKT"
-VERSION = 1
+VERSION = 2
 CELL_HEIGHT_PX = 16
 
 HAN = (0x4E00, 0x9FFF)
@@ -106,9 +112,19 @@ def is_in_charset(code: int, codec: str, last_bytes: bytes | None = None) -> boo
     return len(encoded) == 2 and (last_bytes is None or encoded <= last_bytes)
 
 
+def read_pinned_sha256(name: str) -> str:
+    for line in FONT_DEPS.read_text(encoding="utf-8").splitlines():
+        fields = line.split()
+        if len(fields) == 3 and fields[0] == name:
+            return fields[2]
+    raise SystemExit(f"make_cjk_font: no {name} in {FONT_DEPS}")
+
+
 def read_hex(path: Path) -> dict[int, bytes]:
     if not path.exists():
         raise SystemExit(f"make_cjk_font: {path} missing (tools/make_fonts.sh downloads it)")
+    if hashlib.sha256(path.read_bytes()).hexdigest() != read_pinned_sha256(path.name):
+        raise SystemExit(f"make_cjk_font: {path} is not the file tools/font_deps.txt pins (sha256 differs)")
     glyphs = {}
     with gzip.open(path, "rt", encoding="ascii") as lines:
         for line in lines:
@@ -192,8 +208,27 @@ def encode_table(blocks: list[dict], glyphs: dict[int, tuple[bytes, bool]]) -> b
         index += struct.pack("<IHBBII", block["first_code"], block["span"], block["width_px"], flags, len(bitmap),
                              mask_offset)
         bitmap += b"".join(glyphs[code][0] for code in block["codes"])
-    header = MAGIC + struct.pack("<IIII", VERSION, len(blocks), len(masks), len(bitmap))
-    return header + index + masks + bitmap
+    body = index + masks + bitmap
+    table_id = struct.unpack("<I", hashlib.sha256(body).digest()[:4])[0]
+    header = MAGIC + struct.pack("<IIIII", VERSION, len(blocks), len(masks), len(bitmap), table_id)
+    return header + body
+
+
+def write_id_header(table: bytes) -> None:
+    table_id = struct.unpack_from("<I", table, 20)[0]
+    ID_HEADER.write_text(f"""#pragma once
+// The CJK fallback's glyph table this firmware was built with: its header's table id (the first four bytes of the
+// SHA-256 of everything after the header). Written by tools/make_cjk_font.py with
+// components/ui_kit/src/ui/fonts/font_cjk.bin; do not edit. start_cjk_font refuses a `fonts` partition with another id
+// (an update that wrote only the app, `idf.py app-flash`), so it never draws another table's glyphs.
+#include <cstdint>
+
+namespace ui_kit {{
+
+inline constexpr uint32_t kCjkTableId = 0x{table_id:08x};
+
+}}  // namespace ui_kit
+""", encoding="utf-8")
 
 
 def read_partition_size(name: str) -> int:
@@ -212,10 +247,13 @@ def main() -> int:
     if len(table) > room:
         raise SystemExit(f"make_cjk_font: {len(table)} bytes do not fit the {room}-byte {PARTITION_NAME} partition")
     OUTPUT_FILE.write_bytes(table)
+    write_id_header(table)
     han = sum(1 for code in glyphs if HAN[0] <= code <= HAN[1])
     hangul = sum(1 for code in glyphs if HANGUL[0] <= code <= HANGUL[1])
     print(f"make_cjk_font: {OUTPUT_FILE.relative_to(REPO)}: {len(glyphs)} glyphs ({han} Han, {hangul} Hangul), "
-          f"{len(blocks)} blocks, {len(table)} bytes of the {room}-byte {PARTITION_NAME} partition")
+          f"{len(blocks)} blocks, {len(table)} bytes of the {room}-byte {PARTITION_NAME} partition, id "
+          f"0x{struct.unpack_from('<I', table, 20)[0]:08x} (Python {sys.version.split()[0]}, Unicode "
+          f"{unicodedata.unidata_version})")
     return 0
 
 

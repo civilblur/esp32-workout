@@ -9,6 +9,7 @@
 #include <optional>
 #include <span>
 
+#include "ui_kit/cjk_table_id.h"
 #include "ui_kit/fonts.h"
 #include "ui_kit/model/glyph_scale.h"
 #include "ui_kit/model/glyph_table.h"
@@ -37,7 +38,11 @@ struct CachedGlyph {
   std::array<uint8_t, kGlyphMaxBytes> bitmap{};
 };
 
-// The started table. Touched only under the LVGL lock (drawing, start_cjk_font), so by one task at a time.
+// The started table. Touched only under the LVGL lock (drawing, start_cjk_font), so by one task at a time: LVGL draws in
+// the task that holds the lock, with one software draw unit. With LVGL's OS layer on, a draw unit runs in a thread of
+// its own, and two of them would race on the glyph cache: this fails the build then, until the cache has a lock.
+static_assert(LV_USE_OS == LV_OS_NONE || LV_DRAW_SW_DRAW_UNIT_CNT == 1,
+              "the CJK glyph cache has no lock: one drawing thread only");
 struct CjkState {
   const GlyphStore* store = nullptr;
   uint8_t* index_bytes = nullptr;   // lv_malloc'd: PSRAM (board/adapter/lvgl_memory.cpp)
@@ -162,30 +167,38 @@ bool read_in_pieces(const GlyphStore& store, uint32_t offset, std::span<uint8_t>
   return true;
 }
 
-bool fail_start(uint8_t* index_bytes) {
+CjkFontStart fail_start(uint8_t* index_bytes, CjkFontStart why) {
   lv_free(index_bytes);
-  return false;
+  return why;
 }
 
 }  // namespace
 
-bool start_cjk_font(const GlyphStore& store) {
+CjkFontStart start_cjk_font(const GlyphStore& store) {
   std::array<uint8_t, kGlyphTableHeaderBytes> header_bytes{};
-  if (!store.read_glyph_bytes(0, header_bytes)) return false;
+  if (!store.read_glyph_bytes(0, header_bytes)) return CjkFontStart::unreadable;
   const std::optional<GlyphTableHeader> header = parse_glyph_table_header(header_bytes);
-  if (!header) return false;
+  if (!header) return CjkFontStart::unsound;
+  // Another table than the one this firmware was built with (an update that wrote only the app): its glyphs could be
+  // others than the index promises, so none is drawn.
+  if (header->table_id != kCjkTableId) return CjkFontStart::other_table;
+  // The whole table is there: its last byte reads (a table cut short would fail glyph by glyph, drawing nothing).
+  std::array<uint8_t, 1> last_byte{};
+  if (!store.read_glyph_bytes(static_cast<uint32_t>(get_glyph_table_bytes(*header) - 1), last_byte)) {
+    return CjkFontStart::unsound;
+  }
   const size_t index_size = get_glyph_index_bytes(*header);
   auto* index_bytes = static_cast<uint8_t*>(lv_malloc(index_size));
-  if (index_bytes == nullptr) return false;
+  if (index_bytes == nullptr) return CjkFontStart::no_memory;
   if (!read_in_pieces(store, kGlyphTableHeaderBytes, std::span(index_bytes, index_size))) {
-    return fail_start(index_bytes);
+    return fail_start(index_bytes, CjkFontStart::unreadable);
   }
   std::optional<GlyphIndex> index = GlyphIndex::make(*header, std::span<const uint8_t>(index_bytes, index_size));
-  if (!index) return fail_start(index_bytes);
+  if (!index) return fail_start(index_bytes, CjkFontStart::unsound);
   CjkState& state = get_state();
   if (state.cache == nullptr) {
     state.cache = static_cast<CachedGlyph*>(lv_malloc(kGlyphCacheSlotCount * sizeof(CachedGlyph)));
-    if (state.cache == nullptr) return fail_start(index_bytes);
+    if (state.cache == nullptr) return fail_start(index_bytes, CjkFontStart::no_memory);
   }
   for (size_t slot = 0; slot < kGlyphCacheSlotCount; ++slot) state.cache[slot] = CachedGlyph{};
   lv_free(state.index_bytes);  // a restart's old index (lv_free ignores nullptr)
@@ -193,7 +206,23 @@ bool start_cjk_font(const GlyphStore& store) {
   state.index_bytes = index_bytes;
   state.index_size = index_size;
   state.index = index;
-  return true;
+  return CjkFontStart::started;
+}
+
+const char* to_cjk_font_start_text(CjkFontStart start) {
+  switch (start) {
+    case CjkFontStart::started:
+      return "started";
+    case CjkFontStart::unreadable:
+      return "fonts partition missing or unreadable";
+    case CjkFontStart::unsound:
+      return "table unsound or cut short";
+    case CjkFontStart::other_table:
+      return "another table than this firmware's (flash the fonts partition)";
+    case CjkFontStart::no_memory:
+      return "no PSRAM for the index";
+  }
+  return "?";
 }
 
 size_t get_cjk_font_bytes() {

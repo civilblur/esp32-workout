@@ -140,11 +140,13 @@ python3 -I firmware/tools/tests/tools/log_dump_test.py <image>
 ## Flash layout
 
 `firmware/partitions.csv`: nvs, otadata, phy_init, two 5 MB app slots, coredump, `fonts` (0.75 MB: the CJK
-fallback's glyph table, `tools/make_cjk_font.py` → `components/ui_kit/src/ui/fonts/font_cjk.bin`, 765 596 of 786 432
+fallback's glyph table, `tools/make_cjk_font.py` → `components/ui_kit/src/ui/fonts/font_cjk.bin`, 765 600 of 786 432
 bytes, written by every `idf.py flash`; the build and the generator fail when it no longer fits), `journal` (4 MB
 LittleFS, the logged sets waiting for the server) and `log` (1 MB event log at `0xf00000`). `fonts` was the empty
 `art` (artworks and large tables) until 2026-12-29, renamed at the same offset and size, so the journal and the log
-stay as they are; artworks would need room of their own.
+stay as they are; artworks would need room of their own. Only `idf.py flash` writes `fonts` (not `app-flash`, nor
+updates over Wi-Fi when they come): the firmware refuses a table whose id is not the one it was built with
+(`ui_kit/cjk_table_id.h`) and draws no CJK until `fonts` is flashed (`docs/features/music.md`).
 
 ## Safe start
 

@@ -14,7 +14,7 @@
 namespace ui_kit {
 
 inline constexpr int32_t kGlyphCellPx = 16;          // every glyph is 16 px tall, 8 or 16 px wide
-inline constexpr size_t kGlyphTableHeaderBytes = 20;  // "CJKT", version, block count, mask bytes, bitmap bytes
+inline constexpr size_t kGlyphTableHeaderBytes = 24;  // "CJKT", version, block count, mask bytes, bitmap bytes, id
 inline constexpr size_t kGlyphBlockBytes = 16;        // one block in the index
 inline constexpr size_t kGlyphMaxBytes = 32;          // a 16 × 16 glyph
 inline constexpr uint32_t kReplacementCodepoint = 0xFFFD;  // what a character in no font draws
@@ -23,6 +23,7 @@ struct GlyphTableHeader {
   uint32_t block_count = 0;
   uint32_t mask_bytes = 0;
   uint32_t bitmap_bytes = 0;
+  uint32_t table_id = 0;  // the first four bytes of the SHA-256 of everything after the header (ui_kit/cjk_table_id.h)
 };
 
 // A glyph found in the table.
@@ -33,12 +34,15 @@ struct GlyphRef {
   bool is_combining = false;  // a nonspacing mark (a kana voicing mark), drawn over the character before it
 };
 
-// The header, or nothing when bytes are not a version 1 table or its counts cannot be right.
+// The header, or nothing when bytes are not a version 2 table or its counts cannot be right.
 std::optional<GlyphTableHeader> parse_glyph_table_header(std::span<const uint8_t> bytes);
 
 // How many bytes follow the header before the bitmaps: the blocks, then the masks. Read that many from
 // kGlyphTableHeaderBytes on and hand them to GlyphIndex::make.
 size_t get_glyph_index_bytes(const GlyphTableHeader& header);
+
+// The whole table's size: header, index and bitmaps.
+uint64_t get_glyph_table_bytes(const GlyphTableHeader& header);
 
 // A glyph's bitmap size: 16 rows of 1 or 2 bytes (0 for a zero-width glyph).
 size_t get_glyph_bytes(uint8_t width_px);
@@ -47,7 +51,8 @@ size_t get_glyph_bytes(uint8_t width_px);
 class GlyphIndex {
  public:
   // Nothing when index_bytes (get_glyph_index_bytes long) are not a sound index: unsorted or overlapping blocks, a
-  // width other than 0, 8 or 16, a mask or a glyph outside the table.
+  // width other than 0, 8 or 16, a mask outside the table, a mask word's count that is not the sum of the words before
+  // it, or a glyph outside the bitmaps.
   static std::optional<GlyphIndex> make(const GlyphTableHeader& header, std::span<const uint8_t> index_bytes);
 
   // codepoint's glyph, or nothing when the table lacks it.
