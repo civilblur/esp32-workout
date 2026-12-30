@@ -30,6 +30,10 @@ inline constexpr int32_t kMaxAddMs = 600'000;
 int64_t get_rest_end_ms(const std::optional<RestEnd>& legacy, std::span<const RestChange> changes,
                         const LoggedSet& last, int32_t rest_s);
 
+// SL5: how long to wait for the next redraw of a readout counting to `ends_at_ms`: 15 ms after the readout's next
+// turn of the second, as the web app's redraw.
+uint32_t get_rest_tick_ms(int64_t ends_at_ms, int64_t now_ms);
+
 // The whole rest's length, from the set to its end, a started second counted: 0 or more.
 int32_t get_rest_total_s(int64_t ends_at_ms, const LoggedSet& last);
 

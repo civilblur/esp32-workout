@@ -63,9 +63,10 @@ goes from under a finger. STATS and ROUTINES are built again only when what they
 - A check asked for during a cycle (the channel's after a 401) runs right after it, also when the cycle ended refused,
   journal full or paired.
 - After a write of the device's own records (`TrainingStore::on_own_write`) the waiting count (`last_seq − acked_seq`,
-  from the writer's cached values) is computed at once, and 1 s later (`kOwnWritePushMs`) a cycle starts, unless one
-  runs or a backoff is waited out. So a logged set reads `1 WAITING` at once and goes within seconds. A write during a
-  cycle's pull starts the next cycle 1 s after it ends.
+  from the writer's cached values) is computed at once, and a cycle starts at once (`kOwnWritePushMs` 0; shared live
+  state, SL6), unless one runs or a backoff is waited out. So a logged set or a `+1 MIN` reaches the server, and from it
+  every other screen, without a wait. A write during a running cycle (its outbox read was before it) starts one more
+  cycle right after that one ends.
 - Every 30 s (`kOutboxCheckMs`) the count is computed again; records waiting and no cycle or backoff → a cycle.
 - Offline: the next cycle after 30 s, 60 s, 120 s, 300 s, then 900 s (`get_retry_delay_ms`). Refused: after 15 min
   (`kRefusedRetryMs`). Journal full: the pull stops; the next cycle in 15 min, and a logged set still goes at the next
@@ -113,6 +114,11 @@ against from it (`web-session.md`).
 
 The device sets its clock from it. The order of sources is the workout server, SNTP, Home Assistant's `Date` header: a
 source sets the clock when it is unknown, or at least 1 s off and no source above it set it in the last 3 hours. The
+workout server's time is filtered (shared live state, SL4): of its last 5 samples, each carried on by the uptime, the
+one with the lowest round trip is used, and it sets the clock when that round trip is at most 300 ms and the clock is at
+least 50 ms off (`kServerSamplesKept`, `kMaxServerRoundTripMs`, `kMinServerOffsetMs` in `clock_service.cpp`); only slow
+replies set nothing, and a new server database clears the samples. The session screen redraws the rest readout 15 ms
+after its turn of the second (`session::get_rest_tick_ms`), as the web app does. The
 sync hands the header on (`on_server_time` → `ClockService::apply_workout_server_time`, half the round trip added) from
 a genuine reply only: an acked push or a pulled page of the known database, or a pairing while none is known. A reply
 without the header changes nothing: SNTP carries on (D3).

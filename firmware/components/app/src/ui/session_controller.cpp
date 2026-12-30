@@ -316,8 +316,9 @@ void SessionController::post_tick(const Now& now, bool has_rest) {
   int64_t wait_ms = 0;
   if (ports_.training.is_writing()) {
     wait_ms = kWritePollMs;
-  } else if (has_rest) {
-    wait_ms = kRestTickMs;
+  } else if (has_rest && now.last != nullptr) {
+    // SL5: just after the readout's next turn of the second, as the web app redraws.
+    wait_ms = session::get_rest_tick_ms(get_rest_end_ms(now), now.time.unix_ms);
   } else if (now.session_id) {
     wait_ms = std::max<int64_t>(now.session_ends_at_ms - now.time.unix_ms, kRestTickMs);
   } else {

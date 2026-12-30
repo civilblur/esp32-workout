@@ -128,7 +128,7 @@ TEST_CASE("sync.pushes_in_batches_of_50") {
 TEST_CASE("sync.lost_reply_resends_without_duplicates") {
   SyncRig rig;
   rig.pair_and_sync();
-  rig.log_set();
+  rig.log_set_unsent();
   rig.server.lose_next_reply();
   const int64_t change_before = rig.server.get_last_change_no();
   REQUIRE(rig.advance_until([&] { return rig.http.count("POST /api/v1/sync") == 1; }, 30'000));
@@ -149,7 +149,7 @@ TEST_CASE("sync.lost_reply_resends_without_duplicates") {
 TEST_CASE("sync.restart_before_the_ack_resends_harmlessly") {
   SyncRig rig;
   rig.pair_and_sync();
-  rig.log_set();
+  rig.log_set_unsent();
   rig.server.reply_delay_ms = 1'000;
   REQUIRE(rig.advance_until([&] { return rig.http.count("POST /api/v1/sync") == 1; }, 30'000));
   rig.files.set_failing(true);  // the ack's marks write fails
@@ -362,10 +362,10 @@ TEST_CASE("sync.pull_only_device_notices_a_restore") {
 TEST_CASE("sync.unreadable_journal_moves_no_ack") {
   SyncRig rig;
   rig.pair_and_sync();
-  rig.log_set();
+  rig.log_set_unsent();
   const auto marks = rig.get_marks();
   rig.files.set_unreadable(true);
-  rig.advance(30'000);
+  rig.advance(29'000);  // the retry is 30 s after the failed read
   CHECK(rig.http.count("POST /api/v1/sync") == 0);
   CHECK(rig.get_marks() == marks);
   CHECK(rig.service->get_status().state == SyncState::offline);
@@ -664,7 +664,7 @@ TEST_CASE("sync.marks_go_to_flash_before_a_push") {
   SyncRig rig;
   rig.pair_and_sync();
   REQUIRE(rig.files.read_file("meta.json").value().find("\"ids\":0}") != std::string::npos);
-  rig.log_set();  // ids 1 and 2
+  rig.log_set_unsent();  // ids 1 and 2
   rig.server.reply_delay_ms = 1'000;
   REQUIRE(rig.advance_until([&] { return rig.http.count("POST /api/v1/sync") == 1; }, 30'000));
   // The batch is on its way: the id counter that made its ids is on flash, so a damaged line can't make them again.
@@ -713,9 +713,9 @@ TEST_CASE("sync.late_pair_reply_is_dropped") {
 TEST_CASE("sync.server_codes_are_checked_before_they_are_logged") {
   SyncRig rig;
   rig.pair_and_sync();
-  rig.log_set();
+  rig.log_set_unsent();
   rig.server.fail_next(1, 503);  // "internal": a good code
-  rig.advance(30'000);
+  rig.advance(29'000);  // before the retry
   CHECK(rig.has_log("sync: unreachable (internal), next in 30 s"));
   CHECK(rig.service->get_status().state == SyncState::offline);
   for (const std::string& line : rig.log_lines) {
@@ -727,7 +727,7 @@ TEST_CASE("sync.server_codes_are_checked_before_they_are_logged") {
 TEST_CASE("sync.failed_marks_write_before_a_push_still_pushes") {
   SyncRig rig;
   rig.pair_and_sync();
-  const auto set = rig.log_set();
+  const auto set = rig.log_set_unsent();
   rig.files.set_failing(true);  // the marks can't be written: the sets still leave the failing flash
   rig.advance(30'000);
   CHECK(rig.http.count("POST /api/v1/sync") == 1);
@@ -741,7 +741,7 @@ TEST_CASE("sync.failed_marks_write_before_a_push_still_pushes") {
 TEST_CASE("sync.unreadable_outbox_is_not_called_unreachable") {
   SyncRig rig;
   rig.pair_and_sync();
-  rig.log_set();
+  rig.log_set_unsent();
   rig.files.set_unreadable(true);
   rig.advance(30'000);
   CHECK(rig.has_log("sync: outbox not read: storage_failed"));
@@ -778,11 +778,12 @@ TEST_CASE("sync.logged_set_is_counted_at_once_and_sent_soon") {
   rig.log_set();
   rig.advance(30'000);
   REQUIRE(server_sync::make_status_word(rig.service->get_status()) == "SYNCED");
-  rig.log_set();
+  rig.log_set_unsent();
   CHECK(server_sync::make_status_word(rig.service->get_status()) == "1 WAITING");
+  rig.scheduler.run_due();  // the announcement's job, and the push's start
   REQUIRE_FALSE(rig.announced.empty());
   CHECK(rig.announced.back().waiting_count == 1);
-  rig.advance(1'000);
+  rig.advance(0);  // at once
   CHECK(server_sync::make_status_word(rig.service->get_status()) == "SYNCED");
   CHECK(rig.count_own_on_server() == 3);
 }
@@ -829,7 +830,7 @@ TEST_CASE("sync.a_reply_with_the_server_time_hands_it_on_once") {
   int64_t next_ms = sync_test::kStartMs + 1;
   rig.http.next_server_time_ms = next_ms;
   rig.http.after_reply = [&rig, &next_ms](const std::string&) { rig.http.next_server_time_ms = ++next_ms; };
-  rig.log_set();
+  rig.log_set_unsent();
   rig.sync_now();
   CHECK(rig.http.requests.size() - before == 2);  // the push and the pull
   CHECK(times == std::vector<int64_t>{sync_test::kStartMs + 1, sync_test::kStartMs + 2});
@@ -962,4 +963,44 @@ TEST_CASE("sync_service.note_server_changes_waits_out_a_backoff") {
   rig.advance(30'000);  // the scheduled retry
   CHECK(rig.get_marks().pull_cursor == rig.server.get_last_change_no());
   CHECK(rig.service->get_status().state == SyncState::synced);
+}
+
+// Shared live state (SL6): a set reaches the server, and from it every other screen, without a wait.
+TEST_CASE("sync: an own write pushes at once") {
+  SyncRig rig;
+  rig.pair_and_sync();
+  const uint64_t logged_at = rig.scheduler.get_now_ms();
+  const auto set = rig.log_set();  // settles the jobs due now, no time passes
+  CHECK(rig.scheduler.get_now_ms() == logged_at);
+  CHECK(rig.is_on_server(set.id));
+  CHECK(rig.is_on_server(set.session_id));
+}
+
+TEST_CASE("sync: an own write during a push goes in the next push, right after") {
+  SyncRig rig;
+  rig.pair_and_sync();
+  std::optional<journal::RecordId> second;
+  bool is_first_push = true;
+  rig.http.after_reply = [&](const std::string& line) {
+    if (!line.starts_with("POST /api/v1/sync") || !is_first_push) return;
+    is_first_push = false;
+    // Logged while the cycle runs on (its pull): its outbox read was before this write.
+    const auto& routine = rig.training->get_state().routines.front();
+    rig.training->log_set({.routine_id = routine.id,
+                           .variant_index = 0,
+                           .exercise_id = routine.entries.front().exercise_id,
+                           .weight_g = 9000,
+                           .reps = 10},
+                          rig.get_record_time(), [&](shared::Result<session::LoggedSet> logged) {
+                            REQUIRE(logged.has_value());
+                            second = logged->id;
+                          });
+  };
+  const size_t pushes_before = rig.http.count("POST /api/v1/sync");
+  const uint64_t logged_at = rig.scheduler.get_now_ms();
+  rig.log_set();
+  REQUIRE(second.has_value());
+  CHECK(rig.is_on_server(*second));
+  CHECK(rig.http.count("POST /api/v1/sync") == pushes_before + 2);
+  CHECK(rig.http.requests.back().at_ms == logged_at);  // no wait between the two cycles
 }

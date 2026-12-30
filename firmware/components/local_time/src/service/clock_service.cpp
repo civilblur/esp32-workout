@@ -16,7 +16,12 @@ constexpr int64_t kImplausibleUnixS = 4102444800;  // 2100-01-01: a later time i
 constexpr uint32_t kServerWaitMs = 30 * 1000;
 constexpr uint32_t kRetryMs = 60 * 60 * 1000;
 constexpr uint32_t kDailyCheckMs = 60 * 60 * 1000;
-constexpr int64_t kMinOffsetMs = 1000;  // a clock less off than this is left alone
+constexpr int64_t kMinOffsetMs = 1000;  // a clock less off than this is left alone (SNTP, the date header)
+// The workout server's samples (SL4): the best of the last 5, used when its round trip is at most 300 ms; a clock less
+// than 50 ms off it is left alone. The best of 5 on the LAN has a round trip of about 10-40 ms: an error of 5-20 ms.
+constexpr size_t kServerSamplesKept = 5;
+constexpr int64_t kMaxServerRoundTripMs = 300;
+constexpr int64_t kMinServerOffsetMs = 50;
 // The most a server time may be off a recent SNTP answer: more is a broken or a false server.
 constexpr int64_t kMaxServerOffsetMs = 5 * 60 * 1000;
 // A source's time keeps the sources below it out for this long: three of SNTP's hourly polls
@@ -123,14 +128,24 @@ void ClockService::apply_workout_server_time(int64_t unix_ms, int64_t round_trip
   }
   if (is_server_proof_needed_) return;
   is_server_time_refused_ = false;
+  const int64_t now_uptime_ms = clock_.get_uptime_ms();
+  server_samples_.push_back({estimate_ms, round_trip_ms, now_uptime_ms});
+  if (server_samples_.size() > kServerSamplesKept) server_samples_.erase(server_samples_.begin());
+  // The lowest round trip; of a tie, the newest.
+  const ServerSample* best = &server_samples_.front();
+  for (const ServerSample& sample : server_samples_) {
+    if (sample.round_trip_ms <= best->round_trip_ms) best = &sample;
+  }
+  if (best->round_trip_ms > kMaxServerRoundTripMs) return;
   const bool is_news = !is_recent(server_time_at_ms_);
-  server_time_at_ms_ = clock_.get_uptime_ms();
-  offer_time(ClockSetBy::workout_server, estimate_ms, is_news);
+  server_time_at_ms_ = now_uptime_ms;
+  offer_time(ClockSetBy::workout_server, best->estimate_unix_ms + (now_uptime_ms - best->at_uptime_ms), is_news);
 }
 
 void ClockService::require_server_proof(bool is_required) {
   if (is_required) {
     server_time_at_ms_.reset();  // the old database's server vouches for nothing now
+    server_samples_.clear();
     if (!is_server_proof_needed_ && log) log("clock: new server database, its time waits for SNTP");
   }
   set_server_proof_needed(is_required);
@@ -156,7 +171,8 @@ void ClockService::offer_time(ClockSetBy source, int64_t unix_ms, bool is_news) 
   const bool is_outranked = (source != ClockSetBy::workout_server && is_recent(server_time_at_ms_)) ||
                             (source == ClockSetBy::date_header && is_recent(sntp_time_at_ms_));
   if (is_known_ && is_outranked) return;
-  const bool should_set = !is_known_ || std::llabs(unix_ms - clock_.get_unix_ms()) >= kMinOffsetMs;
+  const int64_t min_offset_ms = source == ClockSetBy::workout_server ? kMinServerOffsetMs : kMinOffsetMs;
+  const bool should_set = !is_known_ || std::llabs(unix_ms - clock_.get_unix_ms()) >= min_offset_ms;
   if (should_set) system_time_.set_unix_ms(unix_ms);
   if ((should_set || is_news) && on_clock_set) on_clock_set(source);
   mark_known();

@@ -108,3 +108,13 @@ TEST_CASE("rest_timer.the_end_sums_the_changes_for_the_set") {
   const std::vector<session::RestChange> odd{huge, tiny};
   CHECK(get_rest_end_ms(std::nullopt, odd, last, -10) == kSet + 601'000);
 }
+
+// SL5: the readout redraws 15 ms after the turn of the second, as the web app does.
+TEST_CASE("rest tick: waits until just after the turn of the second") {
+  const int64_t now = kSet;
+  CHECK(session::get_rest_tick_ms(now + 61'250, now) == 265);
+  CHECK(session::get_rest_tick_ms(now + 61'000, now) == 1015);
+  CHECK(session::get_rest_tick_ms(now - 1'300, now) == 715);
+  CHECK(session::get_rest_tick_ms(now - 1'000, now) == 1015);
+  CHECK(session::get_rest_tick_ms(now + 1, now) == 16);
+}
