@@ -62,7 +62,7 @@ TEST_CASE("rest_alarm_views: the row says the choice, or what is missing in warn
   CHECK(row(settings, false, "off").is_warn);
   settings.media_player.reset();
   CHECK(row(settings, false, "off").text == "No speaker");
-  settings.rest_alarm_speaker = home_assistant::EntityOption{.entity_id = "media_player.kitchen", .name = "Kitchen"};
+  settings.rest_alarm_speakers = {home_assistant::EntityOption{.entity_id = "media_player.kitchen", .name = "Kitchen"}};
   CHECK(row(settings, false, "off").text == "No sound");  // the Alarm speaker plays without a Media player
   CHECK(row(make_settings(HaRestAlarm::notify), false, "off").text == "Notify");  // a push needs neither
   settings = make_settings(HaRestAlarm::notify);
@@ -76,11 +76,11 @@ TEST_CASE("rest_alarm_views: speaker") {
   CHECK(view.title == "Rest alarm on Home Assistant");
   CHECK(view.choices == std::vector<std::string>{"Off", "Notify", "Speaker"});
   CHECK(view.selected == 2);
-  CHECK(view.line == "Played on Living room speaker when a rest runs out.");
+  CHECK(view.line == "Plays on Living room speaker when a rest runs out.");
   CHECK_FALSE(view.is_line_warn);
   CHECK(view.pick_action.empty());
   CHECK(view.has_speaker_row);
-  CHECK(view.speaker_label == "Alarm speaker");
+  CHECK(view.speaker_label == "Alarm speakers");
   CHECK(view.speaker_value == "Same as media player");
   CHECK(view.has_message);
   CHECK(view.message_label == "Sound");
@@ -95,10 +95,10 @@ TEST_CASE("rest_alarm_views: speaker") {
 
 TEST_CASE("rest_alarm_views: an Alarm speaker of its own plays, and the test names it") {
   HaSettings settings = make_settings(HaRestAlarm::speaker);
-  settings.rest_alarm_speaker = home_assistant::EntityOption{.entity_id = "media_player.kitchen", .name = "Kitchen"};
+  settings.rest_alarm_speakers = {home_assistant::EntityOption{.entity_id = "media_player.kitchen", .name = "Kitchen"}};
   RestAlarmView view = make_view(settings);
   CHECK(view.speaker_value == "Kitchen");
-  CHECK(view.line == "Played on Kitchen when a rest runs out.");
+  CHECK(view.line == "Plays on Kitchen when a rest runs out.");
   view = make_view(settings, HaStatus::connected, RestAlarmTest::sent);
   CHECK(view.test_result == "Sent to Kitchen. Nothing heard? The speaker may not reach the server.");
   CHECK_FALSE(make_view(make_settings(HaRestAlarm::notify)).has_speaker_row);  // Speaker only
@@ -108,7 +108,11 @@ TEST_CASE("rest_alarm_views: an Alarm speaker of its own plays, and the test nam
 TEST_CASE("rest_alarm_views: the Alarm speaker's picker names the player Same as media player stands for") {
   const auto player = home_assistant::EntityOption{.entity_id = "media_player.lr", .name = "Living room speaker"};
   home_assistant::PickerSpec spec = home_assistant::make_alarm_speaker_picker_spec(player);
-  CHECK(spec.title == "Alarm speaker");
+  CHECK(spec.title == "Alarm speakers");
+  CHECK(spec.is_multi);
+  CHECK_FALSE(spec.has_player_state_filter);  // ACTIVE would hide a ticked idle speaker
+  CHECK(spec.max_ticked == home_assistant::kMaxAlarmSpeakers);
+  CHECK(spec.full_line == "8 speakers at most. Untick one to tick another.");
   CHECK(spec.pinned_label == std::optional<std::string>("Same as media player"));
   CHECK(spec.pinned_detail == "Living room speaker");
   spec = home_assistant::make_alarm_speaker_picker_spec(std::nullopt);
@@ -158,7 +162,11 @@ TEST_CASE("rest_alarm_views: notify, and without an action") {
   HaSettings settings = make_settings(HaRestAlarm::notify);
   RestAlarmView view = make_view(settings);
   CHECK(view.selected == 1);
-  CHECK(view.line == "Sent to Phone when a rest runs out.");
+  CHECK(view.line == "Sends to Phone when a rest runs out.");
+  CHECK(view.has_notify_row);  // owner 2026-12-29: the Notify action here, as Alarm speakers for Speaker
+  CHECK(view.notify_label == "Notify action");
+  CHECK(view.notify_value == "Phone");
+  CHECK_FALSE(view.has_speaker_row);
   CHECK(view.has_message);
   CHECK(view.message_label == "Message");
   CHECK(view.message == kMessage);
@@ -166,7 +174,8 @@ TEST_CASE("rest_alarm_views: notify, and without an action") {
   view = make_view(settings);
   CHECK(view.line == "Pick a Notify action first. Nothing is sent without one.");
   CHECK(view.is_line_warn);
-  CHECK(view.pick_action == "Pick notify action");
+  CHECK(view.pick_action.empty());  // the row above is the picker
+  CHECK(view.notify_value == "None");
   CHECK_FALSE(view.has_message);
 }
 
@@ -181,7 +190,7 @@ TEST_CASE("rest_alarm_views: off") {
 TEST_CASE("rest_alarm_views: unreachable and logged out keep the choice, without SEND TEST") {
   RestAlarmView view = make_view(make_settings(HaRestAlarm::speaker), HaStatus::unreachable);
   CHECK(view.cant_reach == "Can't reach Home Assistant. No alarm is sent until it's back.");
-  CHECK(view.line == "Played on Living room speaker when a rest runs out.");
+  CHECK(view.line == "Plays on Living room speaker when a rest runs out.");
   CHECK(view.has_message);
   CHECK_FALSE(view.has_test);
   view = make_view(make_settings(HaRestAlarm::speaker), HaStatus::logged_out);
@@ -228,4 +237,50 @@ TEST_CASE("rest_alarm_views: choices and the record's values") {
     CHECK(home_assistant::to_rest_alarm(home_assistant::to_rest_alarm_choice(alarm)) == alarm);
   }
   CHECK(home_assistant::to_rest_alarm(7) == HaRestAlarm::off);
+}
+
+// Several Alarm speakers (owner 2026-12-29): the row counts them, the lines name them all, sorted as the picker.
+TEST_CASE("rest_alarm_views: several Alarm speakers") {
+  HaSettings settings = make_settings(HaRestAlarm::speaker);
+  settings.rest_alarm_speakers = {{.entity_id = "media_player.kitchen", .name = "Kitchen speaker"},
+                                  {.entity_id = "media_player.bedroom", .name = "Bedroom speaker"}};
+  RestAlarmView view = make_view(settings);
+  CHECK(view.speaker_value == "2 speakers");
+  CHECK(view.line == "Plays on Bedroom speaker and Kitchen speaker when a rest runs out.");
+  settings.rest_alarm_speakers.push_back({.entity_id = "media_player.bathroom", .name = "Bathroom speaker"});
+  view = make_view(settings, HaStatus::connected, RestAlarmTest::sent);
+  CHECK(view.speaker_value == "3 speakers");
+  CHECK(view.test_result ==
+        "Sent to Bathroom speaker, Bedroom speaker and Kitchen speaker. Nothing heard? The speakers may not reach the "
+        "server.");  // two and up: the speakers
+  // A test still ringing names the speakers it plays on, whatever the choice is now.
+  RestAlarmInput input{.settings = settings, .status = HaStatus::connected, .has_server = true, .rest_alarm = "chime",
+                       .stop_s = 10, .message = kMessage, .test = RestAlarmTest::playing,
+                       .test_names = "Office", .test_count = 1};
+  view = home_assistant::make_rest_alarm_view(input);
+  CHECK(view.test_result == "Playing on Office. Nothing heard? The speaker may not reach the server.");
+  CHECK(home_assistant::make_speaker_names({}).empty());
+}
+
+// GLOSSARY "Stop test": SEND TEST, Sending…, STOP TEST while the sound rings, then Stopped. or Sent to ….
+TEST_CASE("rest_alarm_views: stop test") {
+  HaSettings settings = make_settings(HaRestAlarm::speaker);
+  RestAlarmView view = make_view(settings, HaStatus::connected, RestAlarmTest::sending);
+  CHECK(view.test_action == "Sending…");
+  CHECK(view.is_test_busy);
+  CHECK_FALSE(view.is_test_stop);
+  view = make_view(settings, HaStatus::connected, RestAlarmTest::playing);
+  CHECK(view.test_action == "Stop test");
+  CHECK(view.is_test_stop);
+  CHECK_FALSE(view.is_test_busy);
+  CHECK(view.test_result == "Playing on Living room speaker. Nothing heard? The speaker may not reach the server.");
+  view = make_view(settings, HaStatus::connected, RestAlarmTest::stopped);
+  CHECK(view.test_action == "Send test");
+  CHECK_FALSE(view.is_test_stop);
+  CHECK(view.test_result == "Stopped.");
+  CHECK_FALSE(view.is_test_result_warn);
+  // Notify has nothing to stop.
+  view = make_view(make_settings(HaRestAlarm::notify), HaStatus::connected, RestAlarmTest::playing);
+  CHECK(view.test_action == "Send test");
+  CHECK_FALSE(view.is_test_stop);
 }

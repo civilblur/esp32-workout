@@ -23,6 +23,7 @@ class SimMainLoop final : public shared::Scheduler, public shared::Clock {
 
   void start();                // the LVGL timer, once
   void advance_ms(int64_t ms);  // moves the time on, running the jobs as they come due
+  bool run_one_due_job() { return run_next(now_ms_); }  // the first job due now only, the time kept; false: none
   void clear();                 // drops every pending job (the app stopped: they point into it)
   size_t get_pending_count() const { return pending_.size(); }
 

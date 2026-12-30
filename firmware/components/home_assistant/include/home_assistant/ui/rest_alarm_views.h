@@ -24,8 +24,9 @@ HaRowValue make_rest_alarm_row_value(const HaSettings& settings, bool has_server
 // A sound's name on screen: Chime, Pulse, Bell, Triple beep.
 std::string get_sound_text(RestAlarmSound sound);
 
-// SEND TEST's state.
-enum class RestAlarmTest { idle, sending, sent, failed };
+// SEND TEST's state (GLOSSARY "Stop test"): playing while the Speaker's test sound rings (the button is STOP TEST),
+// stopped after a tap stopped it, sent after it ended by itself (or for Notify).
+enum class RestAlarmTest { idle, sending, playing, stopped, sent, failed };
 
 struct RestAlarmInput {
   HaSettings settings;
@@ -35,6 +36,9 @@ struct RestAlarmInput {
   int32_t stop_s = 10;      // Alarm stops after: how long the Speaker's sound rings
   std::string message;  // the example the page shows and SEND TEST sends
   RestAlarmTest test = RestAlarmTest::idle;
+  // playing, stopped, sent: the speakers the test played on (make_speaker_names) and how many; empty: the choice's now.
+  std::string test_names;
+  size_t test_count = 0;
   shared::Error test_error = shared::Error::remote_rejected;  // with failed
   std::string not_saved;  // a refused change's line; empty: none
 };
@@ -48,34 +52,45 @@ struct RestAlarmView {
   std::string cant_reach;   // warn on top while Home Assistant can't be reached; empty: none
   std::vector<std::string> choices;  // OFF, NOTIFY, SPEAKER
   int32_t selected = 0;
-  // Speaker only: the Alarm speaker row (its name, Same as media player, or None with neither: the line under it
-  // says so in warn); a tap opens its picker (on_speaker).
+  // Notify only (owner 2026-12-29: notify, speakers and light were "quite mixed up"; only this alarm uses it): the
+  // Notify action row, its value the action's name or None (the line under it says so in warn); a tap opens the
+  // notify picker (on_notify).
+  bool has_notify_row = false;
+  std::string notify_label;
+  std::string notify_value;
+  // Speaker only: the Alarm speakers row (the one's name, `2 speakers`, Same as media player, or None with neither:
+  // the line under it says so in warn); a tap opens its picker (on_speaker).
   bool has_speaker_row = false;
   std::string speaker_label;
   std::string speaker_value;
   std::string line;  // where it goes, or what is missing
   bool is_line_warn = false;
-  std::string pick_action;  // the PICK … (or PAIR WITH SERVER) button's words; empty with none
+  std::string pick_action;  // the PAIR WITH SERVER button's words; empty with none
   bool has_message = false;     // something can be sent: MESSAGE (Notify) or SOUND (Speaker)
   std::string message_label;    // MESSAGE or SOUND
   std::string message;          // the message, or the sound, how long it rings and where it is picked
   bool has_test = false;  // with the message, connected
-  std::string test_action;  // SEND TEST, or Sending… while it sends
+  std::string test_action;  // SEND TEST, Sending… while it sends, STOP TEST while the test sound rings
   bool is_test_busy = false;
+  bool is_test_stop = false;  // STOP TEST: the accent look, a tap stops the sound (on_test still)
   std::string test_result;  // Sent. or why not; empty: none
   bool is_test_result_warn = false;
 
-  std::function<void()> on_back, on_log_in, on_pick, on_test, on_speaker;
+  std::function<void()> on_back, on_log_in, on_pick, on_test, on_speaker, on_notify;
   std::function<void(int32_t)> on_choice;  // the index of choices
 };
 
 // The view without its callbacks.
 RestAlarmView make_rest_alarm_view(const RestAlarmInput& input);
 
-// The Alarm speaker row's value: its name, Same as media player (empty, a Media player chosen), or None.
+// The Alarm speakers row's value: the one's name, `2 speakers` (and up), Same as media player (none chosen, a Media
+// player chosen), or None.
 std::string make_alarm_speaker_row_text(const HaSettings& settings);
-// The Alarm speaker's picker: media players with their states, Same as media player (over the player's name; None
-// over None set with no Media player) pinned first.
+// The speakers' names as one phrase, sorted as the picker sorts them: `A`, `A and B`, `A, B and C`.
+std::string make_speaker_names(std::vector<EntityOption> speakers);
+// The Alarm speakers' picker (DESIGN-LANGUAGE "Several of a list"): media players with their states and a checkbox
+// each, search, no segments, at most kMaxAlarmSpeakers; Same as media player (over the player's name; None over None
+// set with no Media player) pinned first.
 PickerSpec make_alarm_speaker_picker_spec(const std::optional<EntityOption>& player);
 
 // HaRestAlarm for a choice's index, and back.

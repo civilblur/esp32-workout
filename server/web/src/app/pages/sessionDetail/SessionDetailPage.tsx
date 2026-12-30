@@ -7,7 +7,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type MouseEvent } from 'react';
 
 import { SbBadge, SbBox, SbButton, SbHeading, SbIcon, SbLayer, SbPage, SbText, useSbFits, useSbWidth } from '../../../ds';
-import { formatKg } from '../../../model/kg';
 import type { LoggedSet } from '../../../model/records';
 import { useOutbox, useOutboxState, useSnapshot } from '../../../model/ReplicaProvider';
 import { correction } from '../../../model/session';
@@ -17,7 +16,7 @@ import { closeMark, currentMark, hrefOf, openMark, replaceMark, useEntryMark } f
 import { useLeaveGuard } from '../../useLeaveGuard';
 import { NotFoundPage } from '../NotFoundPage';
 import { sessionDetail, sessionHead, type SetGroup } from './sessionDetailModel';
-import { SetEditorCard, SetEditorView, SetFields, SetSave, type SetNumbers } from './SetEditor';
+import { setDetail, SetEditorCard, SetEditorView, SetFields, SetSave, type SetNumbers } from './SetEditor';
 
 const words = copy.sessionDetail;
 const STATS = hrefOf({ name: 'stats', range: '12w' });
@@ -149,6 +148,7 @@ export function SessionDetailPage({ id }: { id: string }) {
   const editor = open && {
     name,
     set: open,
+    exercise: group?.exercise,
     draft: draft ?? { weightG: open.weightG, reps: open.reps },
     onChange: change,
     dirty,
@@ -292,11 +292,14 @@ function SetList({ group, selectedId, phone, onSelect, onToggle }: ListProps) {
       </SbBox>
       <ul>
         {group.sets.map((set) => {
-          const value = copy.session.setDetail(formatKg(set.weightG), set.reps);
+          const value = setDetail(group.exercise, set);
           const selected = set.id === selectedId;
-          const mark = selected ? 'border-sb-accent bg-(image:--sb-gradient-accent-fade)' : 'border-transparent';
+          const mark = selected ? 'border-sb-accent' : 'border-transparent';
+          // The selected row's fade spans the whole row, its HIDE column too (walk F20); its set button keeps the
+          // state layer (the focus ring) but draws no hover tint or line of its own, which would stop at HIDE.
+          const fade = selected && !phone ? 'bg-(image:--sb-gradient-accent-fade)' : '';
           return (
-            <li key={set.id} className="flex items-stretch border-t border-sb-outline">
+            <li key={set.id} data-selected={selected || undefined} className={`flex items-stretch border-t border-sb-outline ${fade}`}>
               <button
                 type="button"
                 data-row={set.id}
@@ -306,7 +309,7 @@ function SetList({ group, selectedId, phone, onSelect, onToggle }: ListProps) {
                 aria-current={selected || undefined}
                 aria-disabled={set.hidden || undefined}
                 onClick={() => !set.hidden && onSelect(set.id)}
-                className={`flex min-h-14 min-w-0 grow items-center gap-sb-sm text-start ${phone ? 'pe-sb-md' : 'border-s-2 ps-sb-sm'} ${phone ? '' : `pe-sb-xs ${mark}`} ${set.hidden ? 'text-sb-description' : 'sb-state-layer sb-state-line'}`}
+                className={`flex min-h-14 min-w-0 grow items-center gap-sb-sm text-start ${phone ? 'pe-sb-md' : 'border-s-2 ps-sb-sm'} ${phone ? '' : `pe-sb-xs ${mark}`} ${set.hidden ? 'text-sb-description' : selected && !phone ? 'sb-state-layer hover:before:bg-transparent' : 'sb-state-layer sb-state-line'}`}
               >
                 <SbText variant="label" tone="inherit" className="w-16 flex-none">
                   {copy.session.setExtra(set.setNo)}

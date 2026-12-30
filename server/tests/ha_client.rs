@@ -408,6 +408,75 @@ async fn the_volume_control_is_watched_with_the_media_player() {
     assert!(c.app.state.ha_client.current_states().is_empty());
 }
 
+/// The owner's Volume level (2026-12-29) and the web's relative brightness: a volume level that is another entity is
+/// watched with the player and its volume control, and the relative brightness light with them (or alone, without a
+/// player); a light id that is not `light.*` is left out, logged without the value.
+#[tokio::test(start_paused = true)]
+async fn the_volume_level_and_the_light_are_watched() {
+    let mut c = start(Setup::default()).await;
+    c.connected_and_subscribed(1).await;
+    c.next_state().await;
+    const LEVEL: &str = "media_player.receiver";
+    const LIGHT: &str = "light.living_room";
+    let write = |data: Value, n: i64| {
+        let mut r = rec(
+            "ha_settings",
+            &seed_id("ha_settings", "main"),
+            T0 + n,
+            W_A,
+            n,
+            data,
+        );
+        r.seq = None;
+        workoutd::slices::records::seams::apply_versions(&c.app.state.slices.records, &[r])
+            .unwrap();
+    };
+    write(
+        json!({"media_player": {"entity_id": MP, "name": "Speaker"},
+            "media_volume": {"entity_id": MP2, "name": "Amp"},
+            "media_volume_level": {"entity_id": LEVEL, "name": "Receiver"},
+            "reference_light": {"entity_id": LIGHT, "name": "Living room"}}),
+        2,
+    );
+    c.fake
+        .wait_until("the second subscription", |f| {
+            f.ws().subscriptions.len() == 2
+        })
+        .await;
+    assert_eq!(
+        c.fake.ws().subscriptions[1],
+        vec![
+            MP.to_string(),
+            MP2.to_string(),
+            LEVEL.to_string(),
+            LIGHT.to_string()
+        ]
+    );
+    // No player: the light alone.
+    write(
+        json!({"media_player": null, "reference_light": {"entity_id": LIGHT, "name": "Living room"}}),
+        3,
+    );
+    c.fake
+        .wait_until("the third subscription", |f| {
+            f.ws().subscriptions.len() == 3
+        })
+        .await;
+    assert_eq!(c.fake.ws().subscriptions[2], vec![LIGHT.to_string()]);
+    // A light id of another domain: left out (the player alone).
+    write(
+        json!({"media_player": {"entity_id": MP, "name": "Speaker"},
+            "reference_light": {"entity_id": "switch.hallway", "name": "Hallway"}}),
+        4,
+    );
+    c.fake
+        .wait_until("the fourth subscription", |f| {
+            f.ws().subscriptions.len() == 4
+        })
+        .await;
+    assert_eq!(c.fake.ws().subscriptions[3], vec![MP.to_string()]);
+}
+
 #[tokio::test(start_paused = true)]
 async fn refresh_at_expiry_minus_60_s() {
     let mut c = start(Setup::default()).await;

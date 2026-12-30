@@ -102,7 +102,7 @@ TEST_CASE("SCREEN's rows: Screen rotation's four segments and the stored one sel
 TEST_CASE("the Brightness page: LEVEL, the stored level, the slider's range") {
   ViewsFixture f;
   f.screen.write_brightness_pct(75);
-  const display::ui::BrightnessView view = display::ui::make_brightness_view(f.screen, {});
+  const display::ui::BrightnessView view = display::ui::make_brightness_view(f.screen);
   CHECK(view.title == "Brightness");
   CHECK(view.level_label == "Level");
   CHECK(view.level_pct == 75);

@@ -66,6 +66,7 @@ export function fakeHa(over: Partial<HaApi> = {}): HaApi {
     options: vi.fn((kind: HaOptionKind) => Promise.resolve({ options: lists[kind], fetched_at_ms: FETCHED_AT })),
     act: vi.fn(() => Promise.resolve()),
     restAlarmTest: vi.fn(() => Promise.resolve()),
+    restAlarmTestStop: vi.fn(() => Promise.resolve()),
     ...over,
   };
 }
@@ -170,5 +171,6 @@ export async function liveStatus(status: HaStatus) {
 }
 
 export const section = () => screen.getByRole('region', { name: words.title });
+export const alarmSection = () => screen.getByRole('region', { name: copy.settings.restAlarm });
 export const picker = (name: string) => screen.getByRole('combobox', { name });
 export const saveButton = () => screen.getByRole('button', { name: copy.save });

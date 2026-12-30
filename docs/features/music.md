@@ -20,8 +20,12 @@ The MUSIC tab and the session screen's media bar. Terms: GLOSSARY "Media bar", "
   Unreachable keeps the last report for the reconnect; logged out forgets it.
 - A media command Home Assistant refuses changes nothing and says nothing: the page shows what the player reports.
 - A player without previous (`MediaState::can_previous`): the button hidden, its place kept so the ring stays put. A
-  player without volume_set (`can_set_volume`): the volume bar is a readout (lit up to the level in dim, no touch;
-  R45), the value dim.
+  Volume control without volume_set (`can_set_volume`): the volume bar is a readout (lit up to the level in dim, no
+  touch; R45), the value dim.
+- The volume bar (owner 2026-12-30, esp32-music-display's control vs level): it shows the Volume level's level
+  (`ha_settings.media_volume_level`, else the Volume control's, else the media player's); a slide sends
+  `media_player.volume_set` to the Volume control. Whether the level follows is not the board's concern: the bar shows
+  the level's next report, never the slid value as a guess.
 - MUSIC's TRIGGERS row: the trigger buttons in their order (none: no section), the workout music one with the music
   glyph, the others the bolt; two share the row, three or more are 168 px each and the row scrolls sideways. A tap
   runs it (`trigger::TriggerService::run`) and shows only what Home Assistant answers: held with `Sending…`, then a
@@ -88,7 +92,8 @@ blocks". The title and artist on MUSIC and in the media bar draw Chinese, Japane
   and a seek; MUSIC then moves only its ring and time, the media bar its ring.
 - `MediaState::can_previous` and `can_set_volume` say what the player takes (Home Assistant's `supported_features`).
 - The media slice knows no Home Assistant and no trigger: the app hands it the trigger buttons' views
-  (`media::ui::TriggersView`, `WorkoutMusicView`) and why there is no player (`media::ui::MediaOff`).
+  (`media::ui::TriggersView`, `BarTriggersView`: the session's media bar shows up to 3 trigger glyphs, the workout
+  music one first, owner 2026-12-29; a failed tap's words take both song lines, wrapped) and why there is no player (`media::ui::MediaOff`).
 - Home Assistant's status reaches `HaMediaSource::set_status` through `AppPorts::on_ha_status` (the app owns
   `HaService::on_status_changed`).
 - MUSIC's song title is upper case, as every `title`; the artist and the media bar's words are as given (`body`). All

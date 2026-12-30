@@ -10,7 +10,7 @@ import { SEED_HA_SETTINGS_ID } from './records';
 import { Replica } from './replica';
 import { ReplicaProvider } from './ReplicaProvider';
 import { noteServerTime, resetServerClockForTest } from './serverClock';
-import { useHaLive, useHaLiveStatus } from './useHaLive';
+import { useHaLiveLight, useHaLive, useHaLiveStatus } from './useHaLive';
 
 const PLAYER = 'media_player.living_room';
 const T = Date.UTC(2026, 11, 28, 10, 0);
@@ -23,13 +23,13 @@ const haSettings = (mediaPlayer: string | null, more: Record<string, unknown> = 
   writer: 'w',
   hidden: false,
   data: {
-    ...more,
     media_player: mediaPlayer && { entity_id: mediaPlayer, name: 'Living room speaker' },
     presence_sensor: null,
     reference_light: null,
     reference_max_pct: 70,
     notify_action: null,
     auto_workout_music: false,
+    ...more,
   },
   change_no: 9000,
 });
@@ -119,6 +119,32 @@ test("with a volume control: the player's song, the volume control's level", asy
   expect(hook.result.current.player).toMatchObject({ entityId: PLAYER, title: 'Midnight City', volumePct: 20 });
   send(playing({ volume_level: 0.9 }));  // the player's own level counts no more
   expect(hook.result.current.player?.volumePct).toBe(20);
+});
+
+test("with a volume level (owner 2026-12-30): the level's level shows, not the volume control's", async () => {
+  const AMP = 'media_player.amp';
+  const RECEIVER = 'media_player.receiver';
+  const { hook, send } = await live(PLAYER, useHaLive, {
+    media_volume: { entity_id: AMP, name: 'Amp' },
+    media_volume_level: { entity_id: RECEIVER, name: 'Receiver' },
+  });
+  send(playing());
+  send(playing({ volume_level: 0.5 }, AMP, 'on'));
+  expect(hook.result.current.player?.volumePct).toBeNull(); // the receiver not heard: no guess from the amp
+  send(playing({ volume_level: 0.3 }, RECEIVER, 'on'));
+  expect(hook.result.current.player?.volumePct).toBe(30);
+});
+
+test("the relative brightness light's level, for the web's dimming", async () => {
+  const { hook, send } = await live(PLAYER, useHaLiveLight, {
+    reference_light: { entity_id: 'light.living_room', name: 'Living room' },
+    reference_max_pct: 70,
+  });
+  expect(hook.result.current).toEqual({ pct: null, strongestPct: 70 });
+  send({ type: 'ha_state', entity_id: 'light.living_room', state: 'on', attributes: { brightness: 89 } });
+  expect((hook.result.current as unknown as ReturnType<typeof useHaLiveLight>).pct).toBe(35);
+  send({ type: 'ha_state', entity_id: 'light.living_room', state: 'off', attributes: {} });
+  expect((hook.result.current as unknown as ReturnType<typeof useHaLiveLight>).pct).toBe(0);
 });
 
 test('no media player chosen: no player, whatever comes', async () => {

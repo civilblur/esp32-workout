@@ -30,6 +30,9 @@ const NAME_CODES = ['bad_name', 'name_taken'];
 
 type Copied = 'token' | 'command' | 'address';
 
+/** A touch screen (its main pointer coarse): no keyboard shortcut to copy with. */
+const isTouch = () => typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
+
 interface LayerProps {
   onClose: () => void;
   /** A token was made, or refused past the cap: the list behind is out of date. */
@@ -123,6 +126,8 @@ function Made({ token, onDone }: { token: NewMcpToken; onDone: () => void }) {
   const [copied, setCopied] = useState<Copied | null>(null);
   const [byHand, setByHand] = useState<Copied | null>(null);
   const texts = useRef<Partial<Record<Copied, HTMLElement | null>>>({});
+  // Known before the tap: plain HTTP on the home network gives a page no clipboard.
+  const canCopy = typeof navigator.clipboard?.writeText === 'function';
 
   useEffect(() => {
     if (copied === null) return;
@@ -172,7 +177,7 @@ function Made({ token, onDone }: { token: NewMcpToken; onDone: () => void }) {
       )}
       {byHand === what && (
         <SbText variant="body" aria-live="polite">
-          {words.copyByHand}
+          {isTouch() ? words.copyByHandTouch : words.copyByHand}
         </SbText>
       )}
       <SbBox>
@@ -188,13 +193,20 @@ function Made({ token, onDone }: { token: NewMcpToken; onDone: () => void }) {
   return (
     <SbBox direction="column" gap="md">
       <SbText variant="body">{words.shownOnce}</SbText>
-      {part('command', words.addToClaude, claudeCommand(token.token), words.copyCommand, true, words.commandHolds)}
+      {part(
+        'command',
+        words.addToClaude,
+        claudeCommand(token.token),
+        canCopy ? words.copyCommand : words.selectCommand,
+        true,
+        words.commandHolds,
+      )}
       <SbBox direction="column" gap="md" className="border-t border-sb-outline pt-sb-md">
         <SbText variant="body" tone="description">
           {words.otherAssistant}
         </SbText>
-        {part('token', words.token, token.token, words.copyToken)}
-        {part('address', words.address, endpoint(), words.copyAddress)}
+        {part('token', words.token, token.token, canCopy ? words.copyToken : words.selectToken)}
+        {part('address', words.address, endpoint(), canCopy ? words.copyAddress : words.selectAddress)}
       </SbBox>
       <SbBox justify="end" className="border-t border-sb-outline pt-sb-md">
         <SbButton label={words.done} onClick={onDone} />

@@ -164,7 +164,8 @@ void update_music(lv_obj_t* content, const MediaView& view, const TriggersView& 
   lv_obj_set_style_opa(parts.previous, view.is_previous_shown ? LV_OPA_COVER : LV_OPA_TRANSP, 0);
   ui_kit::update_play_ring(parts.ring, view.position_permille, view.is_playing, is_available);
   ui_kit::set_skip_button_enabled(parts.next, is_available);
-  // A fixed volume is a readout: its level lit dim (R45).
+  // The level shown is the Volume level's (GLOSSARY); a slide sets the Volume control's. A fixed volume is a readout:
+  // its level lit dim (R45).
   ui_kit::update_volume_bar(parts.volume, view.volume_pct, is_available && view.can_set_volume,
                             is_available && !view.can_set_volume);
   ui_kit::update_text_line(parts.percent, make_percent_parts(view));

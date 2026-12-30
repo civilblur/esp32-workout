@@ -1,7 +1,7 @@
 /**
- * The settings (`WebSettings.dc.html`). Training and the rest alarm (the `settings` record) and HOME ASSISTANT's choices
- * (the `ha_settings` and `trigger` records) share the page's SAVE, one batch; devices, MCP tokens, accounts and the
- * Home Assistant login act at once.
+ * The settings (`WebSettings.dc.html`). TRAINING and REST ALARM (the `settings` record, and the rest alarm's
+ * `ha_settings` choices) and HOME ASSISTANT's choices (the `ha_settings` and `trigger` records) share the page's SAVE,
+ * one batch; devices, MCP tokens, accounts and the Home Assistant login act at once.
  */
 import { useState } from 'react';
 
@@ -30,7 +30,10 @@ import { AccountsSection } from './AccountsSection';
 import { DevicesSection } from './DevicesSection';
 import { HomeAssistantSection } from './HomeAssistantSection';
 import { McpTokensSection } from './McpTokensSection';
+import { RestAlarmSection } from './RestAlarmSection';
 import { headsUpMax, TrainingSection } from './TrainingSection';
+import { useHaLists } from './useHaLists';
+import { useHaStatus } from '../../haStatus';
 
 const words = copy.settings;
 
@@ -82,6 +85,9 @@ export function SettingsPage({ username }: { username: string }) {
   // HOME ASSISTANT's choices: what was changed, laid over what is stored now (`haSettings.ts`).
   const [haChange, setHaChange] = useState<HaSettingsChange>({});
   const [triggers, setTriggers] = useState<TriggerEdit>(emptyTriggerEdit);
+  // Home Assistant's status and lists, read once for REST ALARM's and HOME ASSISTANT's pickers.
+  const haStatus = useHaStatus();
+  const lists = useHaLists(haStatus.reply?.status === 'connected');
   // Bumped when ACCOUNTS removed MCP tokens on the server: MCP TOKENS reads its list again.
   const [tokensRead, setTokensRead] = useState(0);
   const draft = held.edit?.draft ?? snapshot.settings;
@@ -143,12 +149,21 @@ export function SettingsPage({ username }: { username: string }) {
         <SbBox direction="row" gap="lg" align="start" wrap>
           <SbBox direction="column" gap="lg" className="min-w-0 grow-[999] basis-[32rem]">
             <TrainingSection draft={draft} onChange={change} />
+            <RestAlarmSection
+              training={draft}
+              onTrainingChange={change}
+              change={haChange}
+              onChange={setHaChange}
+              status={haStatus}
+              lists={lists}
+            />
             <HomeAssistantSection
               change={haChange}
               onChange={setHaChange}
               triggers={triggers}
               onTriggersChange={setTriggers}
-              training={draft}
+              status={haStatus}
+              lists={lists}
             />
           </SbBox>
           <SbBox direction="column" gap="lg" className="min-w-0 grow basis-[20rem]">

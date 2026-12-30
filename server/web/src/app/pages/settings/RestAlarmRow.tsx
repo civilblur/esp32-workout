@@ -1,4 +1,4 @@
-/** The rest alarm: which sound, and a button that plays it; and how long it rings. */
+/** REST ALARM's SOUND: which sound, and a button that plays it; and how long it rings. */
 import { SbBox, SbField, SbIconButton, SbSelect } from '../../../ds';
 import { REST_ALARM_STOPS, type RestAlarm, type RestAlarmStop } from '../../../model/records';
 import { copy } from '../../copy';
@@ -15,7 +15,7 @@ export function RestAlarmRow({ value, onChange }: { value: RestAlarm; onChange: 
   };
   return (
     <SbBox direction="row" gap="xs" align="end">
-      <SbField label={words.restAlarm} className="grow">
+      <SbField label={words.sound} className="grow">
         <SbSelect
           value={value}
           options={options}

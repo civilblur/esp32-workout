@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <string>
 
+#include "ui_kit/fonts.h"
 #include "ui_kit/icons.h"
 #include "ui_kit/widgets.h"
 #include "widget_internal.h"
@@ -253,23 +254,46 @@ lv_obj_t* add_check_row(lv_obj_t* list, const BilingualText& title, std::string_
   return row;
 }
 
+namespace {
+
+constexpr int32_t kChoiceBoxPx = 20;   // the checkbox's square
+constexpr int32_t kChoiceTickPx = 16;  // the check in it (font_icon_small)
+
+// The checkbox of a ChoiceMark::box row.
+void make_choice_box(lv_obj_t* row, bool is_ticked, bool is_dim) {
+  lv_obj_t* box = internal::make_box(row);
+  lv_obj_set_size(box, kChoiceBoxPx, kChoiceBoxPx);
+  lv_obj_set_style_border_width(box, kSeparatorPx, 0);
+  lv_obj_set_style_border_color(box, is_ticked ? kColorAccent : is_dim ? kColorOff : kColorSeparator, 0);
+  lv_obj_set_flex_flow(box, LV_FLEX_FLOW_ROW);
+  lv_obj_set_flex_align(box, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+  tags::tag(box, tags::Kind::widget);
+  if (is_ticked) internal::make_sized_icon(box, kIconCheck, &font_icon_small, kChoiceTickPx, kColorAccentText);
+}
+
+}  // namespace
+
 lv_obj_t* add_choice_row(lv_obj_t* list, std::string_view name, std::string_view detail, std::string_view value,
-                         bool is_selected, std::function<void()> on_tap) {
+                         bool is_selected, std::function<void()> on_tap, ChoiceMark mark, bool is_dim) {
   lv_obj_t* row = make_row(list, {});
   lv_obj_delete(lv_obj_get_child(row, 0));  // make_row's title: two lines of the user's own text instead
   // Two lines with no gap fill Size::row (26 + 22 of 56): centred on the row's middle as one.
   lv_obj_t* column = stack(row, Gap::paragraph);
   lv_obj_set_width(column, 0);
   lv_obj_set_flex_grow(column, 1);
-  text_cut(column, Role::item, name, is_selected ? Tone::accent : Tone::normal);
+  text_cut(column, Role::item, name, is_selected ? Tone::accent : is_dim ? Tone::quiet : Tone::normal);
   if (!detail.empty()) text_cut(column, Role::body, detail, Tone::quiet);
   if (!value.empty()) {
     lv_obj_t* value_label = internal::make_line_label(row, value, Role::body, Tone::quiet);
     lv_obj_set_width(value_label, text_width(Role::body, value) + 1);
     lv_obj_set_style_max_width(value_label, LV_PCT(50), 0);
   }
-  lv_obj_t* check = icon(row, kIconCheck, Role::item, Tone::accent);
-  if (!is_selected) lv_obj_set_style_text_opa(check, LV_OPA_TRANSP, 0);  // keeps the values lined up
+  if (mark == ChoiceMark::box) {
+    make_choice_box(row, is_selected, is_dim);
+  } else {
+    lv_obj_t* check = icon(row, kIconCheck, Role::item, Tone::accent);
+    if (!is_selected) lv_obj_set_style_text_opa(check, LV_OPA_TRANSP, 0);  // keeps the values lined up
+  }
   if (is_selected) {
     lv_obj_set_style_bg_color(row, kColorSelectedFill, 0);
     lv_obj_set_style_bg_opa(row, LV_OPA_COVER, 0);

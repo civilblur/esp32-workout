@@ -522,8 +522,13 @@ lv_obj_t* make_layer_footnote(lv_obj_t* parent, std::string_view text);
 // (Role::body, quiet; empty: one line), both the user's own text, cut with "…"; then value (Role::body, quiet; may be
 // empty) and the check mark (accent_text) at the right. Selected: accent_fill, the name in accent_text, the check
 // shown (else kept invisible, so the values line up).
+// ChoiceMark::box (several of a list, DESIGN-LANGUAGE "Several of a list"): a checkbox at the right in place of the
+// check (20 px square, a separator line; ticked: the accent line and the check in it). is_dim: the name and the box
+// quiet (it takes no tick now); the row still taps.
+enum class ChoiceMark { check, box };
 lv_obj_t* add_choice_row(lv_obj_t* list, std::string_view name, std::string_view detail, std::string_view value,
-                         bool is_selected, std::function<void()> on_tap);
+                         bool is_selected, std::function<void()> on_tap, ChoiceMark mark = ChoiceMark::check,
+                         bool is_dim = false);
 
 // A link row of a page's grouped list (TriggerButtons.dc.html), Size::row tall: name (Role::item) over detail
 // (Role::body, quiet; empty: one line), both the user's own text, cut with "…"; then tag (Role::label, quiet; may be
@@ -632,6 +637,10 @@ lv_obj_t* make_glyph_button(lv_obj_t* parent, const char* glyph, std::function<v
 // A field's name beside a stepper (Role::label), 48 px tall, as wide as given; with on_tap it is a button, and glyph
 // (may be nullptr) is a 16 px icon after the words, saying so. Without on_tap: plain words at the same place.
 lv_obj_t* make_label_button(lv_obj_t* parent, std::string_view words, const char* glyph, std::function<void()> on_tap);
+// A make_label_button's words wrap at their spaces where one line would pass width_px (the whole button, glyph
+// included): the session's WEIGHT (KG) beside its stepper, on two lines (DESIGN-LANGUAGE "Web app", the board's
+// weight label).
+void fit_label_button(lv_obj_t* button, int32_t width_px);
 
 // ---- The session screen's two panes ----
 

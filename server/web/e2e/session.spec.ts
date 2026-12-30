@@ -630,6 +630,26 @@ test('a set is corrected on the session detail page', async () => {
   expect(new Set(actions.map((each) => Math.round(each.right))).size, 'HIDE and UNHIDE end apart').toBe(1);
   await button(copy.sessionDetail.correct(2, first, value)).click();
   await expect(spin(words.weight)).toBeVisible();
+  if (!phone) {
+    // Walk F20: the selected row's fade is drawn across the whole row, HIDE included.
+    const selected = button(copy.sessionDetail.correct(2, first, value));
+    const row = selected.locator('xpath=ancestor::li[1]');
+    const drawn = await row.evaluate((li) => ({
+      fade: getComputedStyle(li).backgroundImage,
+      to: li.getBoundingClientRect().right,
+      hideTo: li.querySelector('[data-component="SbButton"]')!.getBoundingClientRect().right,
+    }));
+    expect(drawn.fade).toContain('gradient');
+    expect(drawn.to).toBeGreaterThanOrEqual(drawn.hideTo);
+    // The row a keyboard just chose shows the accent focus ring, as every other control.
+    // From the keyboard: to its HIDE and back.
+    await selected.focus();
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Shift+Tab');
+    await expect(selected).toBeFocused();
+    expect(await selected.evaluate((b) => getComputedStyle(b).outlineStyle)).toBe('solid');
+    expect(await selected.evaluate((b) => getComputedStyle(b).outlineWidth)).toBe('2px');
+  }
   await button(words.raiseWeight).click();
   await expect(page.getByText(copy.unsaved, { exact: true }).first()).toBeVisible();
   await shot('detail-edit');

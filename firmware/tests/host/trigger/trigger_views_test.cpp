@@ -322,20 +322,37 @@ TEST_CASE("trigger views: MUSIC's TRIGGERS: the glyph kind, the tapped one's pha
   CHECK(trigger::ui::make_triggers_view({}, std::nullopt, {}, HaStatus::connected).buttons.empty());
 }
 
-TEST_CASE("trigger views: the media bar's WORKOUT MUSIC button") {
-  CHECK_FALSE(trigger::ui::make_workout_music_view(std::nullopt, {}, HaStatus::connected).is_shown);
-  media::ui::WorkoutMusicView view = trigger::ui::make_workout_music_view(make_gym(), {}, HaStatus::connected);
-  CHECK(view.is_shown);
-  CHECK(view.button.label == "Gym playlist");
-  CHECK(view.button.is_workout_music);
+// GLOSSARY "Media bar" (owner 2026-12-29): every trigger button as a glyph, the workout music one first, at most three.
+TEST_CASE("trigger views: the media bar's trigger buttons") {
+  TriggerButton lights{.id = make_id(3), .label = "Lights down", .entity_id = "script.lights", .order = 2};
+  TriggerButton fan{.id = make_id(4), .label = "Fan on", .entity_id = "script.fan", .order = 3};
+  const std::vector<TriggerButton> buttons{make_shuffle(), make_gym(), lights, fan};
+  std::vector<TriggerButton> shown = trigger::ui::get_bar_buttons(buttons, make_id(1));
+  REQUIRE(shown.size() == 3);
+  CHECK(shown[0].label == "Gym playlist");  // the workout music first
+  CHECK(shown[1].label == "Shuffle playlist");
+  CHECK(shown[2].label == "Lights down");  // Fan on stays on MUSIC
+  CHECK(trigger::ui::get_bar_buttons(buttons, std::nullopt)[0].label == "Shuffle playlist");
+  CHECK(trigger::ui::get_bar_buttons({}, std::nullopt).empty());
+
+  media::ui::BarTriggersView view = trigger::ui::make_bar_triggers_view(shown, make_id(1), {}, HaStatus::connected);
+  REQUIRE(view.buttons.size() == 3);
+  CHECK(view.buttons[0].is_workout_music);
+  CHECK_FALSE(view.buttons[1].is_workout_music);
   CHECK(view.said.text.empty());
-  view = trigger::ui::make_workout_music_view(
-      make_gym(), {.id = make_id(1), .phase = TriggerTap::failed, .error = shared::Error::network_unreachable},
+  view = trigger::ui::make_bar_triggers_view(
+      shown, make_id(1),
+      {{.id = make_id(2), .phase = TriggerTap::failed, .error = shared::Error::network_unreachable}},
       HaStatus::connected);
-  CHECK(view.button.tap == TriggerTap::failed);
+  CHECK(view.buttons[1].tap == TriggerTap::failed);
+  CHECK(view.said_label == "Shuffle playlist");
   CHECK(view.said.text == "Can't reach Home Assistant");
   CHECK(view.said.is_warn);
-  CHECK(trigger::ui::make_workout_music_view(make_gym(), {}, HaStatus::logged_out).button.is_dim);
+  // A tap of a button the bar doesn't show says nothing there.
+  view = trigger::ui::make_bar_triggers_view(shown, make_id(1), {{.id = make_id(4), .phase = TriggerTap::done}},
+                                             HaStatus::connected);
+  CHECK(view.said.text.empty());
+  CHECK(trigger::ui::make_bar_triggers_view(shown, make_id(1), {}, HaStatus::logged_out).buttons[0].is_dim);
 }
 
 TEST_CASE("trigger views: a refused write's line on the list and the button's page") {

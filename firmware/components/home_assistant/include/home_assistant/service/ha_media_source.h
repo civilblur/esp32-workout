@@ -5,6 +5,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <vector>
 
 #include "home_assistant/model/entity_options.h"
 #include "home_assistant/model/ha_settings_record.h"
@@ -16,20 +17,22 @@
 
 namespace home_assistant {
 
-// The entities HaMediaSource watches (HaSettingsController): the media entities, and the Alarm speaker while the rest
-// alarm is Speaker (empty otherwise: nothing to stop).
+// The entities HaMediaSource watches (HaSettingsController): the media entities, and the Alarm speakers while the rest
+// alarm is Speaker (none otherwise: nothing to stop).
 struct MediaWatch {
   MediaEntityIds media;
-  std::string speaker;
+  std::vector<std::string> speakers;
 
   bool operator==(const MediaWatch&) const = default;
 };
 
-// Home Assistant's media player as the media source (GLOSSARY "Media player", "Playback control", "Volume control"):
+// Home Assistant's media player as the media source (GLOSSARY "Media player", "Playback control", "Volume control",
+// "Volume level"):
 // watches each distinct entity of its MediaWatch once (the watcher "media"; an entity two roles share costs one
 // watch), maps the media player's state (make_now_playing), the playback control's (its state for
-// is_play_before_next, can_previous_track) and the volume control's (make_volume_state), and sends play/pause, next
-// and previous to the playback control, the volume to the volume control. Available only with a player set, Home
+// is_play_before_next, can_previous_track), the volume control's (make_volume_state: can_set) and the volume level's
+// (the level shown), and sends play/pause, next and previous to the playback control, the volume to the volume
+// control (whether the level follows is the level entity's affair; owner 2026-12-30). Available only with a player set, Home
 // Assistant connected and a player state reported that is not unavailable; otherwise get_state() is MediaState{}. on_changed fires only when what MUSIC shows changed (all of
 // MediaState but the position); on_position when only the position moved: each second while playing (the scheduler;
 // only a value not told yet), and on a report that moves it. LOG OUT forgets the player's state. The position is
@@ -57,9 +60,9 @@ class HaMediaSource final : public media::MediaSource {
   const MediaWatch& get_entities() const { return watch_; }
   // Home Assistant's status changed (app::AppPorts::on_ha_status).
   void set_status(HaStatus status);
-  // The Alarm speaker's media_content_id as last reported (the rest alarm's announcement check, RestAlarmSender);
-  // empty unless entity_id is the Alarm speaker watched now (one changed during a ring is not the sound's), and while
-  // it is not connected, not reported or unavailable.
+  // An Alarm speaker's media_content_id as last reported (the rest alarm's announcement check, RestAlarmSender);
+  // empty unless entity_id is one of the Alarm speakers watched now (one changed during a ring is not the sound's),
+  // and while it is not connected, not reported or unavailable.
   std::string get_speaker_content_id(std::string_view entity_id) const;
 
  private:
@@ -71,6 +74,7 @@ class HaMediaSource final : public media::MediaSource {
   void forget_player();
   void forget_control();
   void forget_volume();
+  void forget_level();
   void forget_speaker();
   // After anything that may change the state: on_changed or on_position against `before`, and the ticks.
   void tell_change(const media::MediaState& before);
@@ -90,10 +94,16 @@ class HaMediaSource final : public media::MediaSource {
   // The playback control's latest state (unavailable until it reports) and its PREVIOUS_TRACK.
   PlaybackState control_state_ = PlaybackState::unavailable;
   bool can_previous_ = false;
-  VolumeState volume_;  // the volume control's
-  bool has_speaker_report_ = false;
-  PlaybackState speaker_state_ = PlaybackState::unavailable;
-  std::string speaker_content_id_;  // the Alarm speaker's latest media_content_id attribute
+  VolumeState volume_;  // the volume control's: whether a level can be set
+  VolumeState level_;   // the volume level's: the level shown
+  // Each Alarm speaker's latest report: its state and media_content_id attribute.
+  struct SpeakerReport {
+    std::string entity_id;
+    bool has_report = false;
+    PlaybackState state = PlaybackState::unavailable;
+    std::string content_id;
+  };
+  std::vector<SpeakerReport> speakers_;
   bool is_ticking_ = false;
   int32_t told_position_s_ = 0;  // the position last told (on_changed or on_position): a tick repeats none
   uint32_t tick_generation_ = 0;  // a tick posted under an older one does nothing

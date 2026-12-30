@@ -1,4 +1,5 @@
 // The session screen's parts: the glyph and label buttons and the two panes with their list rows.
+#include <algorithm>
 #include <utility>
 
 #include "ui_kit/fonts.h"
@@ -55,6 +56,32 @@ lv_obj_t* make_label_button(lv_obj_t* parent, std::string_view words, const char
   if (on_tap) add_press_fill(button);
   internal::set_on_tap(button, std::move(on_tap));
   return button;
+}
+
+void fit_label_button(lv_obj_t* button, int32_t width_px) {
+  lv_obj_t* words = lv_obj_get_child(button, 0);
+  if (words == nullptr) return;
+  lv_obj_t* glyph = lv_obj_get_child(button, 1);
+  const int32_t pad_column = lv_obj_get_style_pad_column(button, 0);
+  const int32_t room = width_px - lv_obj_get_style_pad_left(button, 0) - lv_obj_get_style_pad_right(button, 0);
+  const std::string whole = lv_label_get_text(words);
+  const int32_t glyph_px = glyph != nullptr ? kSmallIconPx + pad_column : 0;
+  if (text_width(Role::label, whole) + glyph_px <= room) return;
+  const size_t space = whole.rfind(' ');
+  if (space == std::string::npos) return;  // one word: as it is
+  // The words up to the last space over the rest, the glyph after the rest: WEIGHT / (KG) and the dumbbell.
+  lv_label_set_text(words, whole.substr(0, space).c_str());
+  lv_obj_set_flex_flow(button, LV_FLEX_FLOW_COLUMN);
+  lv_obj_set_flex_align(button, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_START);
+  lv_obj_t* last = internal::make_box(button);
+  lv_obj_set_size(last, LV_SIZE_CONTENT, LV_SIZE_CONTENT);
+  lv_obj_set_flex_flow(last, LV_FLEX_FLOW_ROW);
+  lv_obj_set_flex_align(last, LV_FLEX_ALIGN_START, LV_FLEX_ALIGN_CENTER, LV_FLEX_ALIGN_CENTER);
+  lv_obj_set_style_pad_column(last, pad_column, 0);
+  lv_obj_remove_flag(last, LV_OBJ_FLAG_CLICKABLE);  // the button's tap
+  tags::tag(last, tags::Kind::widget);
+  text(last, Role::label, whole.substr(space + 1));
+  if (glyph != nullptr) lv_obj_set_parent(glyph, last);
 }
 
 SidePanes make_side_panes(lv_obj_t* parent) {

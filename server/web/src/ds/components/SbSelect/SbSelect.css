@@ -186,4 +186,27 @@
   [data-component="SbSelect"] [data-part="notice"] {
     flex: none;
   }
+
+  /* Several of a list: SbCheckbox's 18 px box before the label, the accent line and check when ticked. */
+  [data-component="SbSelect"] [data-part="option"] > [data-part="box"] {
+    display: flex;
+    flex: none;
+    align-items: center;
+    justify-content: center;
+    /* approved-override: the mockup's 18 px box */
+    width: 18px;
+    /* approved-override: the mockup's 18 px box */
+    height: 18px;
+    /* approved-override: a hairline's 1 px */
+    border: 1px solid rgb(var(--sb-color-description));
+  }
+
+  [data-component="SbSelect"] [data-part="option"] > [data-part="box"][data-checked] {
+    border-color: rgb(var(--sb-color-accent-strong));
+    color: rgb(var(--sb-color-accent-strong));
+  }
+
+  [data-component="SbSelect"] [data-part="option"][data-disabled] > [data-part="box"] {
+    border-color: rgb(var(--sb-color-disabled));
+  }
 }

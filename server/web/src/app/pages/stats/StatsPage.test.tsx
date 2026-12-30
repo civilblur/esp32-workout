@@ -60,6 +60,7 @@ interface Setup {
   series?: Record<string, Point[]>;
   bucket?: 'session' | 'month';
   first?: string;
+  now?: number;
 }
 
 function Routed() {
@@ -74,6 +75,7 @@ async function open({
   series = points,
   bucket = 'session',
   first = '2026-09-28',
+  now = NOON_23_DEC,
 }: Setup = {}) {
   setTestWidth(width);
   history.replaceState(null, '', path);
@@ -106,7 +108,7 @@ async function open({
   await replica.load();
   render(
     <SbProvider>
-      <AppServicesProvider api={api} now={() => NOON_23_DEC}>
+      <AppServicesProvider api={api} now={() => now}>
         <ReplicaProvider replica={replica}>
           <Routed />
         </ReplicaProvider>
@@ -213,6 +215,22 @@ test('a range over two years labels January with the year', async () => {
   expect(
     within(detail()).getByRole('group', { name: /top set per session from 3 Nov 2025 to 23 Dec 2026/ }),
   ).toBeInTheDocument();
+});
+
+test('the charts end today, as the range says: no year of the rest of this week (walk F12)', async () => {
+  const { user } = await open({
+    path: '/stats?range=4w',
+    now: NOON_23_DEC + 7 * 864e5,
+    series: { [deadlifts.id]: [point('2026-12-07', 40_000, 8), point('2026-12-28', 60_000, 8)] },
+  });
+  expect(screen.getByText('7 Dec to 30 Dec 2026')).toBeInTheDocument();
+  await user.click(card('Deadlifts'));
+  // Wednesday 30 Dec: the week runs to Sunday 3 Jan 2027, which the axis no longer reaches.
+  const texts = [...detail().querySelectorAll('svg text')].map((t) => t.textContent);
+  // No month starts inside it: its weeks name the axis.
+  expect(texts).toEqual(expect.arrayContaining(['7 DEC', '14', '21', '28']));
+  expect(texts).not.toContain('2027');
+  expect(texts).not.toContain('JAN');
 });
 
 test('a month point says it stands for the month', async () => {

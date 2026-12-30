@@ -41,11 +41,13 @@ EntityState make_song(const char* state = "playing", const char* position = "134
 
 // `player` for all three media entities (an older record, or Same as media player), no Alarm speaker.
 MediaWatch make_watch(const std::string& player, const std::string& control = {}, const std::string& volume = {},
-                      const std::string& speaker = {}) {
+                      const std::string& speaker = {}, const std::string& level = {}) {
+  const std::string volume_id = volume.empty() ? player : volume;
   return {.media = {.player = player,
                     .control = control.empty() ? player : control,
-                    .volume = volume.empty() ? player : volume},
-          .speaker = speaker};
+                    .volume = volume_id,
+                    .level = level.empty() ? volume_id : level},
+          .speakers = speaker.empty() ? std::vector<std::string>{} : std::vector<std::string>{speaker}};
 }
 
 // The Home Assistant media source over a fake connection (connected), its player media_player.k, the clock at ten
@@ -244,6 +246,48 @@ TEST_CASE("ha_media: play_pause, previous and set_volume call the media player")
   CHECK(f.connection.calls[3].data_value == doctest::Approx(1.0));  // clamped to 100 %
 }
 
+// GLOSSARY "Volume level" (owner 2026-12-29/30, NERV OS's control vs level): the level shown is the volume level
+// entity's; a slide sets the volume control's, and the level shown stays the level entity's report, whatever it does.
+TEST_CASE("ha_media: the level shows from the volume level, the slide goes to the volume control") {
+  SourceFixture f;
+  f.source->set_entities(make_watch(kPlayer, {}, "media_player.helper", {}, "media_player.receiver"));
+  CHECK(f.connection.watches.size() == 3);
+  f.emit(make_song());
+  f.emit({"media_player.helper", "on", {{"volume_level", "0.2"}, {"supported_features", "4"}}});  // VOLUME_SET
+  f.emit({"media_player.receiver", "on", {{"volume_level", "0.62"}}});
+  media::MediaState state = f.source->get_state();
+  CHECK(state.volume_pct == 62);
+  CHECK(state.can_set_volume);
+  f.source->set_volume(50);
+  REQUIRE(f.connection.calls.size() == 1);
+  CHECK(f.connection.calls[0].service == "volume_set");
+  CHECK(f.connection.calls[0].entity_id == "media_player.helper");
+  CHECK(f.connection.calls[0].data_value == doctest::Approx(0.5));
+  f.emit({"media_player.helper", "on", {{"volume_level", "0.5"}, {"supported_features", "4"}}});
+  CHECK(f.source->get_state().volume_pct == 62);  // the level entity's, not the control's
+  // The level entity back to the volume control's own: its level shows.
+  f.source->set_entities(make_watch(kPlayer, {}, "media_player.helper"));
+  CHECK(f.connection.watches.size() == 2);
+  f.emit({"media_player.helper", "on", {{"volume_level", "0.5"}, {"supported_features", "4"}}});
+  CHECK(f.source->get_state().volume_pct == 50);
+}
+
+// Code review 2026-12-30: a Volume level that has not reported yet (or reports no volume_level) shows the Volume
+// control's level, never 0 %, so a slide never starts from 0.
+TEST_CASE("ha_media: until the volume level reports a level, the volume control's shows") {
+  SourceFixture f;
+  f.source->set_entities(make_watch(kPlayer, {}, "media_player.helper", {}, "media_player.receiver"));
+  f.emit(make_song());
+  f.emit({"media_player.helper", "on", {{"volume_level", "0.3"}, {"supported_features", "4"}}});
+  CHECK(f.source->get_state().volume_pct == 30);  // the level entity said nothing yet
+  f.emit({"media_player.receiver", "on", {}});
+  CHECK(f.source->get_state().volume_pct == 30);  // it reports, but no volume_level
+  f.emit({"media_player.receiver", "on", {{"volume_level", "0.62"}}});
+  CHECK(f.source->get_state().volume_pct == 62);
+  f.emit({"media_player.helper", "on", {{"volume_level", "0.4"}, {"supported_features", "4"}}});
+  CHECK(f.source->get_state().volume_pct == 62);  // the level entity's from then on
+}
+
 // GLOSSARY "Media entities" (owner 2026-12-29): what is shown comes from the media player, the commands go to the
 // playback control, the volume to the volume control, whose level shows.
 TEST_CASE("ha_media: play/pause, next and previous go to the playback control, the volume to the volume control") {
@@ -413,7 +457,7 @@ TEST_CASE("ha_media: the Alarm speaker's media_content_id as last reported, none
 
 TEST_CASE("ha_media: an Alarm speaker of its own gets a watch of its own, without a media player too") {
   SourceFixture f(HaStatus::connected, false);
-  f.source->set_entities({.media = {}, .speaker = "media_player.kitchen"});
+  f.source->set_entities({.media = {}, .speakers = {"media_player.kitchen"}});
   CHECK(f.connection.watches.size() == 1);
   EntityState kitchen{"media_player.kitchen", "playing", {{"media_content_id", "http://s/api/v1/sounds/bell/5.wav"}}};
   f.emit(kitchen);
@@ -466,14 +510,17 @@ TEST_CASE("ha_media: an id that is not a media player's counts as not set") {
   settings.media_player = EntityOption{"media_player.lr", "Living room", ""};
   settings.media_control = EntityOption{"all", "All", ""};
   settings.media_volume = EntityOption{"media_player.a,media_player.b", "Both", ""};
-  settings.rest_alarm_speaker = EntityOption{"light.desk", "Desk", ""};
+  settings.rest_alarm_speakers = {EntityOption{"light.desk", "Desk", ""}};
   const home_assistant::MediaEntityIds ids = home_assistant::to_media_entity_ids(settings);
   CHECK(ids.control == "media_player.lr");
   CHECK(ids.volume == "media_player.lr");
-  CHECK(home_assistant::get_alarm_speaker(settings)->entity_id == "media_player.lr");
+  CHECK(home_assistant::get_alarm_speaker_ids(settings) == std::vector<std::string>{"media_player.lr"});
+  settings.rest_alarm_speakers.push_back(EntityOption{"media_player.kitchen", "Kitchen", ""});
+  CHECK(home_assistant::get_alarm_speaker_ids(settings) == std::vector<std::string>{"media_player.kitchen"});
+  settings.rest_alarm_speakers.pop_back();
   settings.media_player = EntityOption{"all", "All", ""};
   CHECK(home_assistant::to_media_entity_ids(settings) == home_assistant::MediaEntityIds{});
-  CHECK_FALSE(home_assistant::get_alarm_speaker(settings).has_value());
+  CHECK(home_assistant::get_alarm_speakers(settings).empty());
   CHECK_FALSE(home_assistant::has_media_player(settings));
   CHECK(home_assistant::is_media_player_id("media_player.kitchen_2"));
   CHECK_FALSE(home_assistant::is_media_player_id("media_player."));
@@ -481,4 +528,26 @@ TEST_CASE("ha_media: an id that is not a media player's counts as not set") {
   CHECK_FALSE(home_assistant::is_media_player_id("media_player.a b"));
   CHECK_FALSE(home_assistant::is_media_player_id("media_player." + std::string(243, 'a')));  // 256 bytes
   CHECK(home_assistant::is_media_player_id("media_player." + std::string(242, 'a')));        // 255 bytes
+}
+
+// Several Alarm speakers (owner 2026-12-29): each is watched and reports its own content id; one still chosen keeps
+// its report when another is added.
+TEST_CASE("ha_media: several Alarm speakers, each with its own content id") {
+  SourceFixture f;
+  f.source->set_entities({.media = {}, .speakers = {"media_player.kitchen", "media_player.bedroom"}});
+  CHECK(f.connection.watches.size() == 2);
+  f.emit({"media_player.kitchen", "playing", {{"media_content_id", "http://s/api/v1/sounds/bell/5.wav"}}});
+  f.emit({"media_player.bedroom", "playing", {{"media_content_id", "music"}}});
+  CHECK(f.source->get_speaker_content_id("media_player.kitchen") == "http://s/api/v1/sounds/bell/5.wav");
+  CHECK(f.source->get_speaker_content_id("media_player.bedroom") == "music");
+  f.source->set_entities({.media = {}, .speakers = {"media_player.kitchen", "media_player.bedroom", "media_player.hall"}});
+  CHECK(f.connection.watches.size() == 3);
+  CHECK(f.source->get_speaker_content_id("media_player.kitchen") == "http://s/api/v1/sounds/bell/5.wav");  // kept
+  CHECK(f.source->get_speaker_content_id("media_player.hall").empty());  // not reported yet
+  f.source->set_entities({.media = {}, .speakers = {"media_player.hall"}});
+  CHECK(f.source->get_speaker_content_id("media_player.kitchen").empty());  // no longer an Alarm speaker
+  f.source->set_status(HaStatus::logged_out);
+  f.source->set_status(HaStatus::connected);
+  f.emit({"media_player.hall", "playing", {{"media_content_id", "http://s/api/v1/sounds/bell/5.wav"}}});
+  CHECK(f.source->get_speaker_content_id("media_player.hall") == "http://s/api/v1/sounds/bell/5.wav");
 }

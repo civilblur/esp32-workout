@@ -66,7 +66,8 @@ TEST_CASE("session_view: the form of the selected exercise") {
   CHECK(view.form.set_label == "Set 2 of 3");
   CHECK(view.form.marks == view.rows[1].marks);
   CHECK(view.form.weight == "8");
-  CHECK(view.form.unit == "kg");
+  CHECK(view.form.weight_label == "Weight (kg)");  // the unit in the label (owner 2026-12-29)
+  CHECK(view.form.unit.empty());
   CHECK(view.form.reps == "10");
   CHECK(view.form.has_dumbbell);
   CHECK(view.form.log_label == "Log set 2");

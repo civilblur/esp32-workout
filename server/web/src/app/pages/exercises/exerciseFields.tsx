@@ -29,15 +29,38 @@ interface FieldProps {
   onChange: (draft: ExerciseDraft) => void;
 }
 
-/** A caption over what is not one form control. */
-export function Group({ label, className, children }: { label: string; className?: string; children: ReactNode }) {
+/** A caption over what is not one form control; `description`, a line under it that the group is described by. */
+export function Group({
+  label,
+  description,
+  className,
+  children,
+}: {
+  label: string;
+  description?: string;
+  className?: string;
+  children: ReactNode;
+}) {
   const id = useId();
+  const descriptionId = useId();
   return (
-    <SbBox role="group" aria-labelledby={id} direction="column" gap="2xs" className={className}>
+    <SbBox
+      role="group"
+      aria-labelledby={id}
+      aria-describedby={description ? descriptionId : undefined}
+      direction="column"
+      gap="2xs"
+      className={className}
+    >
       <SbText id={id} variant="label" tone="description">
         {label}
       </SbText>
       {children}
+      {description && (
+        <SbText id={descriptionId} variant="body" tone="description">
+          {description}
+        </SbText>
+      )}
     </SbBox>
   );
 }

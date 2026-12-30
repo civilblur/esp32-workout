@@ -20,13 +20,14 @@ export const HA_FIELDS = [
   'mediaPlayer',
   'mediaControl',
   'mediaVolume',
+  'mediaVolumeLevel',
   'presenceSensor',
   'referenceLight',
   'referenceMaxPct',
   'notifyAction',
   'autoWorkoutMusic',
   'haRestAlarm',
-  'restAlarmSpeaker',
+  'restAlarmSpeakers',
 ] as const;
 export type HaField = (typeof HA_FIELDS)[number];
 export type HaSettingsChange = Partial<Pick<HaSettings, HaField>>;
@@ -40,6 +41,9 @@ const sameChoice = (a: EntityChoice | null, b: EntityChoice | null) =>
   a === b || (a !== null && b !== null && a.entityId === b.entityId && a.name === b.name);
 
 function sameValue(a: unknown, b: unknown): boolean {
+  if (Array.isArray(a) && Array.isArray(b)) {
+    return a.length === b.length && a.every((item, at) => sameChoice(item as EntityChoice, b[at] as EntityChoice));
+  }
   if (typeof a === 'object' && typeof b === 'object') return sameChoice(a as EntityChoice, b as EntityChoice);
   return a === b;
 }
@@ -81,12 +85,16 @@ export function pruneHaChange(settings: HaSettings, change: HaSettingsChange): H
 
 /**
  * The media entities in use (GLOSSARY "Media entities"): the playback control and the volume control each default to
- * the media player; with no media player there are none (no music controls without one).
+ * the media player, the volume level to the volume control; with no media player there are none (no music controls
+ * without one).
  */
 export interface MediaEntities {
   player: EntityChoice;
   control: EntityChoice;
+  /** Where a volume slide goes (GLOSSARY "Volume control"). */
   volume: EntityChoice;
+  /** Whose level the volume shows (GLOSSARY "Volume level"; owner 2026-12-30: the level is not set by the slide). */
+  level: EntityChoice;
 }
 /**
  * An entity id a media call may name: `media_player.` and `[a-z0-9_]+`, at most 255 bytes (as the board and the
@@ -98,11 +106,20 @@ const usable = (choice: EntityChoice | null) => (choice !== null && isMediaPlaye
 export function mediaEntities(s: HaSettings): MediaEntities | null {
   const player = usable(s.mediaPlayer);
   if (player === null) return null;
-  return { player, control: usable(s.mediaControl) ?? player, volume: usable(s.mediaVolume) ?? player };
+  const volume = usable(s.mediaVolume) ?? player;
+  return { player, control: usable(s.mediaControl) ?? player, volume, level: usable(s.mediaVolumeLevel) ?? volume };
 }
 
-/** GLOSSARY "Alarm speaker": the one set, else the media player; `null` with neither (an unusable id: not set). */
-export const alarmSpeaker = (s: HaSettings): EntityChoice | null => usable(s.restAlarmSpeaker) ?? usable(s.mediaPlayer);
+/**
+ * GLOSSARY "Alarm speaker": the ones chosen that are usable, else the media player; none with neither (an unusable id:
+ * not set).
+ */
+export function alarmSpeakers(s: HaSettings): EntityChoice[] {
+  const chosen = s.restAlarmSpeakers.filter((speaker) => usable(speaker) !== null);
+  if (chosen.length > 0) return chosen;
+  const player = usable(s.mediaPlayer);
+  return player ? [player] : [];
+}
 
 /** GLOSSARY "Notify action": `notify.mobile_app_phone` is Phone, `notify.notify` the default notifier. */
 /** `defaultName`: the copy table's word for `notify.notify`. */

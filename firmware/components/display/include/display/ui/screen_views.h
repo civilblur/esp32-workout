@@ -13,9 +13,9 @@
 
 namespace display::ui {
 
-// The pages SCREEN's rows open (the light follow page opens from the Brightness page; Presence sensor's view:
-// display/ui/presence_views.h).
-enum class ScreenPage { brightness, auto_dim, sleep, presence_sensor };
+// The pages the Screen group's rows open (Settings group, SettingsGroup.dc.html; Presence sensor's view:
+// display/ui/presence_views.h; Relative brightness's: display/ui/light_follow_views.h).
+enum class ScreenPage { brightness, relative_brightness, auto_dim, sleep, presence_sensor };
 
 // The texts a value is shown in.
 std::string make_percent_text(int32_t pct);              // "75 %"
@@ -27,7 +27,7 @@ std::string make_rotation_text(int32_t rotation_deg);  // "90°"; an unknown rot
 
 // SCREEN's rows (SETTINGS' own list): the values and the steppers' ends, and the section's notice (empty: none).
 struct ScreenRows {
-  std::string brightness;  // "75 %", or "Follows light" while light follow is on
+  std::string brightness;  // "75 %", or "Up to 75 %" while relative brightness is on
   std::string auto_dim;
   std::string timeout;
   bool can_shorten_timeout = false;
@@ -37,7 +37,7 @@ struct ScreenRows {
   std::vector<std::string> rotations;  // Screen rotation's segments, in kScreenRotationsDeg's order: "0°" … "270°"
   int32_t rotation_index = 0;          // the selected one
 };
-// The brightness, or Follows light while light follow is on (is_following_light).
+// The brightness, or Up to 75 % while relative brightness is on (is_following_light).
 std::string make_brightness_row_text(const ScreenService& screen);
 ScreenRows make_screen_rows(const ScreenService& screen);
 
@@ -70,15 +70,12 @@ struct BrightnessView {
   std::string max_text;
   std::function<void(int32_t)> on_slide = {};    // the slider's value while it moves
   std::function<void(int32_t)> on_release = {};  // the value the finger leaves it at
-  // The Light follow row, once Home Assistant is logged in (unreachable too): the reference light's name, or Off.
-  bool has_light_follow = false;
-  std::string light_follow_label;
-  std::string light_follow_value;
-  std::function<void()> on_light_follow = {};  // opens the light follow page
   std::function<void()> on_back = {};
 };
-// choices: the light's name (the service keeps only its id).
-BrightnessView make_brightness_view(const ScreenService& screen, const HaChoices& choices);
+BrightnessView make_brightness_view(const ScreenService& screen);
+// The Screen group's Relative brightness row (GLOSSARY): the light's name (choices: the service keeps only its id), or
+// Off.
+std::string make_relative_brightness_row_text(const HaChoices& choices);
 // The readout's number for a slider value: the 5 % step it stands on.
 std::string make_level_text(int32_t slider_pct);
 
