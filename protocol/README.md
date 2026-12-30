@@ -108,7 +108,8 @@ match on `error` = `invalid_record`, and read the code from `detail`.
 A device meeting a record fault: at index 0 it skips that record, keeps it in its journal and counts it as refused;
 at index i > 0 it sends records `[0, i)` alone first.
 
-Reply: `{"acked_seq","stored","kept","future","server_time_ms","db_id"}`. `acked_seq` is the batch's highest `seq`
+Reply: `{"acked_seq","stored","kept","future","server_time_ms","db_id","change_no"}` (`change_no`: the server's newest change
+number after the commit, since the shared live state release; the board's confirmed change number). `acked_seq` is the batch's highest `seq`
 (every record is handled: stored, or lost the comparison and counted in `kept`). It is sent only after the commit.
 `future` counts records with `changed_at_ms` > server now + 300000 (5 min); the server never rewrites a time, so the device
 can warn about its clock. A batch may carry several versions of one record id; they apply in batch order (R50).
@@ -484,7 +485,10 @@ Through the server's own login (above), for the web app's pickers and its media 
   newest change number of the records it was decided from; one is published for every new change number, even when
   no field moved. Sent at open (once the server's first load has ended; nothing before it) and then for every newer
   state, the latest only, at least 200 ms apart on one stream (the first after a quiet spell at once); at most 1 KiB.
-  The rules (L1–L7) and their cases: `fixtures/live-state.json`. A stream without `?live=1` never gets one.
+  The rules (L1–L7) and their cases: `fixtures/live-state.json`. Board pushes are never content-checked, so the
+  decision reads numbers within the records rules' ranges: `rest_s` 0–600, a rest change's `add_ms` 1000–600000, a
+  session's `variant` 1–9 (else none), its `routine_id` only as 32 hex (else none); every sum saturates. A state whose
+  message would pass 1 KiB drops its oldest twins, then its session. A stream without `?live=1` never gets one.
 - **Client → server:** nothing. A message over 1 KiB closes with 1009.
 - **Liveness:** the server pings every 30 s and closes a connection silent for 75 s.
 - **Ends:** code 4401 when the device is revoked, or the web session ends (logout, a new login over its cookie, a

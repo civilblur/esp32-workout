@@ -502,3 +502,121 @@ fn decide_timing_on_three_years() {
     let median = times[times.len() / 2];
     assert!(median.as_millis() <= 5, "median {median:?}");
 }
+
+// Hostile or broken data: a board push is never content-checked.
+
+#[test]
+fn a_routine_id_that_is_not_an_id_reads_as_none() {
+    let e1 = hex("e", 1);
+    let mut records = world(
+        &json!({"gap_min": 120}),
+        vec![session_rec(1, json!("x".repeat(5000)), T0, Value::Null)],
+    );
+    records.push(set_rec(&hex("5e", 1), &hex("5", 1), &e1, T0, false));
+    let index = index_of(&records);
+    let got = index.decide(T0 + 10).unwrap();
+    assert_eq!(got.routine_id, None);
+    let text = Published::new(LiveState {
+        db_id: "d".repeat(32),
+        change_no: 1,
+        session: Some(got),
+    })
+    .message(i64::MAX);
+    assert!(text.len() <= MAX_MESSAGE_BYTES, "{} bytes", text.len());
+}
+
+#[test]
+fn an_oversized_state_is_cut_to_the_cap() {
+    let last = LastSet {
+        id: "5".repeat(32),
+        exercise_id: "e".repeat(32),
+        logged_at_ms: i64::MAX,
+    };
+    let big = LiveSessionView {
+        id: "5".repeat(32),
+        twins: (0..40).map(|i| format!("{i:032x}")).collect(),
+        routine_id: Some("a".repeat(32)),
+        variant: Some(i64::MAX),
+        started_at_ms: i64::MIN,
+        ends_at_ms: i64::MAX,
+        last_set: last.clone(),
+        rest: Some(RestView {
+            set_id: "5".repeat(32),
+            ends_at_ms: i64::MAX,
+            total_ms: i64::MAX,
+        }),
+        next: Some(NextView {
+            exercise_id: "e".repeat(32),
+            set_no: i64::MAX,
+        }),
+    };
+    let p = Published::new(LiveState {
+        db_id: "d".repeat(32),
+        change_no: i64::MAX,
+        session: Some(big.clone()),
+    });
+    assert!(p.message(i64::MAX).len() <= MAX_MESSAGE_BYTES);
+    // Twins go first; the rest of the session stays.
+    let kept = p.state.session.as_ref().expect("the session stays");
+    assert!(kept.twins.len() < 40);
+    assert_eq!(kept.last_set, last);
+    // Still too big without twins (a long id no rule let through): no session at all.
+    let huge = LiveSessionView {
+        id: "5".repeat(2000),
+        ..big
+    };
+    let p = Published::new(LiveState {
+        db_id: "d".repeat(32),
+        change_no: 1,
+        session: Some(huge),
+    });
+    assert!(p.state.session.is_none());
+    assert!(p.message(i64::MAX).len() <= MAX_MESSAGE_BYTES);
+}
+
+#[test]
+fn extreme_numbers_neither_panic_nor_wrap() {
+    let e1 = hex("e", 1);
+    let s1 = hex("5", 1);
+    let gap = json!({"id": "f0000000000000000000000000000002", "kind": "settings", "changed_at_ms": 2, "hidden": false,
+                     "data": {"session_gap_min": i64::MAX}});
+    let exercise = json!({"id": e1, "kind": "exercise", "changed_at_ms": 3, "hidden": false,
+                          "data": {"name": "Bench", "primary": "chest", "equipment": "barbell", "sets": i64::MAX,
+                                   "rest_s": i64::MAX}});
+    let session = json!({"id": s1, "kind": "session", "changed_at_ms": 0, "hidden": false,
+                         "data": {"routine_id": null, "variant": i64::MAX, "started_at_ms": i64::MIN, "day": "2026-12-21",
+                                  "rest": {"set_id": hex("5e", 1), "ends_at_ms": i64::MIN}}});
+    let set = set_rec(&hex("5e", 1), &s1, &e1, i64::MAX - 5, false);
+    let changes: Vec<Value> = (0..3)
+        .map(|i| json!({"id": hex("c", i + 1), "kind": "rest_change", "changed_at_ms": 1, "hidden": false,
+                        "data": {"session_id": s1, "set_id": hex("5e", 1), "add_ms": i64::MAX}}))
+        .collect();
+    let mut records = vec![gap, exercise, session, set];
+    records.extend(changes);
+    let index = index_of(&records);
+    for now in [i64::MIN, 0, T0, i64::MAX - 70_000, i64::MAX] {
+        let got = index.decide(now);
+        let _ = index.next_candidate_at(now);
+        if let Some(s) = got {
+            assert!(s.ends_at_ms >= s.last_set.logged_at_ms);
+            if let Some(r) = s.rest {
+                assert!(r.ends_at_ms >= s.last_set.logged_at_ms && r.total_ms >= 0);
+            }
+            assert_eq!(s.variant, None, "a variant out of range reads as none");
+        }
+    }
+    // In range: rest_s is cut to 600 and each add_ms to 600000, as the records rules accept them.
+    let mut records = world(
+        &json!({"gap_min": 120}),
+        vec![session_rec(1, Value::Null, T0, Value::Null)],
+    );
+    records.push(json!({"id": e1, "kind": "exercise", "changed_at_ms": 3, "hidden": false,
+                        "data": {"name": "Bench", "primary": "chest", "equipment": "barbell", "sets": 3, "rest_s": 9999}}));
+    records.push(set_rec(&hex("5e", 1), &s1, &e1, T0, false));
+    records.push(
+        json!({"id": hex("c", 1), "kind": "rest_change", "changed_at_ms": 1, "hidden": false,
+                        "data": {"session_id": s1, "set_id": hex("5e", 1), "add_ms": 99_999_999}}),
+    );
+    let got = index_of(&records).decide(T0 + 10).unwrap();
+    assert_eq!(got.rest.unwrap().ends_at_ms, T0 + 600_000 + 600_000);
+}

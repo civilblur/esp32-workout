@@ -1627,6 +1627,66 @@
    "end_ms": null
   },
   {
+   "name": "a rest over 600 s counts as 600 s (the records rules' limit)",
+   "rest_s": 9999,
+   "sets": [
+    {
+     "id": "5e000000000000000000000000000001",
+     "logged_at_ms": 1797872520000,
+     "hidden": false
+    }
+   ],
+   "legacy": null,
+   "changes": [],
+   "end_ms": 1797873120000
+  },
+  {
+   "name": "a rest change over 600000 ms counts as 600000",
+   "rest_s": 90,
+   "sets": [
+    {
+     "id": "5e000000000000000000000000000001",
+     "logged_at_ms": 1797872520000,
+     "hidden": false
+    }
+   ],
+   "legacy": null,
+   "changes": [
+    {
+     "id": "c0000000000000000000000000000001",
+     "changed_at_ms": 1797872520001,
+     "session_id": "50000000000000000000000000000001",
+     "set_id": "5e000000000000000000000000000001",
+     "add_ms": 99999999,
+     "hidden": false
+    }
+   ],
+   "end_ms": 1797873210000
+  },
+  {
+   "name": "a rest change under 1000 ms counts as 1000",
+   "rest_s": 90,
+   "sets": [
+    {
+     "id": "5e000000000000000000000000000001",
+     "logged_at_ms": 1797872520000,
+     "hidden": false
+    }
+   ],
+   "legacy": null,
+   "changes": [
+    {
+     "id": "c0000000000000000000000000000001",
+     "changed_at_ms": 1797872520001,
+     "session_id": "50000000000000000000000000000001",
+     "set_id": "5e000000000000000000000000000001",
+     "add_ms": 5,
+     "hidden": false
+    }
+   ],
+   "end_ms": 1797872611000
+  },
+  {
    "name": "the last set hidden: the previous set's rest, with its own change",
    "rest_s": 90,
    "sets": [

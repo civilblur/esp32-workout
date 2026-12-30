@@ -8,14 +8,17 @@ use crate::api::error::ApiError;
 use crate::slices::db::Credential;
 use crate::slices::home_assistant::client::HaEvent;
 use crate::slices::home_assistant::live;
+use crate::slices::live_session::Published;
 use crate::slices::streams::{OpenError, Owner, Place};
-use axum::extract::State;
 use axum::extract::ws::rejection::WebSocketUpgradeRejection;
 use axum::extract::ws::{CloseFrame, Message, WebSocket, WebSocketUpgrade};
+use axum::extract::{RawQuery, State};
 use axum::http::{HeaderMap, StatusCode, header};
 use axum::response::Response;
+use std::sync::Arc;
 use std::time::Duration;
 use tokio::sync::broadcast::{self, error::RecvError};
+use tokio::sync::watch;
 use tokio::time::{Instant, interval_at, sleep_until, timeout, timeout_at};
 
 /// The most a client may send in one message; the channel takes nothing from it.
@@ -58,9 +61,15 @@ fn open_place(state: &AppState, auth: &AnyAuth) -> Result<Place, ApiError> {
     })
 }
 
+/// `?live=1`: the stream also carries the live session state (GLOSSARY "Live session state").
+fn asks_live(query: Option<&str>) -> bool {
+    query.is_some_and(|q| q.split('&').any(|pair| pair == "live=1"))
+}
+
 pub async fn stream(
     auth: AnyAuth,
     State(state): State<AppState>,
+    RawQuery(query): RawQuery,
     headers: HeaderMap,
     ws: Result<WebSocketUpgrade, WebSocketUpgradeRejection>,
 ) -> Result<Response, ApiError> {
@@ -78,10 +87,11 @@ pub async fn stream(
         AnyAuth::Account(a) => (Some(a.expires_at_ms()), true),
         AnyAuth::Device(_) => (None, false),
     };
+    let live = asks_live(query.as_deref()).then(|| state.slices.live_session.subscribe());
     Ok(ws
         .max_message_size(MAX_CLIENT_BYTES)
         .max_frame_size(MAX_CLIENT_BYTES)
-        .on_upgrade(move |socket| serve(socket, state, place, expires_at_ms, web)))
+        .on_upgrade(move |socket| serve(socket, state, place, expires_at_ms, web, live)))
 }
 
 /// False when the message could not be sent by `deadline`, so a client that stops reading cannot hold the task.
@@ -100,6 +110,14 @@ async fn close(mut socket: WebSocket, code: u16) {
         }
     })
     .await;
+}
+
+/// The next published live state of a `?live=1` stream; never for another (`None`).
+async fn next_live(rx: &mut Option<watch::Receiver<Option<Arc<Published>>>>) -> bool {
+    match rx {
+        Some(rx) => rx.changed().await.is_ok(),
+        None => std::future::pending().await,
+    }
 }
 
 /// The next Home Assistant event of a web stream; never, for a device's (`None`).
@@ -124,6 +142,7 @@ async fn serve(
     mut place: Place,
     expires_at_ms: Option<i64>,
     web: bool,
+    mut live: Option<watch::Receiver<Option<Arc<Published>>>>,
 ) {
     let expired = || expires_at_ms.is_some_and(|at| state.clock.now_ms() >= at);
     let mut changes = state.slices.records.subscribe_changes();
@@ -131,6 +150,10 @@ async fn serve(
     changes.mark_changed();
     let mut due = false;
     let mut next_send = Instant::now();
+    // The live state: sent at open once there is one (never before the first load), then the latest, at least
+    // `MESSAGE_GAP` apart.
+    let mut live_due = live.as_ref().is_some_and(|rx| rx.borrow().is_some());
+    let mut live_next_send = Instant::now();
     let mut heard = Instant::now();
     let mut ping = interval_at(Instant::now() + PING_EVERY, PING_EVERY);
     // Subscribed before the snapshot is read, so nothing between the two is missed (at worst a frame comes twice).
@@ -179,6 +202,27 @@ async fn serve(
                     Ok(()) => due = true,
                     Err(_) => return,
                 },
+                _ = sleep_until(live_next_send), if live_due => {
+                    if expired() {
+                        break CLOSE_UNAUTHORIZED;
+                    }
+                    let held = live.as_mut().and_then(|rx| rx.borrow_and_update().clone());
+                    if let Some(published) = held {
+                        let text = published.message(state.clock.now_ms());
+                        if !send(&mut socket, Message::text(text), heard + SILENT_AFTER).await {
+                            return;
+                        }
+                        live_next_send = Instant::now() + MESSAGE_GAP;
+                    }
+                    live_due = false;
+                }
+                ok = next_live(&mut live), if live.is_some() && !live_due => {
+                    if ok {
+                        live_due = live.as_ref().is_some_and(|rx| rx.borrow().is_some());
+                    } else {
+                        live = None;
+                    }
+                }
                 received = socket.recv() => match received {
                     Some(Ok(Message::Close(_))) | None => {
                         // Flushes the reply to the client's close.

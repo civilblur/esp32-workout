@@ -10,7 +10,7 @@ mod seed;
 mod store;
 
 pub use conflict::{Version, wins};
-pub use model::data_depth;
+pub use model::{MAX_ADD_MS, MAX_REST_S, MAX_VARIANTS, MIN_ADD_MS, data_depth};
 
 use crate::clock::Clock;
 use crate::protocol::{
@@ -121,6 +121,7 @@ impl Records {
         let db_id = db::db_id_in(&conn)?;
         let out = store::apply_batch(&mut conn, req, now)?;
         self.tell_changes(&conn);
+        let change_no = store::max_change_no(&conn)?;
         Ok(PushResponse {
             acked_seq: out.acked_seq,
             stored: out.stored,
@@ -128,6 +129,7 @@ impl Records {
             future: out.future,
             server_time_ms: now,
             db_id,
+            change_no,
         })
     }
 

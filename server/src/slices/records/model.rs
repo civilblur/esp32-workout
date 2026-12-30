@@ -220,10 +220,13 @@ const NOTE_BYTES: usize = 160;
 const TYPE_BYTES: usize = 32;
 const MAX_SETS: i64 = 10;
 const MAX_REPS: i64 = 100;
-const MAX_REST_S: i64 = 600;
+pub const MAX_REST_S: i64 = 600;
+/// A rest change's `add_ms` (GLOSSARY "Rest change").
+pub const MIN_ADD_MS: i64 = 1000;
+pub const MAX_ADD_MS: i64 = 600_000;
 const MAX_DUMBBELLS: i64 = 10;
 const MAX_ITEMS: usize = 50;
-const MAX_VARIANTS: usize = 9;
+pub const MAX_VARIANTS: usize = 9;
 const MAX_ROTATION: usize = 20;
 
 /// Checks a web or MCP write's content against its kind's rules (never a board push: spec Q6). A top-level key whose

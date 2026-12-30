@@ -3,10 +3,12 @@
 //! session state and the rules that decide it") without touching the database.
 
 use super::model::{FUTURE_SLACK_MS, LastSet, LiveSessionView, MAX_TWINS, NextView, RestView};
+use crate::ids::is_id;
 use crate::protocol::PulledRecord;
 use crate::rules::counted::{
     SetFields, is_readable_exercise, is_session_shown, session_day, set_fields,
 };
+use crate::slices::records::{MAX_ADD_MS, MAX_REST_S, MAX_VARIANTS, MIN_ADD_MS};
 use serde_json::Value;
 use std::collections::{BTreeSet, HashMap, HashSet};
 
@@ -109,6 +111,11 @@ fn int(v: &Value, key: &str) -> Option<i64> {
     v.get(key).and_then(Value::as_i64)
 }
 
+/// A rest in seconds, cut to what the records rules accept (0–600).
+fn rest_s(v: &Value) -> i64 {
+    int(v, "rest_s").unwrap_or(0).clamp(0, MAX_REST_S)
+}
+
 fn text(v: &Value, key: &str) -> Option<String> {
     v.get(key).and_then(Value::as_str).map(str::to_string)
 }
@@ -117,7 +124,7 @@ fn item(v: &Value) -> Option<Item> {
     Some(Item {
         exercise_id: text(v, "exercise_id")?,
         sets: int(v, "sets").unwrap_or(0),
-        rest_s: int(v, "rest_s").unwrap_or(0),
+        rest_s: rest_s(v),
     })
 }
 
@@ -168,7 +175,7 @@ impl LiveIndex {
                         ExerciseInfo {
                             readable: is_readable_exercise(&r.data),
                             hidden: r.hidden,
-                            rest_s: int(&r.data, "rest_s").unwrap_or(0),
+                            rest_s: rest_s(&r.data),
                         },
                     );
                 }
@@ -183,8 +190,9 @@ impl LiveIndex {
                     self.sessions.insert(
                         r.id.clone(),
                         SessionInfo {
-                            routine_id: text(&r.data, "routine_id"),
-                            variant: int(&r.data, "variant"),
+                            routine_id: text(&r.data, "routine_id").filter(|id| is_id(id)),
+                            variant: int(&r.data, "variant")
+                                .filter(|v| (1..=MAX_VARIANTS as i64).contains(v)),
                             started_at_ms: int(&r.data, "started_at_ms").unwrap_or(r.changed_at_ms),
                             hidden: r.hidden,
                             changed_at_ms: r.changed_at_ms,
@@ -255,14 +263,18 @@ impl LiveIndex {
             id.to_string(),
             RestChangeInfo {
                 set_id,
-                add_ms: int(data, "add_ms").unwrap_or(0),
+                add_ms: int(data, "add_ms")
+                    .unwrap_or(0)
+                    .clamp(MIN_ADD_MS, MAX_ADD_MS),
                 hidden,
             },
         );
     }
 
     pub fn gap_ms(&self) -> i64 {
-        self.gap.map_or(DEFAULT_GAP_MIN, |(_, g)| g) * MINUTE_MS
+        self.gap
+            .map_or(DEFAULT_GAP_MIN, |(_, g)| g)
+            .saturating_mul(MINUTE_MS)
     }
 
     fn set(&self, id: &str) -> Option<&SetFields> {
@@ -314,19 +326,24 @@ impl LiveIndex {
     /// The earliest set not yet a candidate for being too far ahead of `now_ms` (L1): when it becomes one.
     pub fn next_candidate_at(&self, now_ms: i64) -> Option<i64> {
         self.order
-            .range((now_ms + FUTURE_SLACK_MS + 1, String::new())..)
+            .range(
+                (
+                    now_ms.saturating_add(FUTURE_SLACK_MS).saturating_add(1),
+                    String::new(),
+                )..,
+            )
             .next()
-            .map(|(at, _)| at - FUTURE_SLACK_MS)
+            .map(|(at, _)| at.saturating_sub(FUTURE_SLACK_MS))
     }
 
     /// Rules L1–L7 at `now_ms`.
     pub fn decide(&self, now_ms: i64) -> Option<LiveSessionView> {
         let gap = self.gap_ms();
-        let latest = now_ms + FUTURE_SLACK_MS;
+        let latest = now_ms.saturating_add(FUTURE_SLACK_MS);
         let candidates = || self.order.range(..=(latest, LAST_ID.to_string())).rev();
         // L1, L2: the newest candidate set that counts.
         let (last_at, last_id) = candidates().find(|(_, id)| self.is_counted(id))?;
-        if now_ms >= last_at + gap {
+        if now_ms >= last_at.saturating_add(gap) {
             return None;
         }
         let last = self.set(last_id)?;
@@ -342,13 +359,13 @@ impl LiveIndex {
                 .range(..=(latest, LAST_ID.to_string()))
                 .rev()
                 .find(|(_, id)| self.is_counted(id))?;
-            Some((s.started_at_ms, last.0 + gap))
+            Some((s.started_at_ms, last.0.saturating_add(gap)))
         };
         let (run_start, run_end) = span_of(running_id)?;
         let mut group: Vec<&String> = vec![running_id];
         let mut seen: HashSet<&String> = HashSet::from([running_id]);
         for (at, id) in candidates() {
-            if *at + gap < run_start {
+            if at.saturating_add(gap) < run_start {
                 break;
             }
             let Some(f) = self.set(id) else { continue };
@@ -426,17 +443,20 @@ impl LiveIndex {
             .filter_map(|id| self.rest_changes.get(id))
             .filter(|c| !c.hidden)
             .map(|c| c.add_ms)
-            .sum();
+            .fold(0i64, i64::saturating_add);
         let legacy = running
             .rest
             .as_ref()
             .filter(|(set_id, _)| set_id == last_id)
             .map(|(_, end)| *end);
-        let end = (last_at + rest_s * 1000 + added).max(legacy.unwrap_or(i64::MIN));
+        let end = last_at
+            .saturating_add(rest_s.saturating_mul(1000))
+            .saturating_add(added)
+            .max(legacy.unwrap_or(i64::MIN));
         let rest = (end > *last_at).then(|| RestView {
             set_id: last_id.clone(),
             ends_at_ms: end,
-            total_ms: end - last_at,
+            total_ms: end.saturating_sub(*last_at),
         });
 
         // L5: next.
@@ -465,7 +485,7 @@ impl LiveIndex {
             routine_id: canonical.routine_id.clone(),
             variant: canonical.variant,
             started_at_ms: canonical.started_at_ms,
-            ends_at_ms: last_at + gap,
+            ends_at_ms: last_at.saturating_add(gap),
             last_set: LastSet {
                 id: last_id.clone(),
                 exercise_id: last.exercise_id.clone(),
@@ -473,7 +493,7 @@ impl LiveIndex {
             },
             rest,
             next: next.map(|e| NextView {
-                set_no: done_of(&e) + 1,
+                set_no: done_of(&e).saturating_add(1),
                 exercise_id: e,
             }),
         })

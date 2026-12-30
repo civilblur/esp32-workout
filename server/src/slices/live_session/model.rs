@@ -60,7 +60,34 @@ pub struct Published {
 }
 
 impl Published {
-    pub fn new(state: LiveState) -> Published {
+    /// Serialises once. A state whose message would pass `MAX_MESSAGE_BYTES` drops its oldest twins first; one still
+    /// over without twins (no rule should let that through) is published with no session, and logged.
+    pub fn new(mut state: LiveState) -> Published {
+        loop {
+            let published = Published::serialised(state);
+            if published.message(i64::MIN).len() <= MAX_MESSAGE_BYTES {
+                return published;
+            }
+            state = published.state;
+            match state.session.as_mut() {
+                Some(s) if !s.twins.is_empty() => {
+                    s.twins.remove(0);
+                }
+                Some(_) => {
+                    eprintln!(
+                        "live session: the state is over {MAX_MESSAGE_BYTES} bytes; sent without a session"
+                    );
+                    state.session = None;
+                }
+                None => {
+                    // The database id alone is too long: never from this server.
+                    state.db_id.clear();
+                }
+            }
+        }
+    }
+
+    fn serialised(state: LiveState) -> Published {
         let session_json = serde_json::to_string(&state.session).unwrap_or_else(|_| "null".into());
         Published {
             state,

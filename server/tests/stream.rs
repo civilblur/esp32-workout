@@ -515,3 +515,178 @@ async fn purging_an_expired_session_closes_its_stream() {
     login(&app).await;
     assert_eq!(close_code(&mut ws).await, 4401);
 }
+
+// The live session state (`?live=1`, spec "The stream: the `live` message").
+
+async fn connect_live(addr: SocketAddr, headers: &[(&'static str, String)]) -> Ws {
+    let mut req = format!("ws://{addr}/api/v1/stream?live=1")
+        .into_client_request()
+        .unwrap();
+    for (name, value) in headers {
+        req.headers_mut().insert(*name, value.parse().unwrap());
+    }
+    tokio_tungstenite::connect_async(req).await.expect("open").0
+}
+
+/// The next `live` message, skipping the others.
+async fn next_live(ws: &mut Ws) -> Value {
+    loop {
+        match frame(ws).await {
+            Some(Message::Text(t)) => {
+                assert!(t.len() <= 1024, "{t}");
+                let v: Value = serde_json::from_str(&t).unwrap();
+                if v["type"] == "live" {
+                    return v;
+                }
+            }
+            other => panic!("expected a message, got {other:?}"),
+        }
+    }
+}
+
+fn set_record(n: u32, at: i64) -> workoutd::protocol::Record {
+    rec(
+        "set",
+        &hex_id(1000 + n),
+        at,
+        W_DEV,
+        i64::from(1000 + n),
+        json!({"session_id": hex_id(900), "exercise_id": hex_id(901), "set_no": 1, "weight_g": 1000,
+               "reps": 5, "logged_at_ms": at}),
+    )
+}
+
+/// A session and an exercise the sets can count in.
+fn live_world(app: &TestApp) {
+    let session = rec(
+        "session",
+        &hex_id(900),
+        T0,
+        W_DEV,
+        900,
+        json!({"routine_id": null, "variant": null, "started_at_ms": T0, "day": "2026-12-24"}),
+    );
+    let exercise = rec(
+        "exercise",
+        &hex_id(901),
+        T0,
+        W_DEV,
+        901,
+        json!({"name": "Bench", "primary": "chest", "secondary": [], "equipment": "barbell",
+               "sets": 3, "reps": 10, "rest_s": 90}),
+    );
+    workoutd::slices::records::seams::apply_versions(
+        &app.state.slices.records,
+        &[session, exercise],
+    )
+    .unwrap();
+}
+
+#[tokio::test]
+async fn stream_with_live_gets_the_state_at_open_and_on_a_set() {
+    let app = TestApp::new();
+    live_world(&app);
+    let token = app.device_token("dev").await;
+    let addr = serve(&app).await;
+    let mut dev = connect_live(addr, &[("authorization", format!("Bearer {token}"))]).await;
+    let at_open = next_live(&mut dev).await;
+    assert_eq!(at_open["session"], Value::Null);
+    assert_eq!(at_open["change_no"], max_no(&app));
+    assert_eq!(at_open["server_time_ms"], T0);
+    assert!(at_open["db_id"].is_string());
+    let cookie = login(&app).await;
+    let mut webs = connect_live(
+        addr,
+        &[("cookie", cookie), ("origin", format!("http://{addr}"))],
+    )
+    .await;
+    next_live(&mut webs).await;
+
+    workoutd::slices::records::seams::apply_versions(
+        &app.state.slices.records,
+        &[set_record(1, T0)],
+    )
+    .unwrap();
+    for ws in [&mut dev, &mut webs] {
+        let got = timeout(Duration::from_secs(1), next_live(ws))
+            .await
+            .expect("within 1 s");
+        assert_eq!(got["session"]["last_set"]["id"], hex_id(1001));
+        assert_eq!(got["session"]["rest"]["ends_at_ms"], T0 + 90_000);
+        assert_eq!(got["change_no"], max_no(&app));
+    }
+}
+
+#[tokio::test]
+async fn stream_with_live_gets_every_change_number() {
+    let app = TestApp::new();
+    live_world(&app);
+    let token = app.device_token("dev").await;
+    let mut ws = connect_live(
+        serve(&app).await,
+        &[("authorization", format!("Bearer {token}"))],
+    )
+    .await;
+    next_live(&mut ws).await;
+    // A session that moves no live field (no set of its own): the stamp still comes.
+    commit(&app, 1);
+    let got = next_live(&mut ws).await;
+    assert_eq!(got["change_no"], max_no(&app));
+}
+
+#[tokio::test]
+async fn stream_without_live_gets_no_live_message() {
+    let app = TestApp::new();
+    live_world(&app);
+    let token = app.device_token("dev").await;
+    let mut ws = device(serve(&app).await, &token).await.unwrap();
+    message(&mut ws).await;
+    workoutd::slices::records::seams::apply_versions(
+        &app.state.slices.records,
+        &[set_record(1, T0)],
+    )
+    .unwrap();
+    assert_eq!(message(&mut ws).await["type"], "changes");
+    assert_quiet(&mut ws).await;
+}
+
+#[tokio::test]
+async fn live_messages_are_at_least_200_ms_apart_and_the_latest() {
+    let app = TestApp::new();
+    live_world(&app);
+    let token = app.device_token("dev").await;
+    let mut ws = connect_live(
+        serve(&app).await,
+        &[("authorization", format!("Bearer {token}"))],
+    )
+    .await;
+    next_live(&mut ws).await;
+    // A quiet spell longer than the gap after the message at open.
+    tokio::time::sleep(Duration::from_millis(250)).await;
+    let first = std::time::Instant::now();
+    workoutd::slices::records::seams::apply_versions(
+        &app.state.slices.records,
+        &[set_record(1, T0)],
+    )
+    .unwrap();
+    next_live(&mut ws).await;
+    let quiet_spell = first.elapsed();
+    let second = std::time::Instant::now();
+    for n in 2..=20 {
+        workoutd::slices::records::seams::apply_versions(
+            &app.state.slices.records,
+            &[set_record(n, T0 + i64::from(n))],
+        )
+        .unwrap();
+    }
+    let got = next_live(&mut ws).await;
+    assert!(
+        second.elapsed() >= Duration::from_millis(150),
+        "{:?}",
+        second.elapsed()
+    );
+    assert_eq!(got["session"]["last_set"]["id"], hex_id(1020));
+    assert_eq!(got["change_no"], max_no(&app));
+    // The first after a quiet spell went at once.
+    assert!(quiet_spell < Duration::from_millis(150), "{quiet_spell:?}");
+}
