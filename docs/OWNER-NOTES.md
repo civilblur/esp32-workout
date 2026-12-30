@@ -210,3 +210,10 @@ Relayed from the esp32-music-display session, then answered in this repo's plan 
   rest timer, and the timer should be the same on both devices (and on every open web session). Where they could
   compete, the server is the single source of truth, because several web sessions may be open and syncing through
   the server is quickest.
+- 2026-12-31: Source of truth, clarified: "if I'm on multiple devices and have the web page open and do activity, the
+  server need to figure out how to merge the activity and asap push out the current state to the devices so they're in
+  sync … if the timer I start on the board is running, my other ipad for example should be able to get the same timer
+  started on their side, and if two started the same time, conflict has to be sorted out by the server and pushed out
+  to the devices as the arbitrator of truth." The server actively merges, decides conflicts and pushes the resulting
+  live state at once; devices show the server's state. (The board still works offline per Y12 and takes the server's
+  state when it is back.) Other devices follow what was done on one.
