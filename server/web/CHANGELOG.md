@@ -24,6 +24,17 @@
 
 ### Added
 
+- Settings → HOME ASSISTANT → MEDIA → VOLUME LEVEL (GLOSSARY "Volume level", owner 2026-12-29/30): the entity whose
+  level the media bar's volume shows; a slide still sets the VOLUME CONTROL. Empty: `Same as volume control`.
+  `HaSettings.mediaVolumeLevel` (`media_volume_level`), `MediaEntities.level`.
+- Settings → REST ALARM: one card for a rest's end (owner 2026-12-29, "structure this better"): SOUND (was TRAINING's
+  REST ALARM), ALARM STOPS AFTER, REST ALARM ON HOME ASSISTANT with NOTIFY ACTION beside NOTIFY and ALARM SPEAKERS
+  beside SPEAKER (`RestAlarmSection`). HOME ASSISTANT's choices are grouped MEDIA and SCREEN.
+- Web relative brightness (GLOSSARY): THIS SCREEN → `Dim this screen with the light`, per browser, off by default; a
+  black layer (`WebDimmer`) dims the page by the relative brightness light, as the board's backlight curve would
+  (`model/webDimming.ts`).
+- `SbMediaBar` under 900 px: every trigger button as its glyph, as many as fit (was the workout music one only).
+
 - Settings → HOME ASSISTANT → ALARM SPEAKERS (owner 2026-12-29: "allow to select multiple speakers as multi-select
   checkbox in the dropdown"): several media players ticked in one list, at most 8; SPEAKER and SEND TEST play on each.
   The field reads the one name or `2 speakers`, the line under it names them all. `HaSettings.restAlarmSpeakers`
@@ -208,6 +219,9 @@
 - A page's entrance lasts until the sections that came during it have played theirs (`useSbEntering` with a root).
 
 ### Changed
+
+- REFERENCE LIGHT is RELATIVE BRIGHTNESS and REFERENCE MAX is LIGHT'S STRONGEST (owner 2026-12-29); the volume shows
+  the Volume level (else the Volume control) and a slide sets the Volume control (owner 2026-12-30).
 
 - The media bar shows on the session page as soon as a routine is open, before its first set too (phone and tablet),
   as the board (owner 2026-12-29). `MediaBarPlace.onSessionPage` is any session page.

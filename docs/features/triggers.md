@@ -13,7 +13,7 @@ page", "Trigger button page", "Trigger tap". Mockups: `TriggerButtons`, `Trigger
 - One button is the workout music: marking one unmarks the others in the same save. Of two marked (two writers), the
   one changed last counts.
 
-## Pages (Settings → HOME ASSISTANT → `Trigger buttons`)
+## Pages (Settings → Media → `Trigger buttons`)
 
 - **The list:** each button with what it runs (the entity's name; its id while names can't be read), ADD TRIGGER
   BUTTON, and the auto workout music switch (off until a button is the workout music). Logged out: LOG IN over the

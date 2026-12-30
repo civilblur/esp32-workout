@@ -309,7 +309,9 @@ server's session file, never in a reply; the password is sent to Home Assistant 
   The access token goes in the WebSocket `auth` message, never in a URL. It subscribes only to the `ha_settings`
   record's `media_player.entity_id` (none while the record is absent or hidden, the player null or `""`, or the id
   not `media_player.<[a-z0-9_]+>` of at most 255 bytes) and, in the same subscription, its `media_volume.entity_id`
-  when that is another entity of the same form (a refused one is left out), re-read on every record change. The token is refreshed 60 s
+  and `media_volume_level.entity_id` when another entity of the same form (a refused one is left out), and its
+  `reference_light.entity_id` when a `light.<[a-z0-9_]+>` (the web's relative brightness; watched with or without a
+  player; a light's `ha_state` carries `brightness` and `supported_color_modes`), re-read on every record change. The token is refreshed 60 s
   before it expires, before a connect with a stale one, after the first `auth_invalid` and on a REST 401 (one
   refresh, then one retry); the scheduled refresh is never less than 30 s after the last one. A refresh answered
   `invalid_grant` or `access_denied` erases the session file (`logged_out`; with the env login set, that login runs

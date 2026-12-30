@@ -125,7 +125,7 @@ Built so far (firmware base, look, domain, screens and sync; features: `docs/fea
 | `settings` | The SETTINGS tab, About, weight plates, handles, the Wi-Fi page and the theme |
 | `suggestion` | The next routine and its reason |
 | `reminder` | Reminder and heads-up; the reminder takeover's rule, dismissal and look (`model/takeover.h`, `ui/takeover_screen.h`; the app's `ReminderTakeover` runs it); the sending of the stats sensors (`HaStatsSender`; the bodies are `history/model/ha_stats.h`). No Home Assistant notification for the reminder since 2026-12-28 |
-| `display` | The screen's rules (`ScreenService`): brightness, screen timeout, auto-dim, sleep schedule, presence and light follow from Home Assistant, kept on, alert wakes, fades; the SCREEN pages (Brightness, Light follow, Auto-dim, Sleep, Presence sensor). Ports: `HaConnection`, `KvStore` (NVS `display`), `Clock`, `Scheduler`; the app's `ScreenSettingsController` runs the pages (`docs/features/display.md`) |
+| `display` | The screen's rules (`ScreenService`): brightness, screen timeout, auto-dim, sleep schedule, presence and relative brightness from Home Assistant, kept on, alert wakes, fades; the SCREEN pages (Brightness, Light follow, Auto-dim, Sleep, Presence sensor). Ports: `HaConnection`, `KvStore` (NVS `display`), `Clock`, `Scheduler`; the app's `ScreenSettingsController` runs the pages (`docs/features/display.md`) |
 | `board` | Panel, touch, backlight (11-bit LEDC through the backlight curve), crash count in RTC memory, serial reader (device only) |
 | `app_shell` | The status bar, content area and five-tab bar (home, routines, stats, music, settings) |
 | `setup` | First-run Wi-Fi setup screens |

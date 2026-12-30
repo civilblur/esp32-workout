@@ -34,8 +34,9 @@ It shows what it is told: the app wires it to Home Assistant (`src/app/MediaBar.
 - What goes beside the song, in this order (RESPONSIVE.md "Media bar"): the workout music trigger button
   (`workoutMusic`), volume, the other trigger buttons; shown ones keep their order. Wide (from 900 px of the shell):
   every one that fits with its label, the song keeping room for the widest of `statusTexts` on one line (at least
-  8rem; a trigger that would leave it less goes into ⋯), and volume. Medium: the workout music one with its
-  label; volume and the others in ⋯. Phone: the workout music one as its glyph alone (named by its label). Each
+  8rem; a trigger that would leave it less goes into ⋯), and volume. Medium: every trigger button as its glyph
+  alone (named by its label), as many as leave the song its room (owner 2026-12-29: the triggers as icons in the bar);
+  volume in ⋯ (until the bar is measured, the workout music one). Phone: the workout music one as its glyph alone (named by its label). Each
   trigger button's and status line's width is measured as drawn, hidden (the `measure` part, again once the font has
   loaded), before the first paint; until then it is estimated from its characters (`FIT` in `layOut.ts`). A drawn bar still wider than
   its room moves one more into ⋯ until it fits.
