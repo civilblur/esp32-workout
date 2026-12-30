@@ -476,6 +476,8 @@ export const copy = {
     copyByHand: 'Selected: copy it with Ctrl+C or Cmd+C.',
     addToClaude: 'ADD TO CLAUDE CODE',
     copyCommand: 'COPY COMMAND',
+    /** Under the command: it carries the token (plan 2 review finding 11). */
+    commandHolds: 'It holds the token: pasted into a terminal, it stays in the shell history.',
     address: 'ADDRESS',
     copyAddress: 'COPY ADDRESS',
     done: 'DONE',

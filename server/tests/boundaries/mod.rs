@@ -633,6 +633,16 @@ fn is_sql(lit: &str) -> bool {
         .collect();
     let word = |i: usize| words.get(i).copied().unwrap_or("");
     let is_name = |w: &str| !w.is_empty() && w.chars().all(is_ident);
+    // `begin` or `end` alone is prose ("End", "begin") unless it is written in upper case (plan 2 review 10); a lone
+    // `commit`, `rollback` or `vacuum` stays SQL in any case (plan 1's fixtures: no prose says them alone).
+    let one_word = raw.len() == 1 && first.chars().all(|c| !c.is_ascii_lowercase());
+    let alone_word = raw.len() == 1;
+    // The end of a statement after `at` words: nothing more, or a clause.
+    let clause_at = |i: usize| {
+        raw.len() == i
+            || matches!(word(i), "WHERE" | "RETURNING" | "ORDER" | "LIMIT")
+            || raw[i - 1].ends_with(';')
+    };
     // The words after the first, exactly one of `forms` (each a list of optional-free word patterns; "_" is a name).
     let alone = |forms: &[&[&str]]| {
         forms.iter().any(|f| {
@@ -657,36 +667,53 @@ fn is_sql(lit: &str) -> bool {
         "UPDATE" => {
             (word(2) == "SET" || (word(1) == "OR" && word(4) == "SET")) && upper.contains('=')
         }
-        "DELETE" => word(1) == "FROM",
-        "CREATE" | "DROP" | "ALTER" => matches!(
-            word(1),
-            "TABLE" | "INDEX" | "TRIGGER" | "VIEW" | "UNIQUE" | "TEMP" | "TEMPORARY"
-        ),
+        // `delete from <name>` and the end, `;` or a clause ("delete from the list" is prose).
+        "DELETE" => {
+            word(1) == "FROM"
+                && is_name(raw.get(2).map_or("", |w| w.trim_end_matches(';')))
+                && clause_at(3)
+        }
+        // `create [unique|temp] index|table|… <name>` with its `on`, `(` or `as` ("Create index card" is prose).
+        "CREATE" => {
+            let at = 1 + usize::from(matches!(word(1), "UNIQUE" | "TEMP" | "TEMPORARY"));
+            matches!(word(at), "TABLE" | "INDEX" | "TRIGGER" | "VIEW")
+                && (upper.contains('(')
+                    || raw.len() > at + 2 && matches!(word(at + 2), "ON" | "AS" | "IF"))
+        }
+        "DROP" | "ALTER" => matches!(word(1), "TABLE" | "INDEX" | "TRIGGER" | "VIEW"),
+        // `with <name> as (…)` and then a statement that is SQL on its own ("… select one" is prose).
         "WITH" => {
             (upper.contains(" AS (") || upper.contains(" AS("))
-                && words[1..]
+                && ["SELECT", "INSERT", "UPDATE", "DELETE"]
                     .iter()
-                    .any(|w| matches!(*w, "SELECT" | "INSERT" | "UPDATE" | "DELETE"))
+                    .filter_map(|k| upper.rfind(&format!(") {k} ")))
+                    .max()
+                    .is_some_and(|at| is_sql(&lit[at + 2..]))
         }
-        "BEGIN" => alone(&[
-            &[],
-            &["TRANSACTION"],
-            &["DEFERRED"],
-            &["IMMEDIATE"],
-            &["EXCLUSIVE"],
-            &["DEFERRED", "TRANSACTION"],
-            &["IMMEDIATE", "TRANSACTION"],
-            &["EXCLUSIVE", "TRANSACTION"],
-        ]),
-        "COMMIT" | "END" => alone(&[&[], &["TRANSACTION"]]),
-        "ROLLBACK" => alone(&[
-            &[],
-            &["TRANSACTION"],
-            &["TO", "_"],
-            &["TO", "SAVEPOINT", "_"],
-            &["TRANSACTION", "TO", "_"],
-            &["TRANSACTION", "TO", "SAVEPOINT", "_"],
-        ]),
+        "BEGIN" => {
+            one_word
+                || alone(&[
+                    &["TRANSACTION"],
+                    &["DEFERRED"],
+                    &["IMMEDIATE"],
+                    &["EXCLUSIVE"],
+                    &["DEFERRED", "TRANSACTION"],
+                    &["IMMEDIATE", "TRANSACTION"],
+                    &["EXCLUSIVE", "TRANSACTION"],
+                ])
+        }
+        "COMMIT" => alone_word || alone(&[&["TRANSACTION"]]),
+        "END" => one_word || alone(&[&["TRANSACTION"]]),
+        "ROLLBACK" => {
+            alone_word
+                || alone(&[
+                    &["TRANSACTION"],
+                    &["TO", "_"],
+                    &["TO", "SAVEPOINT", "_"],
+                    &["TRANSACTION", "TO", "_"],
+                    &["TRANSACTION", "TO", "SAVEPOINT", "_"],
+                ])
+        }
         "SAVEPOINT" => alone(&[&["_"]]),
         "RELEASE" => alone(&[&["_"], &["SAVEPOINT", "_"]]),
         // `PRAGMA <name>` followed by the end, `=` or `(`.
@@ -696,7 +723,7 @@ fn is_sql(lit: &str) -> bool {
             let tail = after[name.len()..].trim_start();
             !name.is_empty() && (tail.is_empty() || tail.starts_with(['=', '(']))
         }
-        "VACUUM" => raw.len() == 1 || word(1) == "INTO",
+        "VACUUM" => alone_word || word(1) == "INTO",
         _ => false,
     }
 }
