@@ -103,3 +103,19 @@ pub(super) fn insert_with_id(
     )?;
     Ok(())
 }
+
+/// Every device row, for the replay tests.
+#[cfg(test)]
+pub(super) fn rows_for_tests(c: &Connection) -> Vec<(i64, String, String, i64, Option<i64>)> {
+    let mut st = c
+        .prepare(
+            "SELECT id, name, token_hash, created_at_ms, revoked_at_ms FROM devices ORDER BY id",
+        )
+        .unwrap();
+    st.query_map([], |r| {
+        Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))
+    })
+    .unwrap()
+    .map(|r| r.unwrap())
+    .collect()
+}

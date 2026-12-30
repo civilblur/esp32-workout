@@ -36,7 +36,7 @@ pub const SCHEMA_VERSION: i64 = 4;
 /// Whether the connection is `PRAGMA query_only` outside the change log's helpers (`Locked::write`, `replay`,
 /// `bookkeeping`) and the db slice's own init, migrations and copies (spec D9). On once every owner writes through
 /// the helpers.
-pub(in crate::slices) const ENFORCE_QUERY_ONLY: bool = false;
+pub(in crate::slices) const ENFORCE_QUERY_ONLY: bool = true;
 
 const MIGRATIONS: &[(i64, &str)] = &[
     (1, include_str!("../../../migrations/0001_init.sql")),
@@ -67,8 +67,6 @@ pub struct Store {
     inner: Mutex<Inner>,
 }
 
-// Used from Task 4 on (the owners write through it); the allow goes in Task 6.
-#[allow(dead_code)]
 /// What the store's one mutex guards: the connection and the change log it appends to, so an append is under the
 /// store lock by construction.
 struct Inner {
@@ -155,8 +153,6 @@ impl Drop for Writable<'_> {
     }
 }
 
-// Used from Task 4 on (the owners write through it); the allow goes in Task 6.
-#[allow(dead_code)]
 /// Armed after a change log append, disarmed by a successful commit: dropped armed (an error or a panic before the
 /// commit), it marks the entries never committed and tries to write their `void` at once; until it is written every
 /// logged write fails.
@@ -207,8 +203,6 @@ fn bookkeeping_only(ctx: AuthContext<'_>) -> Authorization {
     }
 }
 
-// Used from Task 4 on (the owners write through it); the allow goes in Task 6.
-#[allow(dead_code)]
 impl Locked<'_> {
     /// A committed change through the change log (spec "Writing"): `f` writes in one transaction and returns what it
     /// changed; when it changed rows it must name at least one change ("unlogged write" otherwise). The changes are
@@ -316,6 +310,8 @@ impl Locked<'_> {
     }
 
     /// Sets `change_log_state.n` to the attached log's last entry (after a replay that left out voided entries).
+    // Called by the restore slice (plan 1 Task 10); the allow goes then.
+    #[allow(dead_code)]
     pub(in crate::slices) fn advance_to_log_end(&mut self) -> Result<i64, StoreError> {
         let Some(last) = self.inner.log.as_ref().map(|l| l.last_n()) else {
             return Err(StoreError::Internal("no change log attached".into()));
@@ -328,10 +324,14 @@ impl Locked<'_> {
     }
 
     /// The folder of the attached change log.
+    // Called by the restore slice (plan 1 Task 10); the allow goes then.
+    #[allow(dead_code)]
     pub(in crate::slices) fn log_dir(&self) -> Option<PathBuf> {
         self.inner.log.as_ref().map(|l| l.dir().to_path_buf())
     }
 
+    // Called by the restore slice (plan 1 Task 10); the allow goes then.
+    #[allow(dead_code)]
     pub(in crate::slices) fn log_mut(&mut self) -> Option<&mut ChangeLog> {
         self.inner.log.as_mut()
     }
@@ -390,8 +390,6 @@ impl Store {
         Store::init(Connection::open_in_memory()?, true)
     }
 
-    // Used from Task 4 on (the owners write through it); the allow goes in Task 6.
-    #[allow(dead_code)]
     /// Starts a new change log for this database: its folder, entry 1 `log/started`, and the `change_log_state` row.
     pub(in crate::slices) fn start_log(
         &self,

@@ -498,6 +498,17 @@ impl Accounts {
     }
 }
 
+/// An account with this id, logged, for other slices' tests that need one (an MCP token's holder, say).
+#[cfg(test)]
+pub(in crate::slices) fn insert_for_tests(db: &Store, id: i64, username: &str) {
+    db.lock()
+        .write(1, |tx| {
+            store::insert_with_id(tx, id, username, "phc", 1)?;
+            Ok::<_, StoreError>(((), vec![created(id, username, "phc", 1, "test".into())]))
+        })
+        .unwrap();
+}
+
 /// The change log entry of a new account (the hash, never the password).
 fn created(id: i64, username: &str, phc: &str, now_ms: i64, by: String) -> Change {
     Change {
@@ -562,14 +573,7 @@ mod tests {
     }
 
     fn rows(a: &Accounts) -> Vec<(i64, String, String, i64)> {
-        let l = a.db.lock();
-        let mut st = l
-            .prepare("SELECT id, username, password_hash, created_at_ms FROM accounts ORDER BY id")
-            .unwrap();
-        st.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))
-            .unwrap()
-            .map(|r| r.unwrap())
-            .collect()
+        store::rows_for_tests(&a.db.lock())
     }
 
     fn replay_all(from: &Accounts, to: &Accounts) {

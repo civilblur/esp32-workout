@@ -1,7 +1,7 @@
 //! Uploaded exercise pictures, kept in the database so the backups carry them. None is ever deleted.
 
 use crate::ids::sha256_hex;
-use crate::slices::db::StoreError;
+use crate::slices::db::{StoreError, WriteTx};
 use rusqlite::{Connection, OptionalExtension, params};
 
 /// A picture's id is made of its bytes, so the same picture is stored once.
@@ -10,7 +10,11 @@ pub(super) fn id_of(bytes: &[u8]) -> String {
 }
 
 /// Stores `bytes` unless they are already stored. Returns their id and whether they are new.
-pub(super) fn put(c: &Connection, bytes: &[u8], now_ms: i64) -> Result<(String, bool), StoreError> {
+pub(super) fn put(
+    c: &WriteTx<'_>,
+    bytes: &[u8],
+    now_ms: i64,
+) -> Result<(String, bool), StoreError> {
     let id = id_of(bytes);
     let added = c.execute(
         "INSERT INTO pictures (id, bytes, created_at_ms) VALUES (?1, ?2, ?3) \
@@ -36,4 +40,14 @@ pub(super) fn total_bytes(c: &Connection) -> Result<i64, StoreError> {
         [],
         |r| r.get(0),
     )?)
+}
+
+/// A picture of `len` zero bytes under `id`, for the size-limit tests (no bytes pass through the test).
+#[cfg(test)]
+pub(super) fn put_zeros_for_tests(c: &WriteTx<'_>, id: &str, len: i64) -> Result<(), StoreError> {
+    c.execute(
+        "INSERT INTO pictures (id, bytes, created_at_ms) VALUES (?1, zeroblob(?2), 0)",
+        params![id, len],
+    )?;
+    Ok(())
 }

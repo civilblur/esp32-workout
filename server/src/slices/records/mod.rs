@@ -469,7 +469,7 @@ mod tests {
 
     #[test]
     fn the_deepest_push_reads_back_from_the_log() {
-        let (r, dir) = logged_records("deep");
+        let (r, _dir) = logged_records("deep");
         let data = nested(crate::protocol::MAX_DATA_DEPTH);
         assert_eq!(model::data_depth(&data), crate::protocol::MAX_DATA_DEPTH);
         assert_eq!(
@@ -478,14 +478,10 @@ mod tests {
                 .stored,
             1
         );
-        let log_id: String =
-            r.db.lock()
-                .query_row("SELECT log_id FROM change_log_state", [], |row| row.get(0))
-                .unwrap();
-        let reader =
-            crate::slices::db::change_log::LogReader::open_current(&dir.join("changes"), &log_id)
-                .unwrap();
-        let e = reader.after(0).pop().unwrap();
+        let e = crate::slices::db::test_support::log_reader(&r.db)
+            .after(0)
+            .pop()
+            .unwrap();
         assert_eq!(versions_of(&e)[0].data, data);
     }
 

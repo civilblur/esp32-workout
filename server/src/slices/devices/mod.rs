@@ -254,16 +254,7 @@ mod tests {
     }
 
     fn device_rows(d: &Devices) -> Vec<(i64, String, String, i64, Option<i64>)> {
-        let l = d.db.lock();
-        let mut st = l
-            .prepare("SELECT id, name, token_hash, created_at_ms, revoked_at_ms FROM devices ORDER BY id")
-            .unwrap();
-        st.query_map([], |r| {
-            Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))
-        })
-        .unwrap()
-        .map(|r| r.unwrap())
-        .collect()
+        store::rows_for_tests(&d.db.lock())
     }
 
     #[tokio::test]

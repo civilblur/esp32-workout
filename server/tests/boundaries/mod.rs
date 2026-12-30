@@ -57,6 +57,7 @@ pub const ALLOWED: &[(&str, &[&str])] = &[
 /// `src/slices/db/`).
 pub const OWNERS: &[(&str, &str)] = &[
     ("meta", "db"),
+    ("change_log_state", "db"),
     ("records", "records"),
     ("accounts", "accounts"),
     ("web_sessions", "accounts"),

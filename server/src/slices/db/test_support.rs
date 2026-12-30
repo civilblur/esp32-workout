@@ -60,3 +60,13 @@ pub fn last_of(store: &super::Store, owner: super::Owner, kind: &str) -> super::
         .find(|e| e.owner == owner && e.kind == kind)
         .unwrap_or_else(|| panic!("no {owner:?}/{kind} entry"))
 }
+
+/// The reader of the store's current change log (voided entries left out by `after`).
+pub fn log_reader(store: &super::Store) -> super::change_log::LogReader {
+    let dir = store.lock().log_dir().expect("a store with a change log");
+    let log_id: String = store
+        .lock()
+        .query_row("SELECT log_id FROM change_log_state", [], |r| r.get(0))
+        .unwrap();
+    super::change_log::LogReader::open_current(dir.parent().unwrap(), &log_id).unwrap()
+}

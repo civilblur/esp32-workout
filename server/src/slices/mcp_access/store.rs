@@ -109,3 +109,26 @@ pub(super) fn insert_with_id(
     )?;
     Ok(())
 }
+
+/// Every token row `(id, name, revoked_at_ms)`, for the replay tests.
+#[cfg(test)]
+pub(super) fn rows_for_tests(c: &Connection) -> Vec<(i64, String, Option<i64>)> {
+    let mut st = c
+        .prepare("SELECT id, name, revoked_at_ms FROM mcp_tokens ORDER BY id")
+        .unwrap();
+    st.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+        .unwrap()
+        .map(|r| r.unwrap())
+        .collect()
+}
+
+/// The highest token id handed out so far (`sqlite_sequence`).
+#[cfg(test)]
+pub(super) fn sequence_for_tests(c: &Connection) -> i64 {
+    c.query_row(
+        "SELECT seq FROM sqlite_sequence WHERE name = 'mcp_tokens'",
+        [],
+        |r| r.get(0),
+    )
+    .unwrap()
+}

@@ -21,7 +21,9 @@ pub mod ws;
 
 use crate::clock::Clock;
 use crate::slices::accounts::{SessionHash, WebSession};
-use crate::slices::db::{Credential, Locked, Reader, Store, StoreError};
+use crate::slices::db::{
+    Change, Credential, Locked, LoggedChange, Owner, Reader, Store, StoreError,
+};
 use address::AddressPolicy;
 use client::HaHandle;
 use futures_util::FutureExt;
@@ -254,7 +256,41 @@ impl HaState {
         if !v.is_object() {
             return Err(HaOptionsError::NotAnObject);
         }
-        store::put(&self.db.lock(), &v.to_string(), now_ms).map_err(HaOptionsError::Store)
+        self.put_options_body(&v.to_string(), now_ms, "device")
+            .map_err(HaOptionsError::Store)
+    }
+
+    /// A body that differs from the stored one is a logged change; the same body again only moves its time.
+    fn put_options_body(&self, body: &str, now_ms: i64, by: &str) -> Result<(), StoreError> {
+        let mut conn = self.db.lock();
+        if store::get(&conn)?.is_some_and(|(stored, _)| stored == body) {
+            return conn.bookkeeping(|b| store::touch(b, now_ms));
+        }
+        conn.write(now_ms, |tx| {
+            store::put_body(tx, body, now_ms)?;
+            let change = Change {
+                owner: Owner::HomeAssistant,
+                kind: "options",
+                by: by.to_string(),
+                body: serde_json::json!({"body": body, "at_ms": now_ms}),
+            };
+            Ok::<_, StoreError>(((), vec![change]))
+        })
+    }
+
+    /// Replays a `home_assistant` `options` entry (a restore): the body and its time.
+    // Called by the restore slice (plan 1 Task 10); the allow goes then.
+    #[allow(dead_code)]
+    pub(in crate::slices) fn replay(&self, e: &LoggedChange) -> Result<(), StoreError> {
+        let bad = |what: &str| StoreError::Internal(format!("change log entry {}: {what}", e.n));
+        if e.kind != "options" {
+            return Err(bad(&format!("unknown kind {}", e.kind)));
+        }
+        let body = e.body["body"].as_str().ok_or_else(|| bad("no body"))?;
+        let at = e.body["at_ms"].as_i64().unwrap_or(e.at_ms);
+        self.db
+            .lock()
+            .replay(e.n, |tx| store::put_body(tx, body, at))
     }
 
     /// The options the board sent last, and when; `None` before any.
@@ -1044,4 +1080,61 @@ impl Drop for EnvIdleOnDrop<'_> {
 
 fn lock<T>(m: &Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     m.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::slices::db::test_support;
+    use serde_json::json;
+
+    const T0: i64 = 1_798_106_400_000;
+
+    fn logged_ha(name: &str) -> HaState {
+        HaState::new(test_support::logged_store(name), None, None)
+    }
+
+    #[test]
+    fn the_same_ha_options_log_nothing() {
+        let ha = logged_ha("same");
+        let v = json!({"entity": "light.gym"});
+        ha.put_device_options(&v, T0).unwrap();
+        let before = test_support::logged(&ha.db).len();
+        ha.put_device_options(&v, T0 + 5).unwrap();
+        assert_eq!(test_support::logged(&ha.db).len(), before);
+        assert_eq!(ha.device_options().unwrap(), Some((v, T0 + 5)));
+    }
+
+    #[test]
+    fn changed_ha_options_log_the_body() {
+        let ha = logged_ha("changed");
+        ha.put_device_options(&json!({"entity": "light.gym"}), T0)
+            .unwrap();
+        let v = json!({"entity": "light.hall"});
+        ha.put_device_options(&v, T0 + 1).unwrap();
+        let e = test_support::last_of(&ha.db, Owner::HomeAssistant, "options");
+        assert_eq!(e.body["body"], v.to_string());
+        assert_eq!(e.body["at_ms"], T0 + 1);
+        let n = test_support::logged(&ha.db)
+            .iter()
+            .filter(|e| e.owner == Owner::HomeAssistant)
+            .count();
+        assert_eq!(n, 2);
+    }
+
+    #[test]
+    fn replay_of_ha_options_stores_the_body() {
+        let ha = HaState::new(Arc::new(Store::enforcing_for_tests().unwrap()), None, None);
+        let v = json!({"entity": "light.gym"});
+        let e = LoggedChange {
+            n: 2,
+            at_ms: T0,
+            by: "device".into(),
+            owner: Owner::HomeAssistant,
+            kind: "options".into(),
+            body: json!({"body": v.to_string(), "at_ms": T0}),
+        };
+        ha.replay(&e).unwrap();
+        assert_eq!(ha.device_options().unwrap(), Some((v, T0)));
+    }
 }

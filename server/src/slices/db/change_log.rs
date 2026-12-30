@@ -49,14 +49,14 @@ pub struct LoggedChange {
     pub body: Value,
 }
 
-// Used from Task 4 on (the owners write through it); the allow goes in Task 6.
-#[allow(dead_code)]
 /// The open log a store appends to. Lives inside the store's mutex, beside the connection.
 #[derive(Debug)]
 pub(in crate::slices) struct ChangeLog {
     /// `<changes>/<log id>`.
     dir: PathBuf,
     log_id: String,
+    // Read by the restore slice (plan 1 Task 10); the allow goes then.
+    #[allow(dead_code)]
     server_writer: String,
     last_n: i64,
     last_at_ms: i64,
@@ -74,8 +74,6 @@ pub(in crate::slices) struct ChangeLog {
 
 pub const CHANGES_DIR: &str = "changes";
 
-// Used from Task 4 on (the owners write through it); the allow goes in Task 6.
-#[allow(dead_code)]
 impl ChangeLog {
     /// Starts a new log in `changes_dir`: a new folder and its entry 1, `log/started`.
     pub(in crate::slices) fn start_new(
@@ -137,6 +135,8 @@ impl ChangeLog {
         &self.log_id
     }
 
+    // Called by the restore slice (plan 1 Task 10); the allow goes then.
+    #[allow(dead_code)]
     pub(in crate::slices) fn server_writer(&self) -> &str {
         &self.server_writer
     }
@@ -145,10 +145,14 @@ impl ChangeLog {
         self.last_n
     }
 
+    // Called by the restore slice (plan 1 Task 10); the allow goes then.
+    #[allow(dead_code)]
     pub(in crate::slices) fn dir(&self) -> &Path {
         &self.dir
     }
 
+    // Called by the restore slice (plan 1 Task 10); the allow goes then.
+    #[allow(dead_code)]
     pub(in crate::slices) fn has_pending_void(&self) -> bool {
         !self.pending_void.is_empty()
     }
@@ -346,8 +350,6 @@ fn private_dir_synced(dir: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
-// Used from Task 4 on (the owners write through it); the allow goes in Task 6.
-#[allow(dead_code)]
 /// `fsync` of a folder: makes a new name in it (a created or renamed file) durable.
 pub(in crate::slices) fn sync_dir(dir: &Path) -> std::io::Result<()> {
     #[cfg(unix)]
@@ -359,8 +361,6 @@ pub(in crate::slices) fn sync_dir(dir: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
-// Used from Task 4 on (the owners write through it); the allow goes in Task 6.
-#[allow(dead_code)]
 /// Every entry of every day file in `dir`, in file order then line order; a line that does not parse is an error
 /// unless it is the unfinished last line of the last file (`skip_partial_tail`).
 pub(in crate::slices) fn read_dir_entries(dir: &Path) -> Result<Vec<LoggedChange>, StoreError> {
@@ -584,8 +584,8 @@ pub fn place_of_copy(copy: &Path, reader: &LogReader) -> Result<Option<Place>, S
 
 #[cfg(test)]
 mod tests {
-    use super::super::Store;
     use super::*;
+    use crate::slices::db::Store;
     use rusqlite::params;
 
     const T0: i64 = 1_798_106_400_000;
@@ -670,7 +670,10 @@ mod tests {
             Ok::<_, StoreError>(((), Vec::new()))
         });
         assert!(matches!(out, Err(StoreError::Internal(m)) if m == "unlogged write"));
-        assert_eq!(super::super::meta_get(&s.lock(), "sneak").unwrap(), None);
+        assert_eq!(
+            crate::slices::db::meta_get(&s.lock(), "sneak").unwrap(),
+            None
+        );
     }
 
     #[test]
@@ -685,57 +688,6 @@ mod tests {
             Some(rusqlite::ErrorCode::ReadOnly),
             "{err}"
         );
-    }
-
-    #[test]
-    fn bookkeeping_cannot_touch_records() {
-        let (s, _dir) = store("bookkeeping");
-        let mut l = s.lock();
-        l.bookkeeping(|b| {
-            b.execute(
-                "INSERT INTO devices (name, token_hash, created_at_ms) VALUES ('x', 'h', 1)",
-                [],
-            )
-            .map(|_| ())
-            .map_err(StoreError::from)
-        })
-        .unwrap_err();
-        // A device row through a logged write, so there is one to touch.
-        l.write(T0, |tx| {
-            tx.execute(
-                "INSERT INTO devices (name, token_hash, created_at_ms) VALUES ('x', 'h', 1)",
-                [],
-            )?;
-            Ok::<_, StoreError>(((), vec![change("paired", 0)]))
-        })
-        .unwrap();
-        let records = l.bookkeeping(|b| {
-            b.execute("UPDATE records SET hidden = 1", [])
-                .map(|_| ())
-                .map_err(StoreError::from)
-        });
-        assert!(
-            matches!(&records, Err(StoreError::Sqlite(e)) if e.sqlite_error_code() == Some(rusqlite::ErrorCode::AuthorizationForStatementDenied)),
-            "{records:?}"
-        );
-        l.bookkeeping(|b| {
-            b.execute("UPDATE devices SET last_seen_ms = 1", [])
-                .map(|_| ())
-                .map_err(StoreError::from)
-        })
-        .unwrap();
-        let name = l.bookkeeping(|b| {
-            b.execute("UPDATE devices SET name = 'y'", [])
-                .map(|_| ())
-                .map_err(StoreError::from)
-        });
-        assert!(name.is_err());
-        l.bookkeeping(|b| {
-            b.execute("DELETE FROM web_sessions", [])
-                .map(|_| ())
-                .map_err(StoreError::from)
-        })
-        .unwrap();
     }
 
     #[test]
@@ -798,7 +750,7 @@ mod tests {
         let (s, _dir) = store("rollback");
         s.lock().log_mut().unwrap().fail_next_appends = 1;
         assert!(matches!(logged_write(&s, "a", T0), Err(StoreError::Io(_))));
-        assert_eq!(super::super::meta_get(&s.lock(), "a").unwrap(), None);
+        assert_eq!(crate::slices::db::meta_get(&s.lock(), "a").unwrap(), None);
         assert_eq!(state_n(&s), 1);
         // The next write first covers number 2 with a void, then takes 4 (3 is the void).
         logged_write(&s, "b", T0).unwrap();
@@ -815,12 +767,12 @@ mod tests {
         // A commit that fails after its append: the entry is written, the void pending.
         s.lock().fail_next_commit_for_tests();
         assert!(logged_write(&s, "a", T0).is_err());
-        assert_eq!(super::super::meta_get(&s.lock(), "a").unwrap(), None);
+        assert_eq!(crate::slices::db::meta_get(&s.lock(), "a").unwrap(), None);
         // The void cannot be written now either (it was tried at once and failed).
         assert!(s.lock().log_mut().unwrap().has_pending_void());
         s.lock().log_mut().unwrap().fail_next_appends = 1;
         assert!(logged_write(&s, "b", T0).is_err());
-        assert_eq!(super::super::meta_get(&s.lock(), "b").unwrap(), None);
+        assert_eq!(crate::slices::db::meta_get(&s.lock(), "b").unwrap(), None);
         // Once it can, the voids come first, then the write with a higher number.
         logged_write(&s, "c", T0).unwrap();
         let e = entries(&s);
@@ -842,13 +794,15 @@ mod tests {
             })
             .unwrap();
         // No state row: the UPDATE after the append moves 0 rows. The void tried at once fails too.
-        super::super::seams::with_connection(&s, |c| c.execute("DELETE FROM change_log_state", []))
-            .unwrap();
+        crate::slices::db::seams::with_connection(&s, |c| {
+            c.execute("DELETE FROM change_log_state", [])
+        })
+        .unwrap();
         s.lock().fail_next_commit_for_tests_void_only();
         assert!(logged_write(&s, "a", T0).is_err());
-        assert_eq!(super::super::meta_get(&s.lock(), "a").unwrap(), None);
+        assert_eq!(crate::slices::db::meta_get(&s.lock(), "a").unwrap(), None);
         assert!(s.lock().log_mut().unwrap().has_pending_void());
-        super::super::seams::with_connection(&s, |c| {
+        crate::slices::db::seams::with_connection(&s, |c| {
             c.execute(
                 "INSERT INTO change_log_state (id, log_id, n) VALUES (1, ?1, ?2)",
                 rusqlite::params![log_id, n],
@@ -858,7 +812,7 @@ mod tests {
         // Refused while the void cannot be written.
         s.lock().log_mut().unwrap().fail_next_appends = 1;
         assert!(logged_write(&s, "b", T0).is_err());
-        assert_eq!(super::super::meta_get(&s.lock(), "b").unwrap(), None);
+        assert_eq!(crate::slices::db::meta_get(&s.lock(), "b").unwrap(), None);
         logged_write(&s, "c", T0).unwrap();
         let e = entries(&s);
         let kinds: Vec<&str> = e.iter().map(|e| e.kind.as_str()).collect();
@@ -874,7 +828,7 @@ mod tests {
         let mut l = s.lock();
         let log = l.log_mut().unwrap();
         let numbers = log.append(T0, &[change("versions", 0)]).unwrap();
-        drop(super::super::VoidOnDrop {
+        drop(crate::slices::db::VoidOnDrop {
             log,
             range: Some((numbers[0], numbers[0])),
             now_ms: T0,
@@ -1030,7 +984,7 @@ mod tests {
         assert_eq!(state_n(&s), 7);
         assert_eq!(entries(&s).len(), before);
         assert_eq!(
-            super::super::meta_get(&s.lock(), "r").unwrap(),
+            crate::slices::db::meta_get(&s.lock(), "r").unwrap(),
             Some("1".into())
         );
     }
@@ -1038,9 +992,9 @@ mod tests {
 
 #[cfg(test)]
 mod start_tests {
-    use super::super::seams::with_connection;
-    use super::super::{Store, StoreError};
     use super::*;
+    use crate::slices::db::seams::with_connection;
+    use crate::slices::db::{Store, StoreError};
 
     fn temp_dir(name: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!(

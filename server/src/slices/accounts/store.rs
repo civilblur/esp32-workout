@@ -170,3 +170,15 @@ pub(super) fn remove_by_id(c: &WriteTx<'_>, id: i64) -> Result<(), StoreError> {
 pub(super) fn delete_all_sessions(c: &Bookkeeping<'_>) -> Result<usize, StoreError> {
     Ok(c.execute("DELETE FROM web_sessions", [])?)
 }
+
+/// Every account row, for the replay tests.
+#[cfg(test)]
+pub(super) fn rows_for_tests(c: &Connection) -> Vec<(i64, String, String, i64)> {
+    let mut st = c
+        .prepare("SELECT id, username, password_hash, created_at_ms FROM accounts ORDER BY id")
+        .unwrap();
+    st.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)))
+        .unwrap()
+        .map(|r| r.unwrap())
+        .collect()
+}

@@ -282,19 +282,12 @@ fn revoked_change(id: i64, at_ms: i64, by: String) -> Change {
 mod tests {
     use super::*;
     use crate::clock::FixedClock;
-    use crate::slices::db::seams::with_connection;
 
     const T0: i64 = 1_798_106_400_000;
 
     fn access() -> McpAccess {
         let db = Arc::new(Store::enforcing_for_tests().unwrap());
-        with_connection(&db, |c| {
-            c.execute(
-                "INSERT INTO accounts (id, username, password_hash, created_at_ms) VALUES (1, 'owner', 'phc', 1)",
-                [],
-            )
-        })
-        .unwrap();
+        crate::slices::accounts::insert_for_tests(&db, 1, "owner");
         McpAccess::new(db, Arc::new(FixedClock::new(T0)))
     }
 
@@ -310,15 +303,7 @@ mod tests {
     }
 
     fn token_rows(a: &McpAccess) -> Vec<(i64, String, Option<i64>)> {
-        with_connection(&a.db, |c| {
-            let mut st = c
-                .prepare("SELECT id, name, revoked_at_ms FROM mcp_tokens ORDER BY id")
-                .unwrap();
-            st.query_map([], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
-                .unwrap()
-                .map(|r| r.unwrap())
-                .collect()
-        })
+        store::rows_for_tests(&a.db.lock())
     }
 
     #[test]
@@ -341,14 +326,7 @@ mod tests {
             ]
         );
         // The next token made takes a new id (sqlite_sequence follows the replayed ids).
-        let next: i64 = with_connection(&a.db, |c| {
-            c.query_row(
-                "SELECT seq FROM sqlite_sequence WHERE name = 'mcp_tokens'",
-                [],
-                |r| r.get(0),
-            )
-            .unwrap()
-        });
+        let next = store::sequence_for_tests(&a.db.lock());
         assert_eq!(next, 5);
     }
 
