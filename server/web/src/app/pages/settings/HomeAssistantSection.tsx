@@ -3,7 +3,7 @@
  * app only; the device keeps its own), then the choices: the `ha_settings` record and the trigger buttons, edited
  * under the page's SAVE like TRAINING (one save point per page). The lists come through the server's login.
  */
-import { useEffect } from 'react';
+import { useEffect, useId } from 'react';
 
 import { SbBox, SbButton, SbCard, SbCheckbox, SbStepper, SbText } from '../../../ds';
 import type { HaOption } from '../../../api/types';
@@ -106,7 +106,15 @@ export function HomeAssistantSection({
   // (what is stored stays, for when one is picked).
   const isControlOff = (field: PickerField) => isMediaLayer(field) && mediaEntities(draft) === null;
   const sameAs = (field: PickerField) =>
-    field === 'mediaVolumeLevel' ? sameAsVolume(draft) : isMediaLayer(field) ? sameAsPlayer(draft.mediaPlayer) : {};
+    field === 'mediaVolumeLevel'
+      ? sameAsVolume(draft)
+      : isMediaLayer(field)
+        ? sameAsPlayer(draft.mediaPlayer)
+        : field === 'referenceLight'
+          ? { noneLabel: words.lightOff }
+          : {};
+  // No relative brightness light: LIGHT'S STRONGEST and THIS SCREEN have nothing to follow (UX review 2026-12-30).
+  const hasLight = draft.referenceLight !== null;
   const picker = (label: string, kind: 'media_player' | 'light' | 'presence', field: PickerField) => (
     <HaPicker
       label={label}
@@ -162,10 +170,11 @@ export function HomeAssistantSection({
                 lessLabel={words.lowerMax}
                 moreLabel={words.raiseMax}
                 onValueChange={(referenceMaxPct) => set({ referenceMaxPct })}
+                disabled={!hasLight}
               />
             </SbBox>
             {picker(words.presenceSensor, 'presence', 'presenceSensor')}
-            <ThisScreen />
+            <ThisScreen hasLight={hasLight} />
           </SbBox>
         </SbBox>
         <TriggerButtonsEditor
@@ -182,17 +191,27 @@ export function HomeAssistantSection({
   );
 }
 
-/** THIS SCREEN: GLOSSARY "Web relative brightness", this browser's, at once. */
-function ThisScreen() {
+/** THIS SCREEN: GLOSSARY "Web relative brightness", this browser's, at once; off while no light is chosen. */
+function ThisScreen({ hasLight }: { hasLight: boolean }) {
   const [on, setOn] = useWebDimming();
+  const noteId = useId();
   return (
     <SbBox direction="column" gap="2xs" justify="end">
       <SbText variant="label" tone="description" aria-hidden>
         {words.thisScreen}
       </SbText>
       <SbBox direction="row" align="center" className="min-h-11">
-        <SbCheckbox label={words.dimWithLight} checked={on} onCheckedChange={setOn} />
+        <SbCheckbox
+          label={words.dimWithLight}
+          checked={on}
+          onCheckedChange={setOn}
+          disabled={!hasLight}
+          aria-describedby={noteId}
+        />
       </SbBox>
+      <SbText id={noteId} variant="body" tone="description">
+        {words.thisBrowserOnly}
+      </SbText>
     </SbBox>
   );
 }

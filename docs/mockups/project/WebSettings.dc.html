@@ -127,7 +127,7 @@ button{cursor:pointer}
               <div style="display: flex; flex-direction: column; gap: 16px; padding-top: 12px; border-top: 1px solid {{c.line}}">
                 <!-- NOTIFY ACTION (owner 2026-12-29: notify, speakers and light were "quite mixed up"): only this alarm
                      uses it, so it sits here: with NOTIFY chosen, NOTIFY ACTION's picker stands where ALARM SPEAKERS
-                     stands for SPEAKER (the same picker as before, None pinned first; its line "Sent to Phone when a rest
+                     stands for SPEAKER (the same picker as before, None pinned first; its line "Sends to Phone when a rest
                      runs out." or, with none, "Pick a Notify action first. Nothing is sent without one." in warn); OFF
                      shows neither. SEND TEST is the Speaker's only, as before. Not connected to Home Assistant: the
                      pickers are off and the line under the choice says why ("Log in to Home Assistant first" or "Can't
@@ -139,8 +139,8 @@ button{cursor:pointer}
                      isn't the same as the speaker"): a picker beside the switch, SPEAKER only, its list the media
                      players with "Same as media player" pinned first (empty, the default: the MEDIA PLAYER plays it;
                      its second line names that player, or None set). The line under the switch (under ALARM SPEAKER
-                     with SPEAKER, as the board's line follows its Alarm speaker row): Notify "Sent to {0} when a rest runs out." ({0} the notify action's
-                     name), Speaker "Played on {0} when a rest runs out." (the alarm speaker's name, else the media
+                     with SPEAKER, as the board's line follows its Alarm speaker row): Notify "Sends to {0} when a rest runs out." ({0} the notify action's
+                     name), Speaker "Plays on {0} when a rest runs out." (the alarm speaker's name, else the media
                      player's; the sound is REST ALARM's, above). A target missing, in warn: "Pick a Notify action
                      first. Nothing is sent without one." / "Pick an Alarm speaker first. Nothing is sent without one."
                      (neither an alarm speaker nor a media player) / REST ALARM above Off (as edited): "Pick a sound in
@@ -165,7 +165,7 @@ button{cursor:pointer}
                      press outside or Tab closes it (phone: ×). "Same as media player" (pinned first, ticked while
                      nothing else is) unticks every speaker. 8 at most: then the speaker rows not ticked are off, and a
                      line at the list's top says "8 speakers at most. Untick one to tick another." The line under the
-                     field names every ticked speaker, as the list sorts them, wrapping ("Played on Bedroom speaker and
+                     field names every ticked speaker, as the list sorts them, wrapping ("Plays on Bedroom speaker and
                      Kitchen speaker when a rest runs out."; three: "Bathroom speaker, Bedroom speaker and Kitchen
                      speaker"). SEND TEST plays on every ticked speaker at once.
                      STOP TEST (owner 2026-12-29: "Allow to also stop the send test while it is still running"): ha state
@@ -177,7 +177,7 @@ button{cursor:pointer}
                      ALARM STOPS AFTER with "Sent to …" as before. -->
                 <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); gap: 24px; align-items: start">
                   <div role="group" aria-labelledby="l-haalarm" style="display: flex; flex-direction: column; gap: 4px">
-                    <span id="l-haalarm" style="font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}">REST ALARM ON HOME ASSISTANT</span>
+                    <span id="l-haalarm" style="font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}">HOME ASSISTANT</span>
                     <div role="radiogroup" aria-labelledby="l-haalarm" style="display: flex; border: 1px solid {{c.line}}">
                       <sc-for list="{{haAlarm}}" as="a" hint-placeholder-count="3">
                         <button type="button" role="radio" aria-checked="{{a.checked}}" style="flex: 1 1 0; height: 44px; padding: 0 8px; border: none; background: {{a.bg}}; color: {{a.color}}; font-size: 14px; font-weight: 500; letter-spacing: 0.12em">{{a.label}}</button>
@@ -212,7 +212,7 @@ button{cursor:pointer}
                         </div>
                       </sc-if>
                     </div>
-                    <span style="color: {{c.dim}}">Played on Bedroom speaker and Kitchen speaker when a rest runs out.</span>
+                    <span style="color: {{c.dim}}">Plays on Bedroom speaker and Kitchen speaker when a rest runs out.</span>
                   </div>
                   <div style="display: flex; flex-direction: column; align-items: flex-start; gap: 4px">
                     <button type="button" aria-label="{{st.aria}}" style="height: 44px; padding: 0 20px; border: 1px solid {{st.edge}}; background: {{st.bg}}; color: {{st.color}}; font-size: 14px; font-weight: 500; letter-spacing: 0.12em">{{st.text}}</button>

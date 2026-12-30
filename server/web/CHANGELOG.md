@@ -28,11 +28,13 @@
   level the media bar's volume shows; a slide still sets the VOLUME CONTROL. Empty: `Same as volume control`.
   `HaSettings.mediaVolumeLevel` (`media_volume_level`), `MediaEntities.level`.
 - Settings → REST ALARM: one card for a rest's end (owner 2026-12-29, "structure this better"): SOUND (was TRAINING's
-  REST ALARM), ALARM STOPS AFTER, REST ALARM ON HOME ASSISTANT with NOTIFY ACTION beside NOTIFY and ALARM SPEAKERS
-  beside SPEAKER (`RestAlarmSection`). HOME ASSISTANT's choices are grouped MEDIA and SCREEN.
+  REST ALARM), ALARM STOPS AFTER, HOME ASSISTANT (was REST ALARM ON HOME ASSISTANT) with NOTIFY ACTION beside NOTIFY
+  and ALARM SPEAKERS beside SPEAKER (`RestAlarmSection`). HOME ASSISTANT's choices are grouped MEDIA and SCREEN.
 - Web relative brightness (GLOSSARY): THIS SCREEN → `Dim this screen with the light`, per browser, off by default; a
   black layer (`WebDimmer`) dims the page by the relative brightness light, as the board's backlight curve would
-  (`model/webDimming.ts`).
+  (`model/webDimming.ts`). It says `This browser only. Applies now.`, is off while no light is chosen (so is
+  LIGHT'S STRONGEST, and RELATIVE BRIGHTNESS reads `Off`), follows another tab's choice at once (the `storage` event),
+  shows no layer under `prefers-contrast: more` and fades only without `prefers-reduced-motion`.
 - `SbMediaBar` under 900 px: every trigger button as its glyph, as many as fit (was the workout music one only).
 
 - Settings → HOME ASSISTANT → ALARM SPEAKERS (owner 2026-12-29: "allow to select multiple speakers as multi-select
@@ -227,6 +229,10 @@
 - A page's entrance lasts until the sections that came during it have played theirs (`useSbEntering` with a root).
 
 ### Changed
+
+- The rest alarm's line reads what happens when a rest runs out in the present: `Sends to … when a rest runs out.`,
+  `Plays on … when a rest runs out.` (was `Sent to`, `Played on`; `Sent to …` is now only the test's answer; UX review
+  2026-12-30). The board's lines say the same.
 
 - REFERENCE LIGHT is RELATIVE BRIGHTNESS and REFERENCE MAX is LIGHT'S STRONGEST (owner 2026-12-29); the volume shows
   the Volume level (else the Volume control) and a slide sets the Volume control (owner 2026-12-30).

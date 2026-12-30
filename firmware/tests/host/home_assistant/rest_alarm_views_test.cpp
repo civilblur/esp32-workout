@@ -76,7 +76,7 @@ TEST_CASE("rest_alarm_views: speaker") {
   CHECK(view.title == "Rest alarm on Home Assistant");
   CHECK(view.choices == std::vector<std::string>{"Off", "Notify", "Speaker"});
   CHECK(view.selected == 2);
-  CHECK(view.line == "Played on Living room speaker when a rest runs out.");
+  CHECK(view.line == "Plays on Living room speaker when a rest runs out.");
   CHECK_FALSE(view.is_line_warn);
   CHECK(view.pick_action.empty());
   CHECK(view.has_speaker_row);
@@ -98,7 +98,7 @@ TEST_CASE("rest_alarm_views: an Alarm speaker of its own plays, and the test nam
   settings.rest_alarm_speakers = {home_assistant::EntityOption{.entity_id = "media_player.kitchen", .name = "Kitchen"}};
   RestAlarmView view = make_view(settings);
   CHECK(view.speaker_value == "Kitchen");
-  CHECK(view.line == "Played on Kitchen when a rest runs out.");
+  CHECK(view.line == "Plays on Kitchen when a rest runs out.");
   view = make_view(settings, HaStatus::connected, RestAlarmTest::sent);
   CHECK(view.test_result == "Sent to Kitchen. Nothing heard? The speaker may not reach the server.");
   CHECK_FALSE(make_view(make_settings(HaRestAlarm::notify)).has_speaker_row);  // Speaker only
@@ -162,7 +162,7 @@ TEST_CASE("rest_alarm_views: notify, and without an action") {
   HaSettings settings = make_settings(HaRestAlarm::notify);
   RestAlarmView view = make_view(settings);
   CHECK(view.selected == 1);
-  CHECK(view.line == "Sent to Phone when a rest runs out.");
+  CHECK(view.line == "Sends to Phone when a rest runs out.");
   CHECK(view.has_notify_row);  // owner 2026-12-29: the Notify action here, as Alarm speakers for Speaker
   CHECK(view.notify_label == "Notify action");
   CHECK(view.notify_value == "Phone");
@@ -190,7 +190,7 @@ TEST_CASE("rest_alarm_views: off") {
 TEST_CASE("rest_alarm_views: unreachable and logged out keep the choice, without SEND TEST") {
   RestAlarmView view = make_view(make_settings(HaRestAlarm::speaker), HaStatus::unreachable);
   CHECK(view.cant_reach == "Can't reach Home Assistant. No alarm is sent until it's back.");
-  CHECK(view.line == "Played on Living room speaker when a rest runs out.");
+  CHECK(view.line == "Plays on Living room speaker when a rest runs out.");
   CHECK(view.has_message);
   CHECK_FALSE(view.has_test);
   view = make_view(make_settings(HaRestAlarm::speaker), HaStatus::logged_out);
@@ -246,7 +246,7 @@ TEST_CASE("rest_alarm_views: several Alarm speakers") {
                                   {.entity_id = "media_player.bedroom", .name = "Bedroom speaker"}};
   RestAlarmView view = make_view(settings);
   CHECK(view.speaker_value == "2 speakers");
-  CHECK(view.line == "Played on Bedroom speaker and Kitchen speaker when a rest runs out.");
+  CHECK(view.line == "Plays on Bedroom speaker and Kitchen speaker when a rest runs out.");
   settings.rest_alarm_speakers.push_back({.entity_id = "media_player.bathroom", .name = "Bathroom speaker"});
   view = make_view(settings, HaStatus::connected, RestAlarmTest::sent);
   CHECK(view.speaker_value == "3 speakers");

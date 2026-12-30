@@ -3,7 +3,7 @@
 // (logged in and paired unless said; the web's REST ALARM as the seed has it: Chime):
 //   settings.alarm_stops_after        the Rest alarm group's stepper: 10 s, + to 30 s (its end: no Never), stored in the settings record
 //   settings.rest_alarm_row           the tab's Rest alarm row and the group's On Home Assistant: Not paired in warn
-//   rest_alarm.speaker                `speaker`: SPEAKER, Alarm speaker Same as media player, Played on Living room
+//   rest_alarm.speaker                `speaker`: SPEAKER, Alarm speaker Same as media player, Plays on Living room
 //                                     speaker…, SOUND Chime for 10 s, SEND TEST
 //   rest_alarm.speaker_no_sound       `speaker, no sound`: the web's REST ALARM Off: the warn line, no SEND TEST
 //   rest_alarm.speaker_no_server      `speaker, no server`: the warn line and PAIR WITH SERVER
@@ -16,7 +16,7 @@
 //                                     Bedroom ticked, the layer open, nothing saved yet (saved once at ×); Same as
 //                                     media player unticks both
 //   rest_alarm.pick_speaker_saved     × after ticking Kitchen and Bedroom: one save of both, the row says 2 speakers
-//   rest_alarm.notify                 `notify`: Sent to Phone when a rest runs out.
+//   rest_alarm.notify                 `notify`: Sends to Phone when a rest runs out.
 //   rest_alarm.notify_no_action       `notify, no action`: the Notify action row None and the warn line
 //   rest_alarm.off                    `off`: Nothing is sent to Home Assistant.
 //   rest_alarm.unreachable            `unreachable`: the warn line on top, the choice kept, no SEND TEST
@@ -221,7 +221,7 @@ void open_speaker() {
   open_page({});
   expect_text("Alarm speakers");
   expect_text("Same as media player");
-  expect_text("Played on Living room speaker when a rest runs out.");
+  expect_text("Plays on Living room speaker when a rest runs out.");
   expect_text("Sound");
   expect_text(kSoundLine);
   expect_no_text("Message");
@@ -265,7 +265,7 @@ void open_speaker_no_player() {
 void open_speaker_own() {
   open_page({.choice = {.speakers = 1}});
   expect_text("Kitchen");
-  expect_text("Played on Kitchen when a rest runs out.");
+  expect_text("Plays on Kitchen when a rest runs out.");
   tap("Send test", 20);
   settle(kAnswerMs);
   const std::vector<std::string>& posts = get_sim_home_assistant()->get_media_posts();
@@ -281,7 +281,7 @@ void open_speaker_own() {
 void open_speakers_two() {
   open_page({.choice = {.speakers = 2}});
   expect_text("2 speakers");
-  expect_text("Played on Bedroom and Kitchen when a rest runs out.");
+  expect_text("Plays on Bedroom and Kitchen when a rest runs out.");
   tap("Send test", 20);
   settle(kAnswerMs);
   const std::vector<std::string>& posts = get_sim_home_assistant()->get_media_posts();
@@ -360,7 +360,7 @@ void open_test_stopped() {
 
 void open_notify() {
   open_page({.choice = {.alarm = home_assistant::HaRestAlarm::notify}});
-  expect_text("Sent to Phone when a rest runs out.");
+  expect_text("Sends to Phone when a rest runs out.");
   expect_text("Notify action");
   expect_text("Phone");
   expect_text("Message");
@@ -391,7 +391,7 @@ void open_unreachable() {
   open_ha_section();
   tap("On Home Assistant", 100);
   expect_text("Can't reach Home Assistant. No alarm is sent until it's back.");
-  expect_text("Played on Living room speaker when a rest runs out.");
+  expect_text("Plays on Living room speaker when a rest runs out.");
   expect_no_text("Send test");
   check_page("rest alarm unreachable");
 }
@@ -400,7 +400,7 @@ void open_logged_out() {
   open_page({.is_logged_in = false});
   expect_text("Log in to Home Assistant first");
   expect_text("Log in");
-  expect_text("Played on Living room speaker when a rest runs out.");
+  expect_text("Plays on Living room speaker when a rest runs out.");
   expect_no_text("Send test");
   check_page("rest alarm logged out");
 }

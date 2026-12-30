@@ -599,6 +599,11 @@ export const copy = {
     /** GLOSSARY "Web relative brightness": this browser's own dimming, kept in the browser (no SAVE). */
     thisScreen: 'THIS SCREEN',
     dimWithLight: 'Dim this screen with the light',
+    /** Under THIS SCREEN's checkbox: unlike the card's other fields, not shared and not part of SAVE (UX review
+     * 2026-12-30). */
+    thisBrowserOnly: 'This browser only. Applies now.',
+    /** RELATIVE BRIGHTNESS with no light: the board's Relative brightness row's `Off` (GLOSSARY). */
+    lightOff: 'Off',
     presenceSensor: 'PRESENCE SENSOR',
     /** The picker list (6c's EntityPicker words). */
     none: 'None',
@@ -620,11 +625,12 @@ export const copy = {
     } as Record<string, string>,
     presenceStates: { on: 'Someone there', off: 'No one there' } as Record<string, string>,
     notifyDefault: 'Default notifier',
-    restAlarm: 'REST ALARM ON HOME ASSISTANT',
+    /** In the REST ALARM card, whose title already says whose alarm it is (UX review 2026-12-30). */
+    restAlarm: 'HOME ASSISTANT',
     restAlarms: { off: 'OFF', notify: 'NOTIFY', speaker: 'SPEAKER' },
     restAlarmOff: 'Nothing is sent to Home Assistant.',
-    restAlarmNotify: (name: string) => `Sent to ${name} when a rest runs out.`,
-    restAlarmSpeaker: (name: string) => `Played on ${name} when a rest runs out.`,
+    restAlarmNotify: (name: string) => `Sends to ${name} when a rest runs out.`,
+    restAlarmSpeaker: (name: string) => `Plays on ${name} when a rest runs out.`,
     /** NOTIFY or SPEAKER while Home Assistant is not connected. */
     restAlarmNotConnected: 'Nothing is sent until Home Assistant is connected.',
     pickNotify: 'Pick a Notify action first. Nothing is sent without one.',

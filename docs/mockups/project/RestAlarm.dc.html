@@ -162,11 +162,11 @@ class Component extends DCLogic {
     // The line under the choice: where it goes (dim), or what is missing (warn).
     const line = kind === 'OFF' ? { text: 'Nothing is sent to Home Assistant.', color: c.dim }
       : noAction ? { text: 'Pick a Notify action first. Nothing is sent without one.', color: c.warn }
-      : kind === 'NOTIFY' ? { text: 'Sent to Phone when a rest runs out.', color: c.dim }
+      : kind === 'NOTIFY' ? { text: 'Sends to Phone when a rest runs out.', color: c.dim }
       : noPlayer ? { text: 'Pick an Alarm speaker first. Nothing is sent without one.', color: c.warn }
       : noSound ? { text: "Pick a sound in the web app's REST ALARM first. Nothing is played without one.", color: c.warn }
       : noServer ? { text: 'Pair with the server first. Nothing is played without it.', color: c.warn }
-      : { text: 'Played on ' + plays + ' when a rest runs out.', color: c.dim };
+      : { text: 'Plays on ' + plays + ' when a rest runs out.', color: c.dim };
     // MESSAGE (Notify) or SOUND (Speaker) while something can be sent; SEND TEST with it while connected.
     const can = kind !== 'OFF' && !noAction && !noPlayer && !noServer && !noSound;
     const sends = !can ? null : kind === 'NOTIFY'

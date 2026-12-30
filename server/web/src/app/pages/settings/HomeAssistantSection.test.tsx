@@ -328,10 +328,14 @@ test('Same as media player empties PLAYBACK CONTROL again; with no media player 
   expect(picker(words.mediaVolumeLevel)).toHaveTextContent(words.none);
 });
 
-test('NONE clears a choice; the notify action (REST ALARM, with NOTIFY) is written as its id', async () => {
+test('Off clears the light; the notify action (REST ALARM, with NOTIFY) is written as its id', async () => {
   const { user, written } = await openHa();
   await user.click(picker(words.referenceLight));
-  await user.click(screen.getByRole('option', { name: new RegExp(`^${words.none}`) }));
+  await user.click(screen.getByRole('option', { name: new RegExp(`^${words.lightOff}`) }));
+  // No light: RELATIVE BRIGHTNESS reads Off (the board's row), LIGHT'S STRONGEST and THIS SCREEN are off.
+  expect(picker(words.referenceLight)).toHaveTextContent(words.lightOff);
+  expect(within(section()).getByRole('button', { name: words.raiseMax })).toBeDisabled();
+  expect(within(section()).getByRole('checkbox', { name: words.dimWithLight })).toBeDisabled();
   // NOTIFY ACTION stands beside the choice only with NOTIFY (owner 2026-12-29: it is the rest alarm's).
   expect(screen.queryByRole('combobox', { name: words.notifyAction })).toBeNull();
   const alarm = within(alarmSection()).getByRole('radiogroup', { name: words.restAlarm });
@@ -345,6 +349,17 @@ test('NONE clears a choice; the notify action (REST ALARM, with NOTIFY) is writt
     notify_action: 'notify.notify',
     ha_rest_alarm: 'notify',
   });
+});
+
+test('THIS SCREEN says it is this browser only and applies now', async () => {
+  localStorage.clear();
+  const { user } = await openHa();
+  const box = within(section()).getByRole('checkbox', { name: words.dimWithLight });
+  expect(box).toBeEnabled();
+  expect(box).toHaveAccessibleDescription(words.thisBrowserOnly);
+  await user.click(box);
+  expect(localStorage.getItem('workout.dimWithLight')).toBe('on');
+  localStorage.clear();
 });
 
 test("LIGHT'S STRONGEST steps by 5 % and saves with the choices; its caption carries the unit", async () => {
