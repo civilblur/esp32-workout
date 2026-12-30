@@ -12,7 +12,10 @@ use workoutd::slices::db::backup::{
     Backup, backup_if_changed, private_files, private_or_safe_dir, prune,
 };
 use workoutd::slices::db::change_log;
+use workoutd::slices::db::change_log::Coverage;
+use workoutd::slices::db::files::SafetyCopy;
 use workoutd::slices::db::{LockError, ServerLock, Store, downgrade};
+use workoutd::slices::restore::{self, Mode as RestoreMode, RestoreError, RestoreRequest};
 use workoutd::slices::{HaConfig, Slices};
 
 const BACKUP_EVERY: Duration = Duration::from_secs(24 * 60 * 60);
@@ -33,9 +36,33 @@ async fn main() -> Result<(), Box<dyn Error>> {
     // Every file the server makes (database, journal, backups) is for its own user only.
     umask(0o077);
     let config = Config::from_env()?;
+    let command = match parse_args(std::env::args().skip(1).collect()) {
+        Ok(c) => c,
+        Err(e) => {
+            eprintln!("{e}");
+            std::process::exit(1);
+        }
+    };
+    let offset = std::env::var("WORKOUTD_LOCAL_OFFSET").ok();
+    match command {
+        Command::Serve | Command::Downgrade(_) => {}
+        Command::ListBackups => std::process::exit(list_backups(&config, offset.as_deref())),
+        Command::RemoveCopy(name) => std::process::exit(remove_copy(&config, &name)),
+        Command::Restore {
+            copy,
+            mode,
+            accept_partial,
+        } => std::process::exit(run_restore(
+            &config,
+            copy,
+            mode,
+            accept_partial,
+            offset.as_deref(),
+        )),
+    }
     // `workoutd --downgrade-to 2` on the stopped server: the way back to an older server without losing a set
     // (server/README.md "Restore"). It does that and exits, serving nothing.
-    if let Some(to) = downgrade_arg(std::env::args().skip(1))? {
+    if let Command::Downgrade(to) = command {
         let path = config.db_path();
         let lock = match ServerLock::take(&config.data_dir) {
             Ok(lock) => lock,
@@ -130,24 +157,285 @@ async fn main() -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
-/// The target of `--downgrade-to <n>`, if given; any other argument is refused.
-fn downgrade_arg(mut args: impl Iterator<Item = String>) -> Result<Option<i64>, String> {
-    match args.next().as_deref() {
-        None => Ok(None),
-        Some("--downgrade-to") => {
-            let to = args
-                .next()
-                .and_then(|n| n.parse().ok())
-                .ok_or("--downgrade-to needs a version number")?;
-            match args.next() {
-                None => Ok(Some(to)),
-                Some(extra) => Err(format!("unknown argument {extra}")),
+/// What `workoutd` was asked to do.
+#[derive(Debug, PartialEq, Eq)]
+enum Command {
+    Serve,
+    Downgrade(i64),
+    ListBackups,
+    RemoveCopy(String),
+    Restore {
+        copy: String,
+        mode: RestoreMode,
+        accept_partial: bool,
+    },
+}
+
+const USAGE: &str = "usage: workoutd [--restore <copy> [--no-replay] [--accept-partial] | --list-backups | \
+                     --remove-copy <name> | --downgrade-to <n>]";
+
+/// The command line; anything else is refused with the usage line.
+fn parse_args(args: Vec<String>) -> Result<Command, String> {
+    let bad = |why: &str| format!("{why}\n{USAGE}");
+    let mut it = args.into_iter();
+    let Some(first) = it.next() else {
+        return Ok(Command::Serve);
+    };
+    let rest: Vec<String> = it.collect();
+    let cmd = match first.as_str() {
+        "--downgrade-to" => match rest.as_slice() {
+            [n] => Command::Downgrade(
+                n.parse()
+                    .map_err(|_| bad("--downgrade-to needs a version number"))?,
+            ),
+            _ => return Err(bad("--downgrade-to needs a version number")),
+        },
+        "--list-backups" if rest.is_empty() => Command::ListBackups,
+        "--remove-copy" => match rest.as_slice() {
+            [name] => Command::RemoveCopy(name.clone()),
+            _ => return Err(bad("--remove-copy needs the name of a copy")),
+        },
+        "--restore" => {
+            let Some((copy, flags)) = rest.split_first() else {
+                return Err(bad("--restore needs the name of a copy"));
+            };
+            if copy.starts_with("--") {
+                return Err(bad("--restore needs the name of a copy"));
+            }
+            let (mut mode, mut accept_partial) = (RestoreMode::Default, false);
+            for f in flags {
+                match f.as_str() {
+                    "--no-replay" => mode = RestoreMode::NoReplay,
+                    "--accept-partial" => accept_partial = true,
+                    other => return Err(bad(&format!("unknown argument {other}"))),
+                }
+            }
+            Command::Restore {
+                copy: copy.clone(),
+                mode,
+                accept_partial,
             }
         }
-        Some(other) => Err(format!(
-            "unknown argument {other} (only --downgrade-to <n>)"
-        )),
+        other => return Err(bad(&format!("unknown argument {other}"))),
+    };
+    Ok(cmd)
+}
+
+/// `2026-12-30 20:15 UTC (21:15 local)`, the local time from `offset` (`+HHMM`, as `date +%z`); UTC only without a
+/// usable offset.
+fn format_time(ms: i64, offset: Option<&str>) -> String {
+    let hm = |ms: i64| {
+        let s = ms.div_euclid(1000).rem_euclid(86_400);
+        format!("{:02}:{:02}", s / 3600, s / 60 % 60)
+    };
+    let utc = format!("{} {} UTC", Day::from_ms_utc(ms), hm(ms));
+    let parsed = offset.and_then(|o| {
+        let (sign, digits) = match o.as_bytes().first()? {
+            b'+' => (1, &o[1..]),
+            b'-' => (-1, &o[1..]),
+            _ => return None,
+        };
+        if digits.len() != 4 || !digits.bytes().all(|b| b.is_ascii_digit()) {
+            return None;
+        }
+        let h: i64 = digits[..2].parse().ok()?;
+        let m: i64 = digits[2..].parse().ok()?;
+        Some(sign * (h * 3600 + m * 60) * 1000)
+    });
+    match parsed {
+        Some(off) => format!("{utc} ({} local)", hm(ms + off)),
+        None => utc,
     }
+}
+
+/// `1.2 MB`, `34 KB`, `512 B`.
+fn size(bytes: u64) -> String {
+    match bytes {
+        b if b >= 1 << 20 => format!("{:.1} MB", b as f64 / f64::from(1 << 20)),
+        b if b >= 1 << 10 => format!("{} KB", b >> 10),
+        b => format!("{b} B"),
+    }
+}
+
+/// `workoutd --list-backups`: every copy, newest first. Reads only, so it runs beside the server.
+fn list_backups(config: &Config, offset: Option<&str>) -> i32 {
+    let rows = match restore::list_backups(&config.data_dir) {
+        Ok(rows) => rows,
+        Err(e) => {
+            eprintln!("the copies could not be listed: {e}");
+            return 1;
+        }
+    };
+    let mut table = vec![[
+        "NAME".to_string(),
+        "MADE".into(),
+        "SIZE".into(),
+        "RECORDS".into(),
+        "SETS".into(),
+        "PICTURES".into(),
+        "ACCOUNTS".into(),
+        "CHANGE LOG".into(),
+    ]];
+    for r in &rows {
+        let f = &r.facts;
+        let log = match (&r.problem, &r.coverage) {
+            (Some(p), _) => p.clone(),
+            (None, Coverage::Covered { entries }) => format!("covered: {entries} changes after it"),
+            (None, Coverage::OtherLog) => "not covered: restores as it was".into(),
+        };
+        table.push([
+            f.name.clone(),
+            format_time(f.made_ms, offset),
+            size(f.bytes),
+            f.records.to_string(),
+            f.sets.to_string(),
+            f.pictures.to_string(),
+            f.accounts.to_string(),
+            log,
+        ]);
+    }
+    let widths: Vec<usize> = (0..8)
+        .map(|c| {
+            table
+                .iter()
+                .map(|r| r[c].chars().count())
+                .max()
+                .unwrap_or(0)
+        })
+        .collect();
+    for row in &table {
+        let line: Vec<String> = row
+            .iter()
+            .zip(&widths)
+            .map(|(cell, w)| format!("{cell:<w$}"))
+            .collect();
+        println!("{}", line.join("  ").trim_end());
+    }
+    if rows.is_empty() {
+        println!("(no copies in {})", config.backup_dir().display());
+    }
+    0
+}
+
+/// `workoutd --remove-copy <name>`: a safety copy, an after-restore copy, a copy before a migration or a damaged folder.
+fn remove_copy(config: &Config, name: &str) -> i32 {
+    match restore::remove_copy(&config.data_dir, name) {
+        Ok(bytes) => {
+            println!("removed {name} ({})", size(bytes));
+            0
+        }
+        Err(r) => {
+            eprintln!("{r}");
+            1
+        }
+    }
+}
+
+/// `workoutd --restore <copy>`: exit 0 restored, 1 refused, 2 failed before the swap (nothing changed), 3 restored with
+/// `--accept-partial` leaving failed entries out.
+fn run_restore(
+    config: &Config,
+    copy: String,
+    mode: RestoreMode,
+    accept_partial: bool,
+    offset: Option<&str>,
+) -> i32 {
+    let lock = match restore::lock(&config.data_dir) {
+        Ok(l) => l,
+        Err(r) => {
+            eprintln!("restore refused: {r}");
+            return 1;
+        }
+    };
+    let now_ms = SystemClock.now_ms();
+    let req = RestoreRequest {
+        data_dir: config.data_dir.clone(),
+        copy,
+        mode,
+        accept_partial,
+        now_ms,
+    };
+    let report = match restore::run(req, &lock) {
+        Ok(r) => r,
+        Err(RestoreError::Refused(r)) => {
+            eprintln!("restore refused: {r}");
+            return 1;
+        }
+        Err(RestoreError::BeforeSwap { error, failed }) => {
+            eprintln!("restore failed: {error}");
+            for (n, owner, e) in &failed {
+                eprintln!("  change {n} ({owner:?}): {e}");
+            }
+            eprintln!("nothing was changed");
+            return 2;
+        }
+    };
+    println!("restored {} ({})", report.copy, format_time(now_ms, offset));
+    match &report.safety {
+        SafetyCopy::Copy(p) => println!("the database before the restore: {}", p.display()),
+        SafetyCopy::Damaged(p) => println!(
+            "the live database could not be read: its files are in {}",
+            p.display()
+        ),
+    }
+    if report.live_unreadable {
+        println!(
+            "the live database could not be read: every change after the copy was replayed, also any that may not \
+             have been committed"
+        );
+    }
+    if let Some(log) = &report.log_replayed {
+        println!("change log replayed: {log}");
+    }
+    let replayed: Vec<String> = report
+        .replayed
+        .iter()
+        .map(|(o, n)| format!("{o:?} {n}"))
+        .collect();
+    println!(
+        "changes replayed: {}",
+        if replayed.is_empty() {
+            "none".into()
+        } else {
+            replayed.join(", ")
+        }
+    );
+    if report.not_replayed_server_edits > 0 {
+        println!(
+            "{} web and MCP edits since the copy were not brought back; the board and open browsers may still show \
+             some of them",
+            report.not_replayed_server_edits
+        );
+    }
+    if !report.covered {
+        println!(
+            "an account removed, a password changed or a device revoked since {} is back as it was then: check these",
+            report.copy
+        );
+        println!("every MCP token was revoked");
+    }
+    if let Some(after) = &report.after_copy {
+        println!(
+            "a new change log starts here; this restore is kept as {}",
+            after.display()
+        );
+    }
+    for (n, owner, e) in &report.failed {
+        println!("left out: change {n} ({owner:?}): {e}");
+    }
+    println!("database id: {}", report.db_id);
+    println!("accounts: {}", report.accounts.join(", "));
+    let devices: Vec<String> = report
+        .devices
+        .iter()
+        .filter(|d| !d.revoked)
+        .map(|d| d.name.clone())
+        .collect();
+    println!("devices: {}", devices.join(", "));
+    let tokens: Vec<String> = report.mcp_tokens.iter().map(|t| t.name.clone()).collect();
+    println!("MCP tokens: {}", tokens.join(", "));
+    println!("every web login has ended: log in again");
+    if report.failed.is_empty() { 0 } else { 3 }
 }
 
 /// One backup now and one every 24 h, each only when something changed since the newest. A failure is logged and the server keeps running.
@@ -187,4 +475,81 @@ fn backup(store: &Store, dir: &Path, changes: &Path, day: &str) -> Result<(), St
         }
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn args(a: &[&str]) -> Vec<String> {
+        a.iter().map(|s| s.to_string()).collect()
+    }
+
+    #[test]
+    fn restore_with_no_replay_parses() {
+        assert_eq!(parse_args(args(&[])).unwrap(), Command::Serve);
+        assert_eq!(
+            parse_args(args(&["--restore", "2026-12-29", "--no-replay"])).unwrap(),
+            Command::Restore {
+                copy: "2026-12-29".into(),
+                mode: RestoreMode::NoReplay,
+                accept_partial: false
+            }
+        );
+        assert_eq!(
+            parse_args(args(&["--restore", "2026-12-29", "--accept-partial"])).unwrap(),
+            Command::Restore {
+                copy: "2026-12-29".into(),
+                mode: RestoreMode::Default,
+                accept_partial: true
+            }
+        );
+        assert_eq!(
+            parse_args(args(&["--list-backups"])).unwrap(),
+            Command::ListBackups
+        );
+        assert_eq!(
+            parse_args(args(&["--downgrade-to", "3"])).unwrap(),
+            Command::Downgrade(3)
+        );
+    }
+
+    #[test]
+    fn an_unknown_argument_is_refused() {
+        for a in [
+            &["--nope"][..],
+            &["--restore"],
+            &["--restore", "x", "--yes"],
+            &["--list-backups", "x"],
+            &["--downgrade-to", "x"],
+        ] {
+            let e = parse_args(args(a)).unwrap_err();
+            assert!(e.contains("usage:"), "{e}");
+        }
+    }
+
+    #[test]
+    fn remove_copy_needs_a_name() {
+        assert!(parse_args(args(&["--remove-copy"])).is_err());
+        assert_eq!(
+            parse_args(args(&["--remove-copy", "before-restore-20261230T201500Z"])).unwrap(),
+            Command::RemoveCopy("before-restore-20261230T201500Z".into())
+        );
+    }
+
+    #[test]
+    fn local_offset_formats_both_times() {
+        // 2026-12-30 20:15 UTC.
+        let ms = 1_798_661_700_000;
+        assert_eq!(
+            format_time(ms, Some("+0100")),
+            "2026-12-30 20:15 UTC (21:15 local)"
+        );
+        assert_eq!(
+            format_time(ms, Some("-0530")),
+            "2026-12-30 20:15 UTC (14:45 local)"
+        );
+        assert_eq!(format_time(ms, None), "2026-12-30 20:15 UTC");
+        assert_eq!(format_time(ms, Some("junk")), "2026-12-30 20:15 UTC");
+    }
 }
