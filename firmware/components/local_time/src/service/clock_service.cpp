@@ -130,6 +130,14 @@ void ClockService::apply_workout_server_time(int64_t unix_ms, int64_t round_trip
   is_server_time_refused_ = false;
   const int64_t now_uptime_ms = clock_.get_uptime_ms();
   server_samples_.push_back({estimate_ms, round_trip_ms, now_uptime_ms});
+  // The bound holds for whichever sample is offered: a stored one (from before SNTP answered) is checked again.
+  if (is_recent(sntp_time_at_ms_)) {
+    const int64_t expected_ms = sntp_unix_ms_ + (now_uptime_ms - *sntp_time_at_ms_);
+    std::erase_if(server_samples_, [&](const ServerSample& sample) {
+      return std::llabs(sample.estimate_unix_ms + (now_uptime_ms - sample.at_uptime_ms) - expected_ms) >
+             kMaxServerOffsetMs;
+    });
+  }
   if (server_samples_.size() > kServerSamplesKept) server_samples_.erase(server_samples_.begin());
   // The lowest round trip; of a tie, the newest.
   const ServerSample* best = &server_samples_.front();
@@ -143,9 +151,9 @@ void ClockService::apply_workout_server_time(int64_t unix_ms, int64_t round_trip
 }
 
 void ClockService::require_server_proof(bool is_required) {
+  server_samples_.clear();  // a new database or a new pairing: no sample of the old one counts
   if (is_required) {
     server_time_at_ms_.reset();  // the old database's server vouches for nothing now
-    server_samples_.clear();
     if (!is_server_proof_needed_ && log) log("clock: new server database, its time waits for SNTP");
   }
   set_server_proof_needed(is_required);
@@ -167,6 +175,7 @@ void ClockService::offer_time(ClockSetBy source, int64_t unix_ms, bool is_news) 
   // SNTP far off a clock the server set: the server was wrong, and outranks it no longer.
   if (source == ClockSetBy::sntp && std::llabs(unix_ms - clock_.get_unix_ms()) > kMaxServerOffsetMs) {
     server_time_at_ms_.reset();
+    server_samples_.clear();
   }
   const bool is_outranked = (source != ClockSetBy::workout_server && is_recent(server_time_at_ms_)) ||
                             (source == ClockSetBy::date_header && is_recent(sntp_time_at_ms_));

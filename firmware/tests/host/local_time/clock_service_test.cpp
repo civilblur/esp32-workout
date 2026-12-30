@@ -1,5 +1,6 @@
 #include <doctest/doctest.h>
 
+#include <cstdlib>
 #include <string>
 #include <vector>
 
@@ -543,5 +544,45 @@ TEST_CASE("clock: a new server database clears the samples") {
   rig.sync_sntp(rig.clock.get_unix_ms());  // agrees on the next sample
   rig.clock.advance_ms(1'000);
   rig.sample(200, 100);  // judged without the old database's 10 ms sample
+  CHECK(rig.system_time.set_unix_ms_calls.size() == 1);
+}
+
+// Security review: the SNTP bound holds for the sample that is offered, not only for the newest one.
+TEST_CASE("clock: a bad fast sample from before SNTP is not chosen after SNTP answers") {
+  ExactRig rig;
+  rig.service.set_link_up(true);
+  const int64_t truth = rig.clock.get_unix_ms();
+  rig.sample(10 * 60'000, 10);  // 10 min off, fast: no SNTP yet to bound it, so it sets the clock
+  REQUIRE(rig.system_time.set_unix_ms_calls.size() == 1);
+  rig.sync_sntp(truth);  // SNTP far off the server-set clock: wins, the server's samples are gone
+  REQUIRE(rig.clock.get_unix_ms() == truth);
+  rig.clock.advance_ms(1'000);
+  rig.sample(200, 100);  // a good, slower sample
+  CHECK(rig.clock.get_unix_ms() == truth + 1'000 + 200);
+}
+
+TEST_CASE("clock: a stored sample over 5 min off a recent SNTP answer is dropped before the best is chosen") {
+  ExactRig rig;
+  rig.service.set_link_up(true);
+  const int64_t truth = rig.clock.get_unix_ms();
+  rig.sample(0, 10);           // the best
+  rig.sample(10 * 60'000, 20);  // 10 min off, the second best: kept, not chosen, no SNTP yet to bound it
+  CHECK(rig.system_time.set_unix_ms_calls.empty());
+  rig.sync_sntp(truth);  // agrees with the clock
+  for (int i = 0; i < 5; ++i) {  // the 10 min sample is dropped at once; the 10 ms one goes out with the fifth
+    rig.clock.advance_ms(1'000);
+    rig.sample(200, 100);
+  }
+  // Never set from the 10 min sample: from the good ones only.
+  for (const int64_t set : rig.system_time.set_unix_ms_calls) CHECK(std::llabs(set - rig.clock.get_unix_ms()) < 60'000);
+  CHECK(rig.clock.get_unix_ms() == truth + 5'000 + 200);
+}
+
+TEST_CASE("clock: pairing again drops the old server's samples") {
+  ExactRig rig;
+  rig.sample(0, 10);
+  rig.service.require_server_proof(false);  // the owner paired (again)
+  rig.clock.advance_ms(1'000);
+  rig.sample(200, 100);  // judged alone
   CHECK(rig.system_time.set_unix_ms_calls.size() == 1);
 }
