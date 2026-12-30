@@ -25,6 +25,7 @@ import { Warning } from '../../ServerBanner';
 import { HaPicker, HaSeveralPicker, sortedNames } from './HaPicker';
 import { notifyLabel, notifyOptionName, sameAsPlayer } from './HomeAssistantSection';
 import { AlarmStopRow, RestAlarmRow } from './RestAlarmRow';
+import { testRingS } from './sounds';
 import type { HaLists } from './useHaLists';
 
 const words = copy.homeAssistant;
@@ -166,7 +167,7 @@ function RestAlarm({
   const ha = useHaApi();
   const [sendingKey, setSendingKey] = useState<string | null>(null);
   const [said, setSaid] = useState<TestSaid | null>(null);
-  // GLOSSARY "Stop test": the test whose sound rings now (STOP TEST), until ALARM STOPS AFTER is over. Its own
+  // GLOSSARY "Stop test": the test whose sound rings now (STOP TEST), until its 3 s are over (testRingS). Its own
   // speakers: an edit meanwhile never hides STOP TEST while the sound still rings (UX review 2026-12-29).
   const [playing, setPlaying] = useState<{ ids: string[]; names: string; count: number } | null>(null);
   const [stopping, setStopping] = useState(false);
@@ -209,14 +210,14 @@ function RestAlarm({
     setSendingKey(key);
     setSaid(null);
     endRing();
-    const seconds = training.restAlarmStopS; // ALARM STOPS AFTER: 5, 10 or 30 s
+    const seconds = testRingS(training.restAlarmStopS); // a short test, not ALARM STOPS AFTER (owner 2026-12-29)
     const done = (answer: Omit<TestSaid, 'key'>) => {
       setSendingKey((now) => (now === key ? null : now));
       setSaid({ key, ...answer });
     };
     ha.restAlarmTest({ entity_ids: ids, sound, seconds }).then(
       () => {
-        // It rings for ALARM STOPS AFTER from the answer: STOP TEST until then, then Sent to ….
+        // It rings for `seconds` from the answer: STOP TEST until then, then Sent to ….
         setSendingKey((now) => (now === key ? null : now));
         setSaid(null);
         setPlaying(test);

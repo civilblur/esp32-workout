@@ -33,8 +33,9 @@ void open_entity_picker(lv_obj_t* screen, const EntityPickerPorts& ports, const 
                         std::function<void(std::optional<EntityOption>)> on_pick);
 
 // The picker of several (spec.is_multi): ticked, the entities ticked now, in their order. A row's tap ticks it (at the
-// end of the list; not past spec.max_ticked) or unticks it, the pinned row's unticks all; each change calls on_change
-// with the whole list and the layer stays open. × closes it.
+// end of the list; not past spec.max_ticked) or unticks it, the pinned row's unticks all, and the layer stays open.
+// × closes it; on_change then gets the whole list once, if it differs from `ticked` (also when the layer goes with
+// its screen; from the main loop). One saved record for one choice (code review 2026-12-29).
 void open_entity_multi_picker(lv_obj_t* screen, const EntityPickerPorts& ports, const PickerSpec& spec,
                               std::vector<EntityOption> ticked,
                               std::function<void(std::vector<EntityOption>)> on_change);

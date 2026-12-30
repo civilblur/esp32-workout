@@ -41,8 +41,10 @@
   (`rest_alarm_speakers`; an older record's `rest_alarm_speaker` reads as a list of one, and is written as the list's
   first). `HaSeveralPicker`; `SbSelect` takes `values`, `onValuesChange`, `summary`, `summaryLabel` and `headNote`.
 - STOP TEST (owner 2026-12-29: "Allow to also stop the send test while it is still running"): SEND TEST reads STOP
-  TEST for ALARM STOPS AFTER once the server took it; a press stops it on every speaker
+  TEST for the test's 3 s once the server took it; a press stops it on every speaker
   (`POST /api/v1/ha/rest-alarm-test/stop`, `HaApi.restAlarmTestStop`), then `Stopped.`.
+- SEND TEST plays 3 s of the sound (`testRingS`: never longer than ALARM STOPS AFTER; owner 2026-12-29: "keep the
+  test short only then like 3s or so"), not ALARM STOPS AFTER.
 
 - Settings → HOME ASSISTANT: PLAYBACK CONTROL and VOLUME CONTROL on a row of their own with MEDIA PLAYER, and ALARM
   SPEAKER beside REST ALARM ON HOME ASSISTANT's SPEAKER (owner 2026-12-29; GLOSSARY "Media entities", "Alarm

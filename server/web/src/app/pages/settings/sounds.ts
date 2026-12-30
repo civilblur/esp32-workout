@@ -55,6 +55,10 @@ const lengthOf = (kind: RestAlarm) => Math.max(0, ...RECIPES[kind].map((tone) =>
 const RING_GAP_S = NOTES.ring_gap_s;
 
 /** A ringing alarm's sound starts again this many seconds after it last started. */
+/** SEND TEST rings this long, never longer than ALARM STOPS AFTER (owner 2026-12-29: "keep the test short only then
+ * like 3s or so, so that I don't feel the need to actually stop it"); the board's `kTestRingS`. */
+export const TEST_RING_S = 3;
+export const testRingS = (stopS: number) => Math.min(stopS, TEST_RING_S);
 export const ringPeriodS = (kind: RestAlarm) => Math.round((lengthOf(kind) + RING_GAP_S) * 1000) / 1000;
 
 /** The sound once, now (Settings' play button). */

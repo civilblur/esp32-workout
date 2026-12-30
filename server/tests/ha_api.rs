@@ -914,6 +914,54 @@ async fn an_action_queued_when_its_web_session_ends_is_never_sent() {
     assert_eq!(h.service_calls(), vec![], "nothing reached Home Assistant");
 }
 
+/// Code review 2026-12-29, as S1 for actions: a STOP TEST waits in the connection task's queue while its web session
+/// ends. Nothing is sent, and the reply is 401.
+#[tokio::test(start_paused = true)]
+async fn a_rest_alarm_test_stop_queued_when_its_web_session_ends_is_never_sent() {
+    let script = Script {
+        states_hang: true,
+        ..playing()
+    };
+    let h = connected(script).await;
+    let client = h.app.state.ha_client.clone();
+    let hung = tokio::spawn({
+        let client = client.clone();
+        async move { client.fetch_states().await }
+    });
+    h.fake
+        .wait_until("the hung request", |f| f.calls_to("/api/states").len() == 1)
+        .await;
+    advance(Duration::from_secs(1)).await;
+    let request = axum::http::Request::builder()
+        .method("POST")
+        .uri("/api/v1/ha/rest-alarm-test/stop")
+        .header("content-type", "application/json")
+        .header("cookie", h.cookie.as_str())
+        .body(axum::body::Body::from(
+            json!({"entity_ids": [MP]}).to_string(),
+        ))
+        .unwrap();
+    let stop = tokio::spawn(tower::ServiceExt::oneshot(
+        router(h.app.state.clone()),
+        request,
+    ));
+    within("the stop queued", async {
+        while client.queued_commands() == 0 {
+            tokio::task::yield_now().await;
+        }
+    })
+    .await;
+    let r = h.app.call("POST", "/api/v1/logout", None, &h.web()).await;
+    assert_eq!(r.status, 204, "{}", r.text);
+    advance(Duration::from_secs(9)).await;
+    assert!(within("the hung fetch", hung).await.unwrap().is_err());
+    let reply = within("the stop", stop).await.unwrap().unwrap();
+    assert_eq!(reply.status().as_u16(), 401);
+    h.fake.script(|s| s.states_hang = false);
+    assert!(within("the fetch", client.fetch_states()).await.is_ok());
+    assert_eq!(h.service_calls(), vec![], "nothing reached Home Assistant");
+}
+
 /// Task review M2: `volume_pct` is read only for `volume`; for another command any value is ignored.
 #[tokio::test(start_paused = true)]
 async fn volume_pct_is_ignored_unless_the_command_is_volume() {
@@ -1255,11 +1303,27 @@ async fn the_rest_alarm_test_plays_on_several_speakers_and_stop_test_stops_them(
         (json!({"entity_ids": []}), "bad_json"),
         (json!({"entity_ids": [MP, MP]}), "bad_json"),
         (json!({"entity_id": MP}), "bad_json"),
+        // Code review 2026-12-29: 9 is past MAX_ALARM_SPEAKERS.
+        (
+            json!({"entity_ids": (0..9).map(|i| format!("media_player.s{i}")).collect::<Vec<_>>()}),
+            "bad_json",
+        ),
     ] {
         let r = h.rest_alarm_stop(body.clone()).await;
         assert_eq!((r.status, &r.json["error"]), (422, &json!(code)), "{body}");
     }
     assert_eq!(h.service_calls().len(), 2, "a refused stop reaches nothing");
+    // No cookie: 401 (code review 2026-12-29).
+    let r = h
+        .app
+        .call(
+            "POST",
+            "/api/v1/ha/rest-alarm-test/stop",
+            Some(json!({"entity_ids": [MP]})),
+            &Auth::None,
+        )
+        .await;
+    assert_eq!(r.status, 401, "{}", r.text);
     // A device token is not a web session.
     let token = h.app.pair_with_cookie(&h.cookie, "Board").await;
     let r = h

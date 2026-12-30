@@ -540,7 +540,7 @@ test.describe('Settings → HOME ASSISTANT', () => {
     // SEND TEST: the card's SOUND on the media player, through the server; STOP TEST while it rings.
     await card.getByRole('button', { name: words.sendTestLabel('Chime', PLAYER.name) }).click();
     await expect(card.getByText(words.testPlaying(PLAYER.name))).toBeVisible();
-    expect(ha.restAlarmTests).toEqual([{ entity_ids: [PLAYER.entity_id], sound: 'chime', seconds: 10 }]);
+    expect(ha.restAlarmTests).toEqual([{ entity_ids: [PLAYER.entity_id], sound: 'chime', seconds: 3 }]);
     await shot(page, 'settings', 'rest-alarm-speaker');
     await card.getByRole('button', { name: words.stopTestLabel(PLAYER.name) }).click();
     await expect(card.getByText(words.testStopped)).toBeVisible();
