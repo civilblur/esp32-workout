@@ -181,6 +181,18 @@ impl Drop for VoidOnDrop<'_> {
     }
 }
 
+/// `WORKOUTD_TEST_SLOW_COMMIT_MS` in a debug build: a wait between a change log append and its commit (the restore
+/// drill's crash case). A release build never reads it.
+#[cfg(debug_assertions)]
+fn slow_commit_ms() -> Option<u64> {
+    static MS: std::sync::OnceLock<Option<u64>> = std::sync::OnceLock::new();
+    *MS.get_or_init(|| {
+        std::env::var("WORKOUTD_TEST_SLOW_COMMIT_MS")
+            .ok()
+            .and_then(|v| v.parse().ok())
+    })
+}
+
 /// The bookkeeping authorizer: reads and transactions pass; a write passes only on a bookkeeping table or column.
 fn bookkeeping_only(ctx: AuthContext<'_>) -> Authorization {
     use backup::{BOOKKEEPING_COLUMNS, BOOKKEEPING_TABLES};
@@ -268,6 +280,11 @@ impl Locked<'_> {
             {
                 unvoided.log.fail_next_appends = unvoided.log.fail_next_appends.max(1);
             }
+        }
+        // Debug builds only: the restore drill's crash case kills the server here, between the append and the commit.
+        #[cfg(debug_assertions)]
+        if let Some(ms) = slow_commit_ms() {
+            std::thread::sleep(std::time::Duration::from_millis(ms));
         }
         let committed = (|| -> Result<(), StoreError> {
             let moved = tx.execute("UPDATE change_log_state SET n = ?1 WHERE id = 1", [last])?;

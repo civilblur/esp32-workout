@@ -88,15 +88,26 @@ to a remote place already); a local tool is enough; plain HTTP is the normal cas
 ```
 <data>/changes/                            0700, owned by the db slice
 <data>/changes/<log id>/                   one folder per log (32 hex, random, made when the log starts)
-<data>/changes/<log id>/GENERATION         0600, the log's generation, written once and fsynced with the folder
+<data>/changes/<log id>/GENERATION         0600, the log's generation, then `unreadable <folder>` lines and an
+                                           `incomplete-listing` line when it was numbered past what it could not read
 <data>/changes/<log id>/2026-12-30.jsonl   0600, entries appended while that file is the current day file
+<data>/changes/.new-<log id>/              a log being started; never read; removed by the next start
 ```
 
+**A log starts atomically**: built in `.new-<id>/` (`GENERATION`, then entry 1, each `fsync`ed), renamed to `<id>/`,
+then `changes/` `fsync`ed. An interrupted start leaves only a `.new-*` folder (review I1).
+
 **The order of logs is explicit, never the clock** (the Pi has no clock of its own and can step back): a new log's
-generation is one more than the highest in `changes/` (1 for the first). Pruning never removes `GENERATION`. Where the
-newest log is needed (a restore whose live database cannot be read), it is the highest generation; a folder that
-cannot be listed, one without a readable generation, two logs with the same generation, or a log with no readable
-entry is an error, and the copy then counts as not covered (`--no-replay` only, every MCP token revoked).
+generation is one more than the highest readable one in `changes/` (1 for the first). Pruning never removes
+`GENERATION`. **A start never refuses over the order** (the server must keep taking sets): a folder without a readable
+generation is quarantined, the new log numbered past the readable ones and naming it (`GENERATION`, its `started`
+body `unreadable`, a server line with "quarantined"); an entry of `changes/` that cannot be read at all marks the new
+log `incomplete-listing` (`started` body `incomplete_listing: true`). Only `changes/` that cannot be listed at all
+stops a start. Where the newest log is needed (a restore whose live database cannot be read), it is the highest
+generation; a folder that cannot be listed, one without a readable generation, two logs with the same generation, a log
+with no readable entry, a log that names a present folder as unreadable, or an `incomplete-listing` log beside another
+is an error, and the copy then counts as not covered (`--no-replay` only, every MCP token revoked). A restore with a
+readable live database takes its log from the live database and never needs the order.
 
 Each line is one entry, JSON, ended by `\n`:
 
@@ -188,13 +199,19 @@ writer rows:
 | `(id, n)` | ends at `m < n`, or no folder | a new log (`reason: "log behind the database"`), and a server line: `change log <id> ends at <m> but the database is at <n>: a new change log starts; older copies restore as they were` |
 
 A torn tail (bytes after the last `\n`) is cut first, as the board's journal does (GLOSSARY "Torn tail"); it was
-never committed. Only the start check cuts it.
+never committed. Only the start check cuts it; when it cannot, the next append does (`write_lines` cuts before it
+writes), and the reader skips it meanwhile. When the `void` for entries ahead of the database cannot be written (a
+full disk), the server starts with it pending and the state row at `n`: reads and pulls work, and every logged write
+writes the `void` first and fails until it can. `.new-*` folders are removed first. A server's store refuses a logged
+write when no log is attached (`log_required`), never commits it unlogged.
 
 ### Reading
 
 `LogReader` reads a log read-only, also while the server appends: it skips a partial last line without cutting it,
 sorts every entry by `n`, and refuses a duplicate `n` or a gap no `void` explains ("change log <id> is damaged at
-<n>"). Entries in `void` ranges are left out of what it gives.
+<n>"). Entries in `void` ranges are left out of what it gives. It holds only each entry's number, time, owner, kind
+and the few body fields the checks need (a `void`'s range, a `started` entry's writer and copy), never a picture's
+bytes; a restore reads whole, from the files, only the entries it replays (review minor 7).
 
 ### Every copy knows its place
 
@@ -271,7 +288,7 @@ user (in Docker: `docker compose run --rm --no-deps workoutd --restore …`, uid
 
 The reader's entries of the current log with `n` above the copy's place, in order, `void` ranges left out (plan 2 also
 leaves out dropped ranges). Each entry goes to its owner's replay entry point (`owner` field), which writes it through
-`Locked::replay(n, closure)`: `query_only` off and no unlogged-write guard (its rows are those of an entry already
+`Locked::commit_replayed(n, closure)` (refused unless the store was opened by `open_for_restore`): `query_only` off and no unlogged-write guard (its rows are those of an entry already
 logged; re-review R7), `change_log_state.n = n`, nothing appended. On the build file each commit costs no `fsync` (`synchronous = OFF`), so a
 week of a few thousand entries replays in seconds on an SD card.
 
@@ -280,15 +297,16 @@ week of a few thousand entries replays in seconds on an SD card.
 | Mode | What is replayed | Log afterwards |
 | --- | --- | --- |
 | default (a covered copy) | every entry | the same log goes on |
-| `--no-replay` | when the log covers the copy: device record versions, pictures, accounts, devices, MCP tokens, HA options, and the server-written versions of kind `set` and `session` (re-review R1: a logged set is never lost; a wipe that hid sets stays recoverable with SHOW); nothing when it does not. The other server-written record versions (exercises, routines, settings, rotation …) are not replayed | a new log (`started` with `reason: "partial restore"`, `covers_copy` the after-restore copy): older copies then restore only as they were, so no later replay mixes the skipped versions back in |
+| `--no-replay` | when the log covers the copy: device record versions, pictures, accounts, devices, MCP tokens, HA options, and the server-written versions of kind `set` and `session` (re-review R1: a logged set is never lost; a wipe that hid sets stays recoverable with SHOW), and a server-written version of a record the build does not hold yet (a creation, as first made, so a set never names a missing exercise; review minor 10); nothing when it does not. The other server-written record versions (edits of exercises, routines, settings, rotation … the copy holds) are not replayed | a new log (`started` with `reason: "partial restore"`, `covers_copy` the after-restore copy): older copies then restore only as they were, so no later replay mixes the skipped versions back in |
 
 A `--no-replay` restore of a covered copy prints "<k> web and MCP edits since the copy were not brought back; the
 board and open browsers may still show some of them" (plan 2's reassert closes that).
 
 **Security without a covering log** (`--no-replay` on an uncovered copy): every MCP token is revoked (each one logged),
 every web login ends, and the summary lists the accounts and devices with "an account removed, a password changed or a
-device revoked since <copy> is back as it was then: check these". Devices are not revoked (pairing the board again is
-work on the device).
+device revoked since <copy> is back as it was then: check these", and how many records the replaced database had changed
+after the copy's newest change (they are only in its safety copy; review minor 12). Devices are not revoked (pairing
+the board again is work on the device).
 
 ### Listing and removing [plan 1]
 
@@ -427,6 +445,16 @@ server lock before it opens the database, and keeps `--downgrade-to <n>` behind 
 - **`synchronous` changed later.** The design's crash reasoning needs `FULL` (D8); `db::tests::the_store_runs_with_synchronous_full` fails if it changes.
 - **fsync cost.** One extra `fsync` per write under the store lock (10–40 ms on an SD card, a few writes a minute).
 - **Restore during a stepped clock.** `at_ms` and the day file never go back (Files).
+- **A commit that fails at `fsync` but is durable after all** (the "fsyncgate" case): SQLite reports an error, the
+  entries are voided, yet recovery at the next open may find the commit frame. The database then holds a change the
+  log calls void, and a client's retry stores nothing new. Very rare; a restore of a copy before it loses that change.
+  Not handled in plan 1 (review minor 2).
+- **DDL passes the unlogged-write guard.** `total_changes()` does not count `CREATE`, `DROP`, `ALTER` or `PRAGMA
+  user_version`, so a closure that only runs DDL is not caught by the guard. Rules 3, 4 and 10 keep SQL in the
+  owners' `store.rs`, and migrations run only in `db` (review minor 6).
+- **A replay helper on a live path.** `Locked::commit_replayed`, `advance_to_log_end` and `void_uncommitted` commit
+  without appending: they refuse unless the store was opened by `open_for_restore` (review I2), and boundary rule 12
+  keeps `.replay(` in the restore slice.
 
 ## Drill findings and where each is answered
 

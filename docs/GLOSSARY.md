@@ -132,6 +132,7 @@ One meaning per term. Use these in docs, code and conversation; add a term here 
 | Database id | `db_id`: the random id of a server's database, made new whenever the server opens a restored backup copy; a device that meets another one sends its journal again and pulls from 0. | Writer id |
 | Change log | The server's append-only record of every change its slice owners commit (record versions, new pictures, accounts, passwords, devices, MCP tokens, the board's HA options), in `<data>/changes/<log id>/<day>.jsonl`, written before each commit; replayed after a restore. Logins and last-seen times are not in it. | Journal |
 | Change log entry | One line of the change log: its number `n` (never used twice), time, who, owner, kind and body. A `void` entry marks numbers that were never committed. | Record |
+| Generation | A change log's place in the order of logs (1, then one more for each new log), in its folder's `GENERATION` file; never the clock. A folder whose generation cannot be read is quarantined: a new log is numbered past it and names it, and the order of logs counts as unknown while it is there. | Change log id |
 | Replay | Applying the change log entries newer than a backup copy through the slice owners, after a restore. | |
 | Safety copy | The copy of the live database a restore makes before anything else, `backup/workout-before-restore-<time>.db`; never pruned, removed by hand. | Backup |
 | Server lock | `<data>/workoutd.lock`, held while the server runs; a restore or a downgrade refuses while it is held. | |

@@ -720,6 +720,7 @@ def cmd_crash_loop():
                 {"id": setid, "kind": "set", "hidden": False, "base_change_no": 0,
                  "data": {"session_id": sid, "exercise_id": EX[0], "set_no": 1, "weight_g": 20000, "reps": 5,
                           "logged_at_ms": t}}]
+        save("crash_pending.json", [sid, setid])
         try:
             s, _ = req("POST", "/api/v1/records", {"records": recs})
         except Exception:
@@ -738,8 +739,14 @@ def cmd_crash_check():
     lost = [p for p in done if p[0] not in recs or p[1] not in recs]
     sessions = {i for i, r in recs.items() if r["kind"] == "session"}
     orphans = [i for i, r in recs.items() if r["kind"] == "set" and r["data"].get("session_id") not in sessions]
+    pending = load("crash_pending.json", [])
+    half = False
+    if pending and pending not in done:
+        there = [i in recs for i in pending]
+        half = any(there) and not all(there)
+        print(f"crash-check: the batch without a reply: {'whole' if all(there) else 'half' if half else 'absent'}")
     print(f"crash-check: {len(done)} answered batches, {len(lost)} missing; sets without their session: {len(orphans)}")
-    sys.exit(1 if lost or orphans else 0)
+    sys.exit(1 if lost or orphans or half else 0)
 
 
 def cmd_board_view_diff(*flags):

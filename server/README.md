@@ -66,6 +66,16 @@ token, and picture bytes. It is kept as long as the oldest daily backup needs it
 always stays). **A copy taken elsewhere needs `changes/` beside `backup/`**: a copy without its log restores only as it
 was.
 
+Each log folder also holds a `GENERATION` file: the logs' order (1, then one more for each new log), never the clock.
+A new log is built in `changes/.new-<id>/` and renamed into place, so a power cut while a log starts leaves only a
+`.new-…` folder, which nothing reads and the next start removes. **The server always starts beside a log folder it
+cannot read** (no readable `GENERATION`, after a remote copy brought one back without it, say): it numbers its new log
+past the others, names that folder in it, and says `change log folder <name> has no readable generation:
+quarantined …`. Writes go on as usual. Only a restore while the live database cannot be read needs the order of logs:
+it then counts every copy as not covered (`--no-replay` only) until that folder is moved out of `changes/`. A disk too
+full for the start's own `void` entry does not stop the server either: reads and pulls work, and writes fail until the
+disk has room.
+
 **The server lock.** The running server holds `<data>/workoutd.lock`. A restore and a downgrade take it too, so they
 refuse while the server runs ("the server is running: stop it first"), and a second server on the same data folder
 refuses to start.
@@ -132,14 +142,16 @@ them all again by itself anyway (it notices the restored database by its new id)
 again. The summary lists the accounts, devices and MCP tokens now live.
 
 **`--no-replay`** restores the copy as it was, keeping only what a board, a picture, an account, a device, an MCP token,
-the Home Assistant options and every logged set and session brought since: the other web and MCP edits since the copy
-(exercises, routines, settings, rotation, …) do not come back, and the board and open browsers may still show some of
-them. A new change log starts there.
+the Home Assistant options and every logged set and session brought since, and every record the web or MCP made since
+(as first made, so a set never names a missing exercise): the other web and MCP edits since the copy (of exercises,
+routines, settings, rotation, … the copy holds) do not come back, and the board and open browsers may still show some
+of them. A new change log starts there.
 
 **A copy the change log does not cover** (older than the log, or from another log) restores only with `--no-replay`,
 as it was. Then every MCP token ends (make new ones), and an account removed, a password changed or a device revoked
 since that copy is back as it was: check the accounts and devices the summary lists (revoke a device again; pair one
-paired since).
+paired since). The summary also says how many records the replaced database had changed after the copy: they are not
+in the restored one, only in its safety copy.
 
 **A replay that fails changes nothing**: the restore stops before the swap (exit 2), prints each change that could not
 be replayed, and leaves the live database as it was. `--accept-partial` restores anyway without those changes (exit 3);
@@ -153,6 +165,11 @@ it). Restore that copy to go back:
 ```
 server/tools/restore.sh before-restore-20261230T201500Z --no-replay
 ```
+
+After a default restore that brings everything back. **After a `--no-replay` restore it does not**: that restore
+started a new change log, so the copy before it belongs to the old log and is not covered. Undoing then brings that
+database back as it was (every set in it is there), but every MCP token ends, and what was written between the two
+restores (web and MCP edits, sets) is only in the safety copy the undo itself makes.
 
 ### Safety copies
 
@@ -180,17 +197,23 @@ With `--url` it waits up to 120 s for the server to answer. The same commands ar
 
 ### What the tool does
 
-1. Refuses while the server runs, when the copy is missing or damaged, or when the log does not cover it without
-   `--no-replay`. Nothing changes then.
+1. Refuses while the server runs, when the copy is missing or damaged, when the change log cannot be read, when it is
+   run as another user than the data folder's (in Docker the script runs it as the server's user), or when the log does
+   not cover the copy without `--no-replay`. Nothing changes then.
 2. Makes the safety copy first, inside the volume (`backup/`), never in the repo.
 3. Builds the restored database beside the live one, replays the change log on it through the server's own code, and
    only then swaps it in with one rename. Every file is made by the server's own binary as the server's user (in
    Docker, uid 10001), so nothing is copied by hand and the server can open what it gets.
-4. Starts the service again. That start backs up as on every start, and **today's copy stays as it was** (the first
-   copy of a day is kept), so a restore of an older copy never overwrites today's.
+4. In Docker, starts the service again (with `--binary`, start it yourself). That start backs up as on every start, and
+   **today's copy stays as it was** (the first copy of a day is kept), so a restore of an older copy never overwrites
+   today's.
 
-Exit codes: 0 restored, 1 refused, 2 failed before the swap (nothing changed), 3 restored with changes left out
-(`--accept-partial`), 4 the server did not answer after the restore.
+If the data folder cannot be synced after the swap, the restore is still done and says so with a warning: a power cut
+right then could undo it, so check the disk and look at the server's data.
+
+Exit codes: 0 restored, 1 refused (also: no answer to the question without `--yes`), 2 failed before the swap
+(nothing changed), 3 restored with changes left out (`--accept-partial`; the `restored` entry in the log names them),
+4 the server did not answer after the restore.
 
 ### Back to an older server (nothing lost)
 

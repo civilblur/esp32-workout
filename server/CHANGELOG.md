@@ -22,6 +22,10 @@
 - `workoutd --list-backups` (sizes, counts, change log coverage; runs beside the server) and
   `workoutd --remove-copy <name>`.
 - `server/tools/restore.sh` for Docker and the plain binary (`restore.test.sh` tests the plain-binary mode).
+- Each change log folder holds a `GENERATION` file (the order of logs, never the clock). A log starts in
+  `changes/.new-<id>/` and is renamed into place. The server always starts: beside a log folder it cannot read it
+  numbers past it, names it and logs `… quarantined …`; a restore of an unreadable live database then counts copies as
+  not covered. A full disk at start leaves the start's `void` pending (writes fail until there is room).
 - `WORKOUTD_LOCAL_OFFSET` (`+HHMM`): times print in UTC and local.
 
 ### Fixed
