@@ -87,6 +87,7 @@ class SyncService {
   // message stamped at or above it holds every write of this device's the server has.
   std::function<void(int64_t change_no, bool is_outbox_empty)> on_confirmed;
   int64_t get_confirmed_change_no() const { return confirmed_change_no_; }
+  const journal::SyncMarks& get_marks() const { return marks_; }  // this run's: the ack and the database id
 
  private:
   // One kind of request in flight at a time: its attempt number, shared with the HTTP worker's is_wanted. 0: none.

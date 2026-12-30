@@ -7,6 +7,7 @@
 #include <utility>
 
 #include "app/model/running_rest.h"
+#include "app/service/shown_live_state.h"
 #include "app/ui/exercise_edit_view_copy.h"
 #include "exercises/ui/how_to_layer.h"
 #include "home_assistant/ui/ha_settings_views.h"
@@ -214,9 +215,9 @@ int32_t SessionController::get_rest_s(const Now& now) const {
 
 // When the running rest ends; only with a last set.
 int64_t SessionController::get_rest_end_ms(const Now& now) const {
-  // The live state decision's rest (the rest alarm's), while it is this screen's last set's.
+  // The shown live state's rest (the rest alarm's), while it is this screen's last set's.
   const history::TrainingState& state = ports_.training.get_state();
-  const session::LiveState live = app::decide_live_state(state, now.time.unix_ms);
+  const session::LiveState live = get_live(now);
   if (live.session && live.session->last_set_id == now.last->id) {
     return live.session->rest_set_id ? live.session->rest_ends_at_ms : now.last->logged_at_ms;
   }
@@ -224,6 +225,18 @@ int64_t SessionController::get_rest_end_ms(const Now& now) const {
   const session::Session* session = state.find_session(now.last->session_id);
   const std::optional<session::RestEnd> legacy = session != nullptr ? session->rest : std::nullopt;
   return session::get_rest_end_ms(legacy, state.find_rest_changes(now.last->id), *now.last, get_rest_s(now));
+}
+
+session::LiveState SessionController::get_live(const Now& now) const {
+  const history::TrainingState& state = ports_.training.get_state();
+  return hooks_.get_live ? hooks_.get_live(state, now.time.unix_ms) : app::decide_live_state(state, now.time.unix_ms);
+}
+
+std::optional<RestTarget> SessionController::find_minute_target(const Now& now) const {
+  const session::LiveState live = get_live(now);
+  if (live.session) return RestTarget{live.session->id, live.session->rest_set_id.value_or(live.session->last_set_id)};
+  if (now.last != nullptr) return RestTarget{now.last->session_id, now.last->id};
+  return std::nullopt;
 }
 
 session::ui::SessionView SessionController::make_view(const Now& now) {
@@ -249,7 +262,8 @@ session::ui::SessionView SessionController::make_view(const Now& now) {
   }
   if (now.last != nullptr) {
     const int64_t end_ms = get_rest_end_ms(now);
-    input.rest = session::get_rest(end_ms, session::get_rest_total_s(end_ms, *now.last), now.time.unix_ms);
+    // The wall clock to the ms (a record time has whole seconds): the readout turns with the server's second (SL5).
+    input.rest = session::get_rest(end_ms, session::get_rest_total_s(end_ms, *now.last), ports_.wall_clock.get_unix_ms());
   }
   input.error = error_;
   input.journal_state = ports_.training.get_status().state;
@@ -302,7 +316,8 @@ void SessionController::update() {
     return;
   }
   // A +1 MIN tapped during another write: the 100 ms poll (post_tick) comes here until that write has ended.
-  rest_minute_.poll(now.last != nullptr ? std::optional(now.last->id) : std::nullopt, now.time, on_minute_written());
+  const std::optional<RestTarget> shown_rest = find_minute_target(now);
+  rest_minute_.poll(shown_rest ? std::optional(shown_rest->set_id) : std::nullopt, now.time, on_minute_written());
   const session::ui::SessionView view = make_view(now);
   session::ui::update_session_screen(screen_, view);
   // The rest's end (its alert wake, the rest alarm on Home Assistant) is app::RestAlarmWatch's, whatever screen shows.
@@ -318,7 +333,7 @@ void SessionController::post_tick(const Now& now, bool has_rest) {
     wait_ms = kWritePollMs;
   } else if (has_rest && now.last != nullptr) {
     // SL5: just after the readout's next turn of the second, as the web app redraws.
-    wait_ms = session::get_rest_tick_ms(get_rest_end_ms(now), now.time.unix_ms);
+    wait_ms = session::get_rest_tick_ms(get_rest_end_ms(now), ports_.wall_clock.get_unix_ms());
   } else if (now.session_id) {
     wait_ms = std::max<int64_t>(now.session_ends_at_ms - now.time.unix_ms, kRestTickMs);
   } else {
@@ -388,15 +403,20 @@ void SessionController::log_set() {
   const Values values = get_values(now, item);
   const journal::RecordId exercise_id = item.exercise->id;
   values_[exercise_id] = values;  // the form keeps them if the write fails
-  // No running session of this routine (a pulled one counts as running): this set starts a session of the device's own.
-  const bool is_first_of_session = !now.session_id;
+  // L1's joining on the shown state: its session when the routine matches, else the routine's own running session.
+  const std::optional<journal::RecordId> join =
+      find_join_session(get_live(now), ports_.training.get_state(), routine_id_, now.time.unix_ms);
+  // Nothing to join (a pulled or live session counts): this set starts a session of the device's own.
+  const bool is_first_of_session = !join;
   error_.reset();
   ports_.training.log_set(
       {.routine_id = routine_id_,
        .variant_index = variant_index_,
        .exercise_id = exercise_id,
        .weight_g = values.weight_g,
-       .reps = values.reps},
+       .reps = values.reps,
+       .is_join_decided = true,
+       .join_session_id = join},
       now.time,
       [this, alive = std::weak_ptr<bool>(alive_), exercise_id, on_hold_off = hooks_.on_hold_off,
        clock = &ports_.wall_clock, is_first_of_session, triggers = &ports_.triggers, training = &ports_.training,
@@ -446,9 +466,12 @@ void SessionController::undo() {
 // during another write).
 void SessionController::add_minute() {
   const Now now = read();
-  if (now.last == nullptr) return;
+  // Taps act on the state on screen (spec "Devices"): a tap right after a live message, before its pull, names the
+  // server's set.
+  const std::optional<RestTarget> target = find_minute_target(now);
+  if (!target) return;
   error_.reset();
-  rest_minute_.tap(now.last->session_id, now.last->id, now.time, on_minute_written());
+  rest_minute_.tap(target->session_id, target->set_id, now.time, on_minute_written());
   update();  // LOG is inert while a write is in flight, and the tick looks again
 }
 

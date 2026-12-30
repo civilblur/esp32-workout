@@ -27,7 +27,8 @@ void RestAlarmWatch::refresh() {
 void RestAlarmWatch::check() {
   const history::TrainingState& state = ports_.get_state();
   const int64_t now_ms = ports_.record_time().unix_ms;
-  const std::optional<RunningRest> rest = find_running_rest(state, now_ms);
+  const std::optional<RunningRest> rest =
+      ports_.get_live ? find_running_rest(state, ports_.get_live(now_ms)) : find_running_rest(state, now_ms);
   if (!rest) return;
   const std::string key = rest->set_id.to_hex() + " " + std::to_string(rest->ends_at_ms);
   if (key == fired_key_) return;

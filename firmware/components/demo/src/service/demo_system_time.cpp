@@ -34,9 +34,11 @@ void DemoSystemTime::start_sntp(std::string_view server, std::function<void(int6
 
 void DemoSystemTime::stop_sntp() { ++sntp_generation_; }
 
-int64_t DemoSystemTime::get_unix_s() const {
+int64_t DemoSystemTime::get_unix_s() const { return get_unix_ms() / 1000; }
+
+int64_t DemoSystemTime::get_unix_ms() const {
   const int64_t uptime_ms = uptime_.get_uptime_ms();
-  return is_set_ ? (uptime_ms + offset_ms_) / 1000 : uptime_ms / 1000;
+  return is_set_ ? uptime_ms + offset_ms_ : uptime_ms;
 }
 
 }  // namespace demo

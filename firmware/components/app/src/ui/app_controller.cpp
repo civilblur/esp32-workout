@@ -100,6 +100,12 @@ AppController::~AppController() {
   ports_.screen.log = {};
   wake_overlay_.reset();
   ports_.training.on_changed = {};
+  ports_.training.on_own_records = {};
+  ports_.sync.on_confirmed = {};
+  if (ports_.changes != nullptr) {
+    ports_.changes->on_live = {};
+    ports_.changes->on_open_changed = {};
+  }
   ports_.network.on_link_changed = {};
   ports_.clock.on_time_known = {};
   ports_.clock.on_clock_set = {};
@@ -182,8 +188,29 @@ void AppController::start_normal() {
     if (!alive.expired()) apply_sync_status();
   };
   link_server_clock(ports_.sync, ports_.clock);
+  // The live session state the screens show: the server's with this board's pending writes on top, else its own.
+  shown_live_ = std::make_unique<ShownLiveState>(
+      ShownLiveStatePorts{.get_db_id = [&sync = ports_.sync] { return sync.get_marks().db_id; },
+                          .get_acked_seq = [&sync = ports_.sync] { return sync.get_marks().acked_seq; }});
+  shown_live_->on_changed = [this, alive] {
+    if (alive.expired() || is_training_change_posted_) return;
+    is_training_change_posted_ = true;
+    post_training_change(0);
+  };
+  ports_.training.on_own_records = [this, alive](const std::vector<journal::Record>& written) {
+    if (!alive.expired()) shown_live_->on_own_records(written);
+  };
+  ports_.sync.on_confirmed = [this, alive](int64_t change_no, bool is_outbox_empty) {
+    if (!alive.expired()) shown_live_->on_confirmed(change_no, is_outbox_empty);
+  };
   ports_.sync.start();
   if (ports_.changes != nullptr) {
+    ports_.changes->on_live = [this, alive](session::LiveState live) {
+      if (!alive.expired()) shown_live_->on_live(std::move(live));
+    };
+    ports_.changes->on_open_changed = [this, alive](bool is_open) {
+      if (!alive.expired()) shown_live_->on_channel(is_open);
+    };
     link_changes_channel(*ports_.changes, ports_.sync);
     ports_.changes->log = [this, alive](std::string_view line) {
       if (!alive.expired()) log(line);
@@ -327,6 +354,9 @@ void AppController::open_session(const std::optional<journal::RecordId>& routine
   };
   hooks.on_hold_off = [this, alive](int64_t until_uptime_ms) {
     if (!alive.expired()) hold_off_until_ms_ = until_uptime_ms;
+  };
+  hooks.get_live = [this](const history::TrainingState& state, int64_t now_ms) {
+    return shown_live_->get(state, now_ms);
   };
   auto session = std::make_unique<SessionController>(ports_, ha_settings_, routine_id, variant_index,
                                                      hold_off_until_ms_, std::move(hooks));
@@ -504,6 +534,9 @@ void AppController::start_rest_alarm_watch() {
   rest_alarm_watch_ = std::make_unique<RestAlarmWatch>(
       RestAlarmWatchPorts{.get_state = [&training = ports_.training]() -> const history::TrainingState& {
                             return training.get_state();
+                          },
+                          .get_live = [this, &training = ports_.training](int64_t now_ms) {
+                            return shown_live_->get(training.get_state(), now_ms);
                           },
                           .scheduler = ports_.scheduler,
                           .record_time = ports_.record_time,

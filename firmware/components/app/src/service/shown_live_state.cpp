@@ -1,0 +1,248 @@
+#include "app/service/shown_live_state.h"
+
+#include <algorithm>
+#include <map>
+#include <ranges>
+#include <tuple>
+
+#include "app/model/running_rest.h"
+#include "routines/model/routine.h"
+#include "session/model/rest_timer.h"
+#include "session/model/session_record.h"
+#include "session/model/session_rules.h"
+
+namespace app {
+namespace {
+
+constexpr int64_t kMinuteMs = 60'000;
+
+bool is_later(int64_t a_ms, const journal::RecordId& a_id, int64_t b_ms, const journal::RecordId& b_id) {
+  return std::tie(a_ms, a_id) > std::tie(b_ms, b_id);
+}
+
+bool is_in_group(const session::LiveState::Session& live, const journal::RecordId& session_id) {
+  return session_id == live.id || std::ranges::find(live.twins, session_id) != live.twins.end();
+}
+
+// L5 again for the shown session, with the board's records for the counts (spec: "the device's records").
+void work_out_next(session::LiveState::Session& shown, const history::TrainingState& state, int64_t now_ms) {
+  const int64_t latest = now_ms + session::kFutureSlackMs;
+  std::map<journal::RecordId, int32_t> done;
+  for (const session::LoggedSet& set : state.sets) {
+    if (set.logged_at_ms > latest || !is_in_group(shown, set.session_id) || !history::is_set_counted(state, set)) {
+      continue;
+    }
+    ++done[set.exercise_id];
+  }
+  const auto done_of = [&done](const journal::RecordId& id) {
+    const auto found = done.find(id);
+    return found != done.end() ? found->second : 0;
+  };
+  const routines::Routine* routine = shown.routine_id ? state.find_routine(*shown.routine_id) : nullptr;
+  if (routine != nullptr) {
+    std::vector<session::NextRow> rows;
+    for (const routines::SessionItem& item : routines::get_session_items(*routine, shown.variant_index)) {
+      const exercises::Exercise* exercise = state.find_exercise(item.entry.exercise_id);
+      rows.push_back({.exercise_id = item.entry.exercise_id,
+                      .done = done_of(item.entry.exercise_id),
+                      .sets = item.entry.sets,
+                      .is_hidden = exercise == nullptr || exercise->is_hidden});
+    }
+    shown.next_exercise_id = session::find_next_exercise(rows, shown.last_exercise_id);
+  } else if (!shown.routine_id) {
+    shown.next_exercise_id = shown.last_exercise_id;
+  }  // a routine not here yet: the server's next stays
+  if (shown.next_exercise_id) shown.next_set_no = done_of(*shown.next_exercise_id) + 1;
+}
+
+}  // namespace
+
+void ShownLiveState::on_live(session::LiveState server) {
+  if (!ports_.get_db_id || server.db_id != ports_.get_db_id()) return;
+  live_ = std::move(server);
+  drop_covered();
+  tell();
+}
+
+void ShownLiveState::on_channel(bool is_open) {
+  is_open_ = is_open;
+  if (!is_open) live_.reset();  // at the next open the server sends the state again
+  tell();
+}
+
+void ShownLiveState::on_confirmed(int64_t change_no, bool is_outbox_empty) {
+  (void)is_outbox_empty;  // the ack says which records it covers
+  if (change_no == 0) {
+    // Another database: everything goes again; nothing it confirmed counts.
+    for (Pending& pending : pending_) pending.reply_change_no = 0;
+    tell();
+    return;
+  }
+  const uint64_t acked_seq = ports_.get_acked_seq ? ports_.get_acked_seq() : 0;
+  for (Pending& pending : pending_) {
+    if (pending.reply_change_no == 0 && pending.record.seq != 0 && pending.record.seq <= acked_seq) {
+      pending.reply_change_no = change_no;
+    }
+  }
+  // Without a live stream (offline, an older server) the acked ones are in the board's records: kept no longer.
+  if (!live_) std::erase_if(pending_, [](const Pending& pending) { return pending.reply_change_no != 0; });
+  drop_covered();
+  tell();
+}
+
+void ShownLiveState::on_own_records(const std::vector<journal::Record>& written) {
+  for (const journal::Record& record : written) {
+    if (record.kind != journal::RecordKind::set && record.kind != journal::RecordKind::rest_change &&
+        record.kind != journal::RecordKind::session) {
+      continue;
+    }
+    pending_.push_back({record, 0});
+  }
+  if (pending_.size() > kMaxPending) pending_.erase(pending_.begin(), pending_.end() - kMaxPending);
+  tell();
+}
+
+void ShownLiveState::drop_covered() {
+  if (!live_) return;
+  const int64_t covered = live_->change_no;
+  std::erase_if(pending_, [covered](const Pending& pending) {
+    return pending.reply_change_no != 0 && pending.reply_change_no <= covered;
+  });
+}
+
+void ShownLiveState::tell() {
+  if (on_changed) on_changed();
+}
+
+bool ShownLiveState::is_online() const {
+  return is_open_ && live_ && ports_.get_db_id && live_->db_id == ports_.get_db_id();
+}
+
+const session::LiveState& ShownLiveState::get(const history::TrainingState& state, int64_t now_ms) {
+  shown_ = is_online() ? predict(state, now_ms) : decide_live_state(state, now_ms);
+  return shown_;
+}
+
+session::LiveState ShownLiveState::predict(const history::TrainingState& state, int64_t now_ms) const {
+  session::LiveState shown = *live_;
+  if (shown.session && now_ms >= shown.session->ends_at_ms) shown.session.reset();  // L7, by the board's clock
+  const auto own_decision = [&] {
+    session::LiveState own = decide_live_state(state, now_ms);
+    own.db_id = shown.db_id;
+    own.change_no = shown.change_no;
+    return own;
+  };
+
+  std::vector<session::LoggedSet> sets;
+  std::vector<session::RestChange> changes;
+  std::vector<session::Session> sessions;
+  for (const Pending& pending : pending_) {
+    switch (pending.record.kind) {
+      case journal::RecordKind::set:
+        if (auto set = session::decode_set(pending.record)) sets.push_back(std::move(*set));
+        break;
+      case journal::RecordKind::rest_change:
+        if (auto change = session::decode_rest_change(pending.record); change && !change->is_hidden) {
+          changes.push_back(std::move(*change));
+        }
+        break;
+      case journal::RecordKind::session:
+        if (auto session = session::decode_session(pending.record)) sessions.push_back(std::move(*session));
+        break;
+      default:
+        break;
+    }
+  }
+
+  // An undo of the shown last set: the board's own decision, with the undo, until it is confirmed.
+  if (shown.session && std::ranges::any_of(sets, [&](const session::LoggedSet& set) {
+        return set.is_hidden && set.id == shown.session->last_set_id;
+      })) {
+    return own_decision();
+  }
+
+  // A pending own set later (L2) than the shown last set: last set, rest and next for it (the board's records hold it
+  // and its rest changes); a set that started another routine's session: that session.
+  const session::LoggedSet* newest = nullptr;
+  for (const session::LoggedSet& set : sets) {
+    if (set.is_hidden) continue;
+    if (newest == nullptr || is_later(set.logged_at_ms, set.id, newest->logged_at_ms, newest->id)) newest = &set;
+  }
+  if (newest != nullptr && newest->logged_at_ms <= now_ms + session::kFutureSlackMs &&
+      (!shown.session || is_later(newest->logged_at_ms, newest->id, shown.session->last_logged_at_ms,
+                                  shown.session->last_set_id))) {
+    const session::LiveState own = own_decision();
+    if (!own.session) return shown;
+    if (!shown.session || !is_in_group(*shown.session, newest->session_id)) {
+      shown.session = own.session;
+      return shown;
+    }
+    session::LiveState::Session& out = *shown.session;
+    out.last_set_id = own.session->last_set_id;
+    out.last_exercise_id = own.session->last_exercise_id;
+    out.last_logged_at_ms = own.session->last_logged_at_ms;
+    out.ends_at_ms = own.session->ends_at_ms;
+    out.rest_set_id = own.session->rest_set_id;
+    out.rest_ends_at_ms = own.session->rest_ends_at_ms;
+    out.rest_total_ms = own.session->rest_total_ms;
+    work_out_next(out, state, now_ms);
+    return shown;
+  }
+  if (!shown.session) return shown;
+  session::LiveState::Session& out = *shown.session;
+
+  // A pending variant write on the shown session; a pending set earlier than the last set, or an undo of another set:
+  // the counts change, so next again.
+  bool is_next_stale = false;
+  for (const session::Session& session : sessions) {
+    if (session.id == out.id && session.variant_index != out.variant_index) {
+      out.variant_index = session.variant_index;
+      is_next_stale = true;
+    }
+  }
+  for (const session::LoggedSet& set : sets) {
+    if (is_in_group(out, set.session_id) && set.id != out.last_set_id) is_next_stale = true;
+  }
+  if (is_next_stale) work_out_next(out, state, now_ms);
+
+  // A pending +1 MIN for the shown rest's set (or the last set, when the server shows no rest yet).
+  const journal::RecordId rest_set = out.rest_set_id.value_or(out.last_set_id);
+  for (const session::RestChange& change : changes) {
+    if (change.set_id != rest_set) continue;
+    const int64_t add_ms = std::clamp(change.add_ms, session::kMinAddMs, session::kMaxAddMs);
+    if (!out.rest_set_id) {
+      out.rest_set_id = rest_set;
+      out.rest_ends_at_ms = out.last_logged_at_ms;
+      out.rest_total_ms = 0;
+    }
+    out.rest_ends_at_ms += add_ms;
+    out.rest_total_ms += add_ms;
+  }
+  return shown;
+}
+
+std::optional<RestTarget> find_rest_target(const session::LiveState& shown) {
+  if (!shown.session || !shown.session->rest_set_id) return std::nullopt;
+  return RestTarget{shown.session->id, *shown.session->rest_set_id};
+}
+
+std::optional<journal::RecordId> find_join_session(const session::LiveState& shown,
+                                                   const history::TrainingState& state,
+                                                   const std::optional<journal::RecordId>& routine_id,
+                                                   int64_t now_ms) {
+  // That routine's running session on the board: the session of its newest counted set within the gap.
+  std::optional<journal::RecordId> running_of_routine;
+  const int64_t gap_ms = state.settings.session_gap_min * kMinuteMs;
+  for (const session::LoggedSet& set : std::views::reverse(state.sets)) {
+    if (now_ms - set.logged_at_ms >= gap_ms) break;
+    if (set.logged_at_ms > now_ms + session::kFutureSlackMs || !history::is_set_counted(state, set)) continue;
+    const session::Session* session = state.find_session(set.session_id);
+    if (session != nullptr && session->routine_id == routine_id) {
+      running_of_routine = session->id;
+      break;
+    }
+  }
+  return session::find_session_to_join(shown.session, running_of_routine, routine_id);
+}
+
+}  // namespace app

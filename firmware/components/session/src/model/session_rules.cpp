@@ -44,10 +44,16 @@ LogSetPlan plan_log_set(std::span<const Session> sessions, std::span<const Logge
                         const LogSetRequest& request, journal::RecordTime now, int64_t gap_ms,
                         const std::function<journal::RecordId()>& make_id) {
   LogSetPlan plan;
-  const auto running = find_running_session(sessions, sets, now.unix_ms, gap_ms);
-  const Session* joined = running ? find_session(sessions, *running) : nullptr;
-  if (joined != nullptr && joined->routine_id != request.routine_id) joined = nullptr;
-  if (joined == nullptr) {
+  std::optional<journal::RecordId> joined;
+  if (request.is_join_decided) {
+    // The shown state's session: it may be another device's canonical session not pulled here yet.
+    joined = request.join_session_id;
+  } else {
+    const auto running = find_running_session(sessions, sets, now.unix_ms, gap_ms);
+    const Session* found = running ? find_session(sessions, *running) : nullptr;
+    if (found != nullptr && found->routine_id == request.routine_id) joined = found->id;
+  }
+  if (!joined) {
     plan.new_session = Session{.id = make_id(),
                                .routine_id = request.routine_id,
                                .variant_index = request.variant_index,
@@ -55,7 +61,7 @@ LogSetPlan plan_log_set(std::span<const Session> sessions, std::span<const Logge
                                .day = local_time::to_stockholm(now.unix_ms / 1000).date,
                                .is_approximate = now.is_approximate};
   }
-  const journal::RecordId session_id = joined != nullptr ? joined->id : plan.new_session->id;
+  const journal::RecordId session_id = joined ? *joined : plan.new_session->id;
   plan.set = {.id = make_id(),
               .session_id = session_id,
               .exercise_id = request.exercise_id,

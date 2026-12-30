@@ -23,6 +23,10 @@ struct LogSetRequest {
   journal::RecordId exercise_id;
   int32_t weight_g = 0;
   int32_t reps = 0;
+  // Set by a screen that follows the live state (L1's joining, find_session_to_join): join this session, or with none
+  // start a new one. Unset: the running session's rule (plan_log_set).
+  bool is_join_decided = false;
+  std::optional<journal::RecordId> join_session_id;
 };
 
 // GLOSSARY "Counted" (R22). Days, counts, rules and stats use these, never is_hidden alone.

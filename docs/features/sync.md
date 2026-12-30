@@ -97,6 +97,14 @@ start.
 - The confirmed change number: an acked push's reply carries the server's newest `change_no`; `SyncService` keeps it
   (`get_confirmed_change_no`) and tells `on_confirmed(change_no, is_outbox_empty)`. A `live` message stamped at or above
   it holds every write of the board's the server has. A database change resets it to 0.
+- What the screens show (`app::ShownLiveState`, spec "Devices"): online (the stream open and a `live` message of the
+  paired database in), the `live` state with the board's pending own writes on top: its own records not acked yet, and
+  those of acked pushes whose reply `change_no` is above the last `live` one, dropped when a `live` message reaches it.
+  A pending `+1 MIN` adds to the shown rest; a pending own set later than the last set takes over last set, rest and
+  next; an earlier one, an undo of another set or a variant write work `next` out again; an undo of the shown last set
+  shows the board's own decision until confirmed. Offline (the stream down, or no `live` message yet): the board's own
+  decision. The rest alarm and the session screen read it; `+1 MIN` names the shown rest's set and LOG SET joins the
+  shown session when the routine matches (`app::find_join_session`).
 
 - Link up: a try after 1 s; a drop or a refusal: again after 1, 2, 4, 8, 16, then 30 s. Only a connection that stayed
   open 30 s starts these waits over, so a socket that opens and drops cannot hammer the server.

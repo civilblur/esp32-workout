@@ -19,7 +19,10 @@ The web app's port of this screen and its rules: `web-session.md`.
   `docs/superpowers/specs/2026-12-30-shared-live-state-design.md`); an older app's session `rest.ends_at_ms` for that
   set counts only when it is later. +1 MIN writes one new `rest_change` record for the rest on screen (the session
   record is no longer written for it); the web app writes the same records, so every tap on every device counts, two
-  at once too. A +1 MIN tapped while another write is in flight (a sync pull's) is written when that
+  at once too. The rest on screen is the shown live state's (`docs/features/sync.md`, "What the screens show"): +1 MIN
+  names its set, and LOG SET joins its session when the routine matches, so a tap right after another device's set acts
+  on that set even before its pull lands. The readout uses the wall clock to the ms and redraws 15 ms after its turn of
+  the second. A +1 MIN tapped while another write is in flight (a sync pull's) is written when that
   write has ended: one minute is kept, so further taps during the same write add nothing, and it is dropped if another
   set is logged or undone first, or the screen is left. While the journal refuses writes +1 MIN adds nothing and the
   rest stays as it was: a read-only or unavailable journal already shows the storage line, a full one says so on the

@@ -1,8 +1,8 @@
 // The session screen (session/ui/session_screen.h) in the real app on the demo journal, opened from HOME:
 //   session             Routine B · B1 from HOME's split bar: the list, the form, the variant tags; B2 and back
 //   session.rest        one set logged: the rest counts down, +1 MIN makes it longer and HOME and back keeps that
-//   session.rest_synced the web app's +1 MIN pulled in: the countdown grows by a minute on the next tick; +1 MIN on top
-//                       of it, and an older pulled version then changes nothing
+//   session.rest_synced the web app's +1 MIN pulled in (a rest change): the countdown grows by a minute on the next
+//                       tick; +1 MIN on top of it adds one more; the web's minute taken back takes only its own
 //   session.rest_over   past the rest: the time over it, no +1 MIN
 //   session.menu        the split button's menu (over +1 MIN whole) and UNDO
 //   session.double_tap  two taps on LOG log one set, also with HOME and back between them
@@ -237,14 +237,20 @@ int32_t read_rest_left() {
   return std::stoi(text.substr(0, colon)) * 60 + std::stoi(text.substr(colon + 1));
 }
 
-// The running session as the web app's `+1 MIN` writes it, pulled: the rest after the last set ends `after_s` past it.
-void pull_rest_end(int64_t changed_at_ms, int32_t after_s) {
+// The web app's `+1 MIN` pulled in: a rest change for the last set (GLOSSARY "Rest change"); `is_hidden`: a newer
+// version that takes it back.
+void pull_rest_change(int64_t changed_at_ms, bool is_hidden) {
   history::TrainingStore& training = *get_sim_training();
   const session::LoggedSet last = training.get_state().sets.back();
-  session::Session session = *training.get_state().find_session(last.session_id);
-  session.rest = session::RestEnd{last.id, last.logged_at_ms + int64_t{after_s} * 1000};
-  journal::Record record = make_newer(session.id, journal::RecordKind::session, session::encode_session_data(session));
+  const session::RestChange change{.id = journal::RecordId::parse_hex("c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0").value(),
+                                   .session_id = last.session_id,
+                                   .set_id = last.id,
+                                   .add_ms = 60'000};
+  journal::Record record =
+      make_newer(change.id, journal::RecordKind::rest_change, session::encode_rest_change_data(change));
+  record.kind_name = "rest_change";
   record.changed_at_ms = changed_at_ms;
+  record.is_hidden = is_hidden;
   record.writer = journal::RecordId::parse_hex("eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee").value();
   training.store_pulled({record}, [](shared::Result<int32_t>) {});
   advance_sim_app(1'000);  // the append, then the rest's next tick
@@ -257,20 +263,19 @@ void open_rest_synced() {
   advance_sim_app(1'000);
   settle();
   const session::LoggedSet last = get_sim_training()->get_state().sets.back();
-  const int64_t kept_ms = get_sim_training()->get_state().find_session(last.session_id)->changed_at_ms;
   int32_t before = read_rest_left();
-  pull_rest_end(kept_ms + 1, 150);
+  pull_rest_change(last.changed_at_ms + 1, false);
   int32_t grown = read_rest_left() - before;
-  expect(grown >= 58 && grown <= 60, "a pulled rest end moved the readout by " + std::to_string(grown) + " s");
+  expect(grown >= 58 && grown <= 60, "a pulled rest change moved the readout by " + std::to_string(grown) + " s");
   check_state("session rest synced");
   before = read_rest_left();
   tap("+1 min");
   grown = read_rest_left() - before;
-  expect(grown >= 59 && grown <= 60, "+1 MIN on a pulled end moved the readout by " + std::to_string(grown) + " s");
+  expect(grown >= 59 && grown <= 60, "+1 MIN on a pulled change moved the readout by " + std::to_string(grown) + " s");
   before = read_rest_left();
-  pull_rest_end(kept_ms + 2, 90);  // older than +1 MIN's version
+  pull_rest_change(last.changed_at_ms + 2, true);  // the web's minute taken back; the board's stays
   grown = read_rest_left() - before;
-  expect(grown >= -2 && grown <= 0, "an older pulled end moved the readout by " + std::to_string(grown) + " s");
+  expect(grown >= -62 && grown <= -60, "a taken-back change moved the readout by " + std::to_string(grown) + " s");
 }
 
 void open_rest_over() {

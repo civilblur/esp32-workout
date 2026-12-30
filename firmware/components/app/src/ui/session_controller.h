@@ -12,9 +12,11 @@
 #include "app/app.h"
 #include "app/service/ha_settings_controller.h"
 #include "app/service/rest_minute.h"
+#include "app/service/shown_live_state.h"
 #include "app/ui/trigger_taps.h"
 #include "copy/copy.h"
 #include "journal/model/record.h"
+#include "session/model/live_state.h"
 #include "lvgl.h"
 #include "media_slot_hold.h"
 #include "session/ui/dumbbell_view.h"
@@ -33,6 +35,8 @@ class SessionController {
     std::function<void()> on_home;  // ‹ HOME; may free the controller
     // A set was saved: LOG holds off until this uptime. Called even when the screen is closed by then.
     std::function<void(int64_t until_uptime_ms)> on_hold_off;
+    // The shown live state (app::ShownLiveState); none: the board's own decision.
+    std::function<session::LiveState(const history::TrainingState& state, int64_t now_ms)> get_live;
   };
 
   // hold_off_until_ms: the uptime until which LOG stays inert after a set saved on an earlier screen (0: none).
@@ -79,6 +83,10 @@ class SessionController {
   const session::LoggedSet* find_last_of(const Now& now, const journal::RecordId& exercise_id) const;
   int32_t get_rest_s(const Now& now) const;
   int64_t get_rest_end_ms(const Now& now) const;
+  // The shown live state (Hooks::get_live), else the board's own decision.
+  session::LiveState get_live(const Now& now) const;
+  // The rest +1 MIN acts on: the shown session's rest's set (its last set without a rest); else this screen's last set.
+  std::optional<RestTarget> find_minute_target(const Now& now) const;
   session::ui::SessionView make_view(const Now& now);
   void update();
   void add_media_bar();

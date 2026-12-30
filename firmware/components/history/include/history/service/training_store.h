@@ -63,6 +63,9 @@ class TrainingStore {
   std::function<void()> on_changed;  // after a write is applied, before its on_done
   // After a write of the device's own records is applied (never a pulled one): there is something to send.
   std::function<void()> on_own_write;
+  // The same write's records, as written (with their seq), just before on_own_write: the shown live state's pending
+  // writes (app::ShownLiveState).
+  std::function<void(const std::vector<journal::Record>&)> on_own_records;
 
  private:
   struct Version {

@@ -16,6 +16,7 @@
 #include "app/service/ha_start.h"
 #include "app/service/reminder_takeover.h"
 #include "app/service/rest_alarm_watch.h"
+#include "app/service/shown_live_state.h"
 #include "app_shell/frame.h"
 #include "display/ui/screen_views.h"
 #include "lvgl.h"
@@ -103,6 +104,9 @@ class AppController {
   std::unique_ptr<ReminderTakeover> reminder_takeover_;
   std::unique_ptr<ReminderTakeoverLayer> takeover_layer_;
   std::unique_ptr<RestAlarmWatch> rest_alarm_watch_;
+  // What the screens show of the live session state (spec "Devices"); from the start, fed by the changes channel, the
+  // sync's confirmations and the store's own writes.
+  std::unique_ptr<ShownLiveState> shown_live_;
   std::unique_ptr<BootController> boot_;  // while the boot screen runs its sequence
   std::unique_ptr<SetupController> setup_;
   std::unique_ptr<HomeController> home_;  // once the frame is up

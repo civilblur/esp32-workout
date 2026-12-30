@@ -17,6 +17,7 @@
 
 #include "display/service/screen_service.h"
 #include "history/model/training_state.h"
+#include "session/model/live_state.h"
 #include "home_assistant/service/rest_alarm_sender.h"
 #include "journal/model/record_time.h"
 #include "shared/port/scheduler.h"
@@ -25,6 +26,8 @@ namespace app {
 
 struct RestAlarmWatchPorts {
   std::function<const history::TrainingState&()> get_state;
+  // The shown live state (app::ShownLiveState); none: the board's own decision.
+  std::function<session::LiveState(int64_t now_ms)> get_live;
   shared::Scheduler& scheduler;
   std::function<journal::RecordTime()> record_time;
   display::ScreenControl& screen;
