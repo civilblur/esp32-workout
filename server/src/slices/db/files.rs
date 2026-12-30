@@ -298,25 +298,35 @@ pub(in crate::slices) fn sync_file(path: &Path) -> Result<(), StoreError> {
         .map_err(StoreError::Io)
 }
 
-/// Refuses a data folder this process does not own (a restore as root would leave files the server cannot open).
+/// Refuses a data folder this process does not own (a restore as root would leave files the server cannot open):
+/// the folder's owner against the effective user id; nothing is written.
 pub(in crate::slices) fn check_owner(data_dir: &Path) -> Result<(), Refusal> {
     #[cfg(unix)]
     {
         use std::os::unix::fs::MetadataExt;
-        let probe = data_dir.join(".restore-owner-check");
         let refuse =
             || Refusal("run as the server's user: the data folder is not this user's".into());
-        let mine = std::fs::File::create(&probe)
-            .and_then(|f| f.metadata())
-            .map(|m| m.uid())
-            .map_err(|_| refuse())?;
-        let _ = std::fs::remove_file(&probe);
         let owner = std::fs::metadata(data_dir).map_err(|_| refuse())?.uid();
-        if mine != owner {
+        if owner != super::backup::effective_uid() {
             return Err(refuse());
         }
     }
     Ok(())
+}
+
+/// The `server_writer` in a database's `meta` (a copy, opened immutable; the live database, read-only), if it can be
+/// read.
+pub(in crate::slices) fn server_writer_of(db: &Path) -> Option<String> {
+    let c = open_immutable(db).ok()?;
+    c.query_row(
+        "SELECT value FROM meta WHERE key = 'server_writer'",
+        [],
+        |r| r.get::<_, String>(0),
+    )
+    .optional()
+    .ok()
+    .flatten()
+    .filter(|w| !w.is_empty())
 }
 
 /// Removes a build and the files beside it (best effort).
@@ -393,6 +403,32 @@ mod tests {
         crate::slices::db::backup::backup_once(&s, &backups, "2026-12-29").unwrap();
         drop(s);
         (dir, db, backups)
+    }
+
+    #[test]
+    fn the_owner_check_writes_nothing() {
+        let dir = temp_dir("owner");
+        // A link where a probe file would go must not be followed.
+        let target = dir.join("target");
+        std::os::unix::fs::symlink(&target, dir.join(".restore-owner-check")).unwrap();
+        check_owner(&dir).unwrap();
+        assert!(!target.exists());
+        let names: Vec<String> = std::fs::read_dir(&dir)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().into_string().unwrap())
+            .collect();
+        assert_eq!(names, [".restore-owner-check"]);
+    }
+
+    #[test]
+    fn the_writer_is_read_from_a_copy() {
+        let (_dir, db, backups) = data("writer");
+        let live = server_writer_of(&db).unwrap();
+        assert_eq!(live.len(), 32);
+        assert_eq!(
+            server_writer_of(&backups.join("workout-2026-12-29.db")),
+            Some(live)
+        );
     }
 
     #[test]

@@ -120,10 +120,10 @@ pub fn run(req: RestoreRequest, _lock: &ServerLock) -> Result<RestoreReport, Res
     let facts = files::check_copy(&copy).map_err(RestoreError::Refused)?;
     let live = files::live_place(&db).map_err(|e| refused(e.to_string()))?;
     let live_unreadable = live.is_none();
-    let log_id = match (&live, &facts.place) {
-        (Some(p), _) => Some(p.log_id.clone()),
-        (None, Some(p)) if changes.join(&p.log_id).is_dir() => Some(p.log_id.clone()),
-        (None, _) => newest_log(&changes),
+    // The live database's log; when it cannot be read, the newest log (a copy of an older log is then not covered).
+    let log_id = match &live {
+        Some(p) => Some(p.log_id.clone()),
+        None => newest_log(&changes),
     }
     .filter(|id| changes.join(id).is_dir());
     let reader = match &log_id {
@@ -141,6 +141,12 @@ pub fn run(req: RestoreRequest, _lock: &ServerLock) -> Result<RestoreReport, Res
                 .as_ref()
                 .is_some_and(|r| matches!(r.covers(p), Coverage::Covered { .. }))
         });
+    // A log that ends below the live database's place lost committed entries: it covers nothing.
+    let tail_lost = match (&live, &reader) {
+        (Some(p), Some(r)) => p.n > r.last_n(),
+        _ => false,
+    };
+    let place = place.filter(|_| !tail_lost);
     let covered = place.is_some();
     if !covered && req.mode == Mode::Default {
         return Err(refused(format!(
@@ -154,10 +160,23 @@ pub fn run(req: RestoreRequest, _lock: &ServerLock) -> Result<RestoreReport, Res
         (Some(r), Some(p)) => r.after(p.n).into_iter().filter(|e| e.n <= upto).collect(),
         _ => Vec::new(),
     };
-    let writer = reader
-        .as_ref()
-        .map(|r| r.server_writer().to_string())
+    // The server's writer tells web and MCP edits from a board's: the copy's, else the live database's, else the log's.
+    let writer = files::server_writer_of(&copy)
+        .or_else(|| files::server_writer_of(&db))
+        .or_else(|| {
+            reader
+                .as_ref()
+                .map(|r| r.server_writer().to_string())
+                .filter(|w| !w.is_empty())
+        })
         .unwrap_or_default();
+    if writer.is_empty() && req.mode == Mode::NoReplay && covered {
+        return Err(refused(
+            "no server writer can be found (not in the copy, the live database or the change log): \
+             --no-replay cannot tell web edits from a board's"
+                .into(),
+        ));
+    }
     let plan = model::plan(&entries, req.mode, covered, &writer);
 
     // 2. The safety copy.

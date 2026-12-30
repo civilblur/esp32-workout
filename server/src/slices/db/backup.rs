@@ -45,12 +45,20 @@ pub fn private_or_safe_dir(dir: &Path) -> Result<(), String> {
 }
 
 #[cfg(unix)]
+unsafe extern "C" {
+    /// POSIX `geteuid(2)`; declared here because std has no call for it. It cannot fail.
+    safe fn geteuid() -> u32;
+}
+
+/// This process's effective user id.
+#[cfg(unix)]
+pub(in crate::slices) fn effective_uid() -> u32 {
+    geteuid()
+}
+
+#[cfg(unix)]
 fn only_owner_writes(dir: &Path) -> bool {
     use std::os::unix::fs::MetadataExt;
-    unsafe extern "C" {
-        /// POSIX `geteuid(2)`; declared here because std has no call for it. It cannot fail.
-        safe fn geteuid() -> u32;
-    }
     std::fs::metadata(dir).is_ok_and(|m| {
         m.is_dir() && (m.uid() == geteuid() || m.uid() == 0) && m.mode() & 0o022 == 0
     })

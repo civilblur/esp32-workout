@@ -644,8 +644,9 @@ impl LogReader {
     }
 
     pub fn covers(&self, place: &Place) -> Coverage {
-        // Another log, or a place below what pruning left: the entries after it are not all here.
-        if place.log_id != self.log_id || place.n + 1 < self.first_n {
+        // Another log, a place below what pruning left, or one beyond the log's end (a lost tail): the entries after
+        // it are not all here.
+        if place.log_id != self.log_id || place.n + 1 < self.first_n || place.n > self.last_n {
             return Coverage::OtherLog;
         }
         let entries = self
@@ -1384,6 +1385,22 @@ mod start_tests {
         };
         assert_eq!(r.covers(&place), Coverage::Covered { entries: 5 });
         assert_eq!(r.last_n(), 10);
+    }
+
+    #[test]
+    fn a_place_beyond_the_logs_end_is_not_covered() {
+        let (_dir, changes, _backups) = four_days("beyond");
+        let r = LogReader::open_current(&changes, LOG).unwrap();
+        let at_end = Place {
+            log_id: LOG.into(),
+            n: 10,
+        };
+        assert_eq!(r.covers(&at_end), Coverage::Covered { entries: 0 });
+        let beyond = Place {
+            log_id: LOG.into(),
+            n: 11,
+        };
+        assert_eq!(r.covers(&beyond), Coverage::OtherLog);
     }
 
     #[test]

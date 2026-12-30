@@ -110,6 +110,13 @@ fn downgrade_while_the_server_runs_exits_1() {
 fn list_backups_runs_while_the_server_runs() {
     let dir = common::temp_dir();
     let server = Server::start(&dir);
+    // The first backup runs in the background once the server is up.
+    let copy = dir.join("backup").join(format!("workout-{}.db", today()));
+    let until = Instant::now() + Duration::from_secs(60);
+    while !copy.exists() {
+        assert!(Instant::now() < until, "no backup was written");
+        std::thread::sleep(Duration::from_millis(100));
+    }
     let out = run(&dir, &["--list-backups"]);
     assert_eq!(
         out.status.code(),
@@ -127,7 +134,14 @@ fn list_backups_runs_while_the_server_runs() {
 #[test]
 fn a_restore_exits_0_and_the_server_starts_on_it() {
     let dir = common::temp_dir();
-    Server::start(&dir).stop();
+    let server = Server::start(&dir);
+    let copy = dir.join("backup").join(format!("workout-{}.db", today()));
+    let until = Instant::now() + Duration::from_secs(60);
+    while !copy.exists() {
+        assert!(Instant::now() < until, "no backup was written");
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    server.stop();
     let out = run(&dir, &["--restore", &today()]);
     let text = String::from_utf8_lossy(&out.stdout);
     assert_eq!(

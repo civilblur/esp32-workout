@@ -414,3 +414,123 @@ fn the_safety_copy_restores_back() {
         digest
     );
 }
+
+/// Drops the last `k` lines of the newest day file of every log (a truncated tail).
+fn truncate_log(dir: &Path, k: usize) {
+    for log in std::fs::read_dir(dir.join(CHANGES_DIR)).unwrap() {
+        let mut files: Vec<PathBuf> = std::fs::read_dir(log.unwrap().path())
+            .unwrap()
+            .map(|f| f.unwrap().path())
+            .collect();
+        files.sort();
+        let newest = files.last().unwrap();
+        let text = std::fs::read_to_string(newest).unwrap();
+        let lines: Vec<&str> = text.lines().collect();
+        let keep = &lines[..lines.len() - k];
+        std::fs::write(newest, keep.join("\n") + "\n").unwrap();
+    }
+}
+
+#[tokio::test]
+async fn a_log_missing_its_committed_tail_does_not_cover() {
+    let live = Live::new("tail");
+    let opened = live
+        .accounts
+        .setup("owner".into(), "secret1".into(), Some("t".repeat(16)), None)
+        .await
+        .unwrap();
+    let who = live.accounts.authenticate(&opened.token).unwrap().unwrap();
+    live.mcp.create(&who, "Claude").unwrap();
+    let copy = live.backup();
+    live.push(1);
+    live.push(2);
+    let dir = live.stop();
+    // The two pushes are committed, but their lines are gone from the log.
+    truncate_log(&dir, 2);
+    let Err(RestoreError::Refused(r)) = restore(req(&dir, &copy, Mode::Default)) else {
+        panic!("not refused")
+    };
+    assert!(r.0.contains("--no-replay"), "{}", r.0);
+    let report = restore(req(&dir, &copy, Mode::NoReplay)).unwrap();
+    assert!(!report.covered);
+    assert!(
+        report.mcp_tokens.is_empty(),
+        "the uncovered path revokes every token"
+    );
+}
+
+#[test]
+fn an_unreadable_live_database_with_a_newer_log_does_not_cover_an_older_copy() {
+    let live = Live::new("newerlog");
+    live.push(1);
+    let copy = live.backup();
+    let dir = live.stop();
+    // A restore without replay starts a newer log (at the real time: the first log started at it); then the live
+    // database is damaged.
+    let mut first = req(&dir, &copy, Mode::NoReplay);
+    first.now_ms = crate::clock::Clock::now_ms(&crate::clock::SystemClock) + 1000;
+    restore(first).unwrap();
+    let live = Live::open(dir);
+    live.push(2);
+    let dir = live.stop();
+    std::fs::write(dir.join(DB_FILE), vec![0x42u8; 8192]).unwrap();
+    let mut r = req(&dir, &copy, Mode::Default);
+    r.now_ms = crate::clock::Clock::now_ms(&crate::clock::SystemClock) + 10_000;
+    let Err(RestoreError::Refused(refusal)) = restore(r) else {
+        panic!("not refused")
+    };
+    assert!(refusal.0.contains("--no-replay"), "{}", refusal.0);
+}
+
+#[test]
+fn no_replay_takes_the_writer_from_the_copy_when_the_log_has_none() {
+    let live = Live::new("nowriter");
+    let copy = live.backup();
+    live.push(1);
+    live.web(2, "Row");
+    let dir = live.stop();
+    // The log's `started` entry (and with it the log's writer) is pruned away.
+    for log in std::fs::read_dir(dir.join(CHANGES_DIR)).unwrap() {
+        for f in std::fs::read_dir(log.unwrap().path()).unwrap() {
+            let path = f.unwrap().path();
+            let text = std::fs::read_to_string(&path).unwrap();
+            let kept: Vec<&str> = text
+                .lines()
+                .filter(|l| !l.contains("\"started\""))
+                .collect();
+            std::fs::write(&path, kept.join("\n") + "\n").unwrap();
+        }
+    }
+    let report = restore(req(&dir, &copy, Mode::NoReplay)).unwrap();
+    assert_eq!(report.not_replayed_server_edits, 1);
+    let live = Live::open(dir);
+    assert!(live.has(1));
+    assert!(!live.has(2), "the web edit is still told apart");
+}
+
+#[test]
+fn no_replay_without_any_writer_is_refused() {
+    let live = Live::new("nowriterall");
+    let copy = live.backup();
+    live.push(1);
+    let dir = live.stop();
+    crate::slices::db::test_support::remove_server_writer(
+        &dir.join(BACKUP_DIR).join(format!("workout-{copy}.db")),
+    );
+    crate::slices::db::test_support::remove_server_writer(&dir.join(DB_FILE));
+    for log in std::fs::read_dir(dir.join(CHANGES_DIR)).unwrap() {
+        for f in std::fs::read_dir(log.unwrap().path()).unwrap() {
+            let path = f.unwrap().path();
+            let text = std::fs::read_to_string(&path).unwrap();
+            let kept: Vec<&str> = text
+                .lines()
+                .filter(|l| !l.contains("\"started\""))
+                .collect();
+            std::fs::write(&path, kept.join("\n") + "\n").unwrap();
+        }
+    }
+    let Err(RestoreError::Refused(r)) = restore(req(&dir, &copy, Mode::NoReplay)) else {
+        panic!("not refused")
+    };
+    assert!(r.0.contains("server writer"), "{}", r.0);
+}

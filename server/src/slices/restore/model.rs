@@ -26,6 +26,9 @@ pub struct ReplayPlan {
 /// The kinds of server-written versions `NoReplay` still brings back (re-review R1: a logged set is never lost).
 pub const KEPT_KINDS: &[&str] = &["set", "session"];
 
+/// The `by` scopes of a credentialed (server-written) edit.
+const SERVER_SCOPES: &[&str] = &["web:", "web-session:", "mcp:", "device:"];
+
 /// What to replay of `entries` (the log after the copy's place, voided ones left out).
 pub fn plan(
     entries: &[LoggedChange],
@@ -43,9 +46,12 @@ pub fn plan(
         }
         if mode == Mode::NoReplay && e.owner == Owner::Records {
             let versions = e.body["records"].as_array().cloned().unwrap_or_default();
+            // By the versions' writer, and by the entry's scope: a credentialed edit (web, MCP, a device's command)
+            // is the server's; a board's push is `device-writer:`.
             let by_server = versions
                 .iter()
-                .any(|v| v["writer"].as_str() == Some(server_writer));
+                .any(|v| !server_writer.is_empty() && v["writer"].as_str() == Some(server_writer))
+                || SERVER_SCOPES.iter().any(|p| e.by.starts_with(p));
             if by_server {
                 let kept = versions
                     .iter()
@@ -134,6 +140,19 @@ mod tests {
         assert_eq!(p.apply, [5, 6]);
         assert_eq!(p.sets_only, [5, 6]);
         assert_eq!(p.skipped_server_edits, 1);
+    }
+
+    #[test]
+    fn a_web_or_mcp_entry_counts_as_server_written_by_its_scope() {
+        let mut web = versions(5, "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee", &["exercise"]);
+        web.by = "web:1".into();
+        let mut mcp = versions(6, "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee", &["exercise"]);
+        mcp.by = "mcp:3".into();
+        let mut push = versions(7, DEVICE, &["exercise"]);
+        push.by = format!("device-writer:{DEVICE}");
+        let p = plan(&[web, mcp, push], Mode::NoReplay, true, SERVER);
+        assert_eq!(p.apply, [7]);
+        assert_eq!(p.skipped_server_edits, 2);
     }
 
     #[test]
