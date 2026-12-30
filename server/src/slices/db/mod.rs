@@ -156,6 +156,24 @@ impl Drop for Writable<'_> {
 
 // Used from Task 4 on (the owners write through it); the allow goes in Task 6.
 #[allow(dead_code)]
+/// Armed after a change log append, disarmed by a successful commit: dropped armed (an error or a panic before the
+/// commit), it marks the entries never committed and tries to write their `void` at once; until it is written every
+/// logged write fails.
+struct VoidOnDrop<'l> {
+    log: &'l mut ChangeLog,
+    range: Option<(i64, i64)>,
+    now_ms: i64,
+}
+
+impl Drop for VoidOnDrop<'_> {
+    fn drop(&mut self) {
+        if let Some((first, last)) = self.range.take() {
+            self.log.void_later(first, last);
+            let _ = self.log.write_pending_void(self.now_ms);
+        }
+    }
+}
+
 /// The bookkeeping authorizer: reads and transactions pass; a write passes only on a bookkeeping table or column.
 fn bookkeeping_only(ctx: AuthContext<'_>) -> Authorization {
     use backup::{BOOKKEEPING_COLUMNS, BOOKKEEPING_TABLES};
@@ -215,40 +233,53 @@ impl Locked<'_> {
             tx.tx.commit().map_err(StoreError::from)?;
             return Ok(value);
         }
-        let numbers = match inner.log.as_mut() {
-            Some(log) => {
-                let numbers = log.append(now_ms, &changes)?;
-                if let Some(last) = numbers.last() {
-                    tx.execute("UPDATE change_log_state SET n = ?1 WHERE id = 1", [last])
-                        .map_err(StoreError::from)?;
-                }
-                numbers
-            }
-            None => Vec::new(),
+        let Some(log) = inner.log.as_mut() else {
+            tx.tx.commit().map_err(StoreError::from)?;
+            return Ok(value);
+        };
+        let numbers = log.append(now_ms, &changes)?;
+        let (first, last) = match (numbers.first(), numbers.last()) {
+            (Some(f), Some(l)) => (*f, *l),
+            _ => return Err(StoreError::Internal("an append gave no number".into()).into()),
+        };
+        // From here the entries are in the log: anything short of a commit (an error or a panic) voids them.
+        let mut unvoided = VoidOnDrop {
+            log,
+            range: Some((first, last)),
+            now_ms,
         };
         #[cfg(test)]
-        let committed = if std::mem::take(&mut inner.fail_next_commit) {
-            // The commit fails, and so does the `void` tried at once after it.
-            if let Some(log) = inner.log.as_mut() {
-                log.fail_next_appends = log.fail_next_appends.max(1);
-            }
-            drop(tx);
-            Err(StoreError::Internal("test: commit refused".into()))
-        } else {
-            tx.tx.commit().map_err(StoreError::from)
-        };
+        let forced = std::mem::take(&mut inner.fail_next_commit);
         #[cfg(not(test))]
-        let committed = tx.tx.commit().map_err(StoreError::from);
-        if let Err(e) = committed {
-            if let (Some(log), Some(first), Some(last)) =
-                (inner.log.as_mut(), numbers.first(), numbers.last())
+        let forced = false;
+        if forced {
+            // Tests: the commit fails, and so does the `void` tried at once after it.
+            #[cfg(test)]
             {
-                log.void_later(*first, *last);
-                let _ = log.write_pending_void(now_ms);
+                unvoided.log.fail_next_appends = unvoided.log.fail_next_appends.max(1);
             }
-            return Err(e.into());
         }
-        Ok(value)
+        let committed = (|| -> Result<(), StoreError> {
+            let moved = tx.execute("UPDATE change_log_state SET n = ?1 WHERE id = 1", [last])?;
+            if moved != 1 {
+                return Err(StoreError::Internal(format!(
+                    "change_log_state: {moved} rows moved, not 1"
+                )));
+            }
+            if forced {
+                return Err(StoreError::Internal("test: commit refused".into()));
+            }
+            tx.tx.commit()?;
+            Ok(())
+        })();
+        match committed {
+            Ok(()) => {
+                unvoided.range = None;
+                Ok(value)
+            }
+            // Dropping `unvoided` voids the entries (and tries to write the `void` at once).
+            Err(e) => Err(e.into()),
+        }
     }
 
     /// Commits an entry already in the log (a restore's replay): `query_only` off, no unlogged-write guard, nothing
@@ -295,6 +326,14 @@ impl Locked<'_> {
     #[cfg(test)]
     pub(in crate::slices) fn fail_next_commit_for_tests(&mut self) {
         self.inner.fail_next_commit = true;
+    }
+
+    /// The `void` tried right after the next failed logged write fails too.
+    #[cfg(test)]
+    pub(in crate::slices) fn fail_next_commit_for_tests_void_only(&mut self) {
+        if let Some(log) = self.inner.log.as_mut() {
+            log.fail_void_once = true;
+        }
     }
 }
 

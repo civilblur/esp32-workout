@@ -68,6 +68,8 @@ pub(in crate::slices) struct ChangeLog {
     pub(in crate::slices) fail_next_appends: u32,
     #[cfg(test)]
     pub(in crate::slices) break_next_append_after: Option<usize>,
+    #[cfg(test)]
+    pub(in crate::slices) fail_void_once: bool,
 }
 
 pub const CHANGES_DIR: &str = "changes";
@@ -126,6 +128,8 @@ impl ChangeLog {
             fail_next_appends: 0,
             #[cfg(test)]
             break_next_append_after: None,
+            #[cfg(test)]
+            fail_void_once: false,
         }
     }
 
@@ -153,6 +157,10 @@ impl ChangeLog {
     pub(in crate::slices) fn write_pending_void(&mut self, now_ms: i64) -> Result<(), StoreError> {
         if self.pending_void.is_empty() {
             return Ok(());
+        }
+        #[cfg(test)]
+        if std::mem::take(&mut self.fail_void_once) {
+            return Err(StoreError::Io(std::io::Error::other("test: void refused")));
         }
         let voids: Vec<Change> = self
             .pending_void
@@ -626,6 +634,59 @@ mod tests {
         assert_eq!(e[2].body["from"], json!(2));
         assert!(e[3].n > e[2].n);
         assert_eq!(e[2].body["to"], json!(e[2].n - 1));
+    }
+
+    #[test]
+    fn a_failed_state_update_voids_the_entries() {
+        let (s, _dir) = store("stateupdate");
+        let (log_id, n): (String, i64) = s
+            .lock()
+            .query_row("SELECT log_id, n FROM change_log_state", [], |r| {
+                Ok((r.get(0)?, r.get(1)?))
+            })
+            .unwrap();
+        // No state row: the UPDATE after the append moves 0 rows. The void tried at once fails too.
+        super::super::seams::with_connection(&s, |c| c.execute("DELETE FROM change_log_state", []))
+            .unwrap();
+        s.lock().fail_next_commit_for_tests_void_only();
+        assert!(logged_write(&s, "a", T0).is_err());
+        assert_eq!(super::super::meta_get(&s.lock(), "a").unwrap(), None);
+        assert!(s.lock().log_mut().unwrap().has_pending_void());
+        super::super::seams::with_connection(&s, |c| {
+            c.execute(
+                "INSERT INTO change_log_state (id, log_id, n) VALUES (1, ?1, ?2)",
+                rusqlite::params![log_id, n],
+            )
+        })
+        .unwrap();
+        // Refused while the void cannot be written.
+        s.lock().log_mut().unwrap().fail_next_appends = 1;
+        assert!(logged_write(&s, "b", T0).is_err());
+        assert_eq!(super::super::meta_get(&s.lock(), "b").unwrap(), None);
+        logged_write(&s, "c", T0).unwrap();
+        let e = entries(&s);
+        let kinds: Vec<&str> = e.iter().map(|e| e.kind.as_str()).collect();
+        assert_eq!(kinds, ["started", "versions", "void", "versions"]);
+        assert_eq!(e[2].body["from"], json!(2));
+    }
+
+    #[test]
+    fn a_panic_after_the_append_voids_the_entries() {
+        let (s, _dir) = store("panic");
+        // The closure's panic comes before the append; a panic between append and commit is the guard's case, so
+        // test the guard itself.
+        let mut l = s.lock();
+        let log = l.log_mut().unwrap();
+        let numbers = log.append(T0, &[change("versions", 0)]).unwrap();
+        drop(super::super::VoidOnDrop {
+            log,
+            range: Some((numbers[0], numbers[0])),
+            now_ms: T0,
+        });
+        drop(l);
+        let e = entries(&s);
+        assert_eq!(e.last().unwrap().kind, "void");
+        assert_eq!(e.last().unwrap().body, json!({"from": 2, "to": 2}));
     }
 
     #[test]
