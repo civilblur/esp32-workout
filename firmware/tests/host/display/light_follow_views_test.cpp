@@ -220,7 +220,7 @@ TEST_CASE("light follow: a slider's value while it moves") {
 
 TEST_CASE("the reference light's picker: lights, their states, None pinned first") {
   const home_assistant::PickerSpec spec = display::ui::make_reference_light_picker_spec();
-  CHECK(spec.title == "Relative brightness");
+  CHECK(spec.title == "Light");  // the LIGHT row that opens it
   REQUIRE(spec.domains.size() == 1);
   CHECK(spec.domains[0] == home_assistant::kLightDomains[0]);
   CHECK(spec.pinned_label == "None");

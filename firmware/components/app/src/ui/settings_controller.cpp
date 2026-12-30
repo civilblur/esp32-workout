@@ -164,6 +164,7 @@ settings::ui::SettingsView SettingsController::make_view(SettingsGroup group) {
               .trigger_buttons = trigger::ui::make_trigger_buttons_row_text(ha_settings_.get_triggers().size()),
               .rest_alarm = rest_alarm.text,
               .is_rest_alarm_warn = rest_alarm.is_warn,
+              .is_rest_alarm_off = ha_settings.ha_rest_alarm == home_assistant::HaRestAlarm::off,
               .has_failed = has_ha_failed_};
   input.version = ui_kit::get_version_text();
   input.has_failed = has_failed_;

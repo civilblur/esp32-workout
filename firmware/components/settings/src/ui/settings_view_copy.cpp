@@ -62,9 +62,12 @@ SettingsView make_top(const SettingsInput& input) {
   const std::string handles = input.handle_count == 1
                                   ? get_text(CopyId::handles_one)
                                   : format_text(CopyId::handles_count, std::to_string(input.handle_count));
+  // "Rings 10 s · Speaker"; Home Assistant's part left out while Off (UX review 2026-12-30: "· Off" read as the whole
+  // alarm off).
+  const std::string rings = format_text(CopyId::rings_for, get_rest_alarm_stop_text(values.rest_alarm_stop_s));
   SettingsRow rest_alarm = make_link_row(
       RowId::rest_alarm_group, CopyId::settings_rest_alarm,
-      format_pair(format_text(CopyId::rings_for, get_rest_alarm_stop_text(values.rest_alarm_stop_s)), input.ha.rest_alarm));
+      input.ha.is_rest_alarm_off && !input.ha.is_rest_alarm_warn ? rings : format_pair(rings, input.ha.rest_alarm));
   rest_alarm.is_value_warn = input.ha.is_rest_alarm_warn;
   SettingsView view;
   view.sections.push_back(
@@ -193,7 +196,8 @@ SettingsView make_media(const SettingsInput& input) {
                                                ha.media_volume_level)},
                         // Under the pickers it is about, in the first screen (not under Trigger buttons, off it).
                         .notice = get_not_saved_notice(input, ha.has_failed)},
-                       {.label = {},
+                       // TRIGGERS (UX review 2026-12-30: a section rule with no header read as a lost label).
+                       {.label = get_text(CopyId::triggers),
                         .rows = {make_link_row(RowId::trigger_buttons, CopyId::trigger_buttons, ha.trigger_buttons)}}}};
 }
 

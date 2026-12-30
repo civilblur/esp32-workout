@@ -64,7 +64,7 @@ COPY(ha_two_factor_hint, "From your authenticator app", "From your authenticator
 COPY(ha_verify, "Verify", "Verify", "Verify")
 COPY(ha_log_out, "Log out", "Log out", "Log out")
 COPY(ha_log_out_confirm, "Log out of Home Assistant?", "Log out of Home Assistant?", "Log out of Home Assistant?")
-COPY(ha_log_out_detail, "Music, trigger buttons and light follow stop until you log in again. Your choices are kept.", "Music, trigger buttons and light follow stop until you log in again. Your choices are kept.", "Music, trigger buttons and light follow stop until you log in again. Your choices are kept.")
+COPY(ha_log_out_detail, "Music, trigger buttons and relative brightness stop until you log in again. Your choices are kept.", "Music, trigger buttons and relative brightness stop until you log in again. Your choices are kept.", "Music, trigger buttons and relative brightness stop until you log in again. Your choices are kept.")
 COPY(ha_connected, "Connected", "Connected", "Connected")
 COPY(ha_connecting, "Connecting", "Connecting", "Connecting")
 COPY(ha_unreachable, "Unreachable", "Unreachable", "Unreachable")
@@ -277,7 +277,7 @@ COPY(no_handle, "Add your handles and weight plates in Settings", "Add your hand
 // two values; rings_for), Screen (value_pair: the brightness, off_after the screen timeout), Media (the media
 // player's name). The Screen group's sections: settings_level (not Brightness: a header never repeats a row's words,
 // esp32-music-display's rule), settings_screen_off, settings_look; the Media group's:
-// settings_player, volume, then Trigger buttons without a label.
+// settings_player, volume, triggers (Trigger buttons).
 COPY(settings_training, "Training", "Training", "Training")
 COPY(settings_device, "Device", "Device", "Device")
 COPY(settings_reminders, "Reminders", "Reminders", "Reminders")

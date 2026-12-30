@@ -106,6 +106,7 @@ struct HaValues {
   std::string trigger_buttons;  // None yet, 1 button, {0} buttons
   std::string rest_alarm;       // Off, Notify, Speaker, or what is missing (Not paired, …)
   bool is_rest_alarm_warn = false;  // rest_alarm says what is missing
+  bool is_rest_alarm_off = false;   // the rest alarm on Home Assistant is Off: the tab's summary leaves it out
   bool has_failed = false;      // a pick of one of the rows was refused: the section's not-saved line
 };
 

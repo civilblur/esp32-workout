@@ -671,6 +671,9 @@ void open_save_failed() {
          "the refused pick is stored");
   expect_text("Not saved. Try again");  // under the Media group's VOLUME, in the first screen
   expect_text("Living room speaker");   // the row shows the record's again
+  lv_obj_t* column = lv_obj_get_child(lv_screen_active(), 2);
+  lv_obj_scroll_to_y(column, lv_obj_get_scroll_bottom(column) + lv_obj_get_scroll_y(column), LV_ANIM_OFF);
+  settle();
   tap("Trigger buttons", kAnswerMs);
   expect_no_text("Not saved. Try again");
   tap("Play workout music when a session starts", 300);

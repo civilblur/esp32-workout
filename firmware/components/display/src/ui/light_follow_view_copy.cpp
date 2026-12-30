@@ -137,8 +137,9 @@ std::string make_brightness_row_text(const ScreenService& screen) {
   return format_text(CopyId::brightness_up_to, std::to_string(screen.get_brightness_pct()));
 }
 
+// Titled as the LIGHT row that opens it (UX review 2026-12-30), as every picker takes its row's name.
 home_assistant::PickerSpec make_reference_light_picker_spec() {
-  return {.title = get_text(CopyId::relative_brightness),
+  return {.title = get_text(CopyId::relative_light),
           .domains = home_assistant::kLightDomains,
           .has_player_state_filter = false,
           .pinned_label = get_text(CopyId::picker_none),

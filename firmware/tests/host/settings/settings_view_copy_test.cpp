@@ -86,6 +86,9 @@ TEST_CASE("settings_view.the_tab_is_a_list_of_groups") {
   CHECK(get_row(other, RowId::reminders).value == "1 day a week");
   CHECK(get_row(other, RowId::screen).value == "75 % · Always on");
   CHECK(get_row(other, RowId::rest_alarm_group).is_value_warn);
+  // Home Assistant's part Off: left out ("· Off" read as the whole alarm off; UX review 2026-12-30).
+  input.ha = {.rest_alarm = "Off", .is_rest_alarm_off = true};
+  CHECK(get_row(make_settings_view(input), RowId::rest_alarm_group).value == "Rings 10 s");
 }
 
 TEST_CASE("settings_view.reminders_values_off_and_failed") {
@@ -204,7 +207,7 @@ TEST_CASE("settings_view.media_group") {
   REQUIRE(view.sections.size() == 3);
   CHECK(view.sections[0].label == "Player");
   CHECK(view.sections[1].label == "Volume");
-  CHECK(view.sections[2].label.empty());
+  CHECK(view.sections[2].label == "Triggers");
   CHECK(get_row(view, RowId::music_player).label == "Media player");
   CHECK(get_row(view, RowId::media_control).label == "Playback control");
   CHECK(get_row(view, RowId::media_volume).value == "Living room amp");
