@@ -157,6 +157,8 @@ test('a first account made meanwhile: the login says so', async () => {
     }),
   );
   await heading(copy.login.firstAccount);
+  // The setup token too: FIRST ACCOUNT sends nothing with an empty field.
+  await user.type(screen.getByLabelText(copy.login.setupToken), 'test-setup-token-0001');
   await logInAgain(user);
   await heading(copy.login.title);
   expect(screen.getByRole('alert')).toHaveTextContent(copy.login.alreadySetUp);

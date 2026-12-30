@@ -145,6 +145,9 @@ describe('the session detail page', () => {
     expect(row.className).toContain('bg-(image:--sb-gradient-accent-fade)');
     // The fade is the row's, not the set button's alone.
     expect(button(correctSecond).className).not.toContain('gradient');
+    // Nor a hover tint or line of its own, which would stop at HIDE.
+    expect(button(correctSecond)).not.toHaveClass('sb-state-layer');
+    expect(button(correctSecond)).not.toHaveClass('sb-state-line');
     expect(within(row).getByRole('button', { name: words.hideSet(2, 'Bench press') })).toBeInTheDocument();
   });
 

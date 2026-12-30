@@ -37,15 +37,21 @@ export interface BarLayout<T> {
   /** The triggers beside the song (they keep their own order where they are drawn). */
   shown: Set<T>;
   volumeInBar: boolean;
-  /** The trigger buttons show as their glyphs alone, named by their labels. */
-  glyphOnly: boolean;
+  /** The shown trigger buttons drawn as their glyphs alone, named by their labels; the others have their labels. */
+  glyphs: Set<T>;
 }
 
 /** As many of `ranked` as fit in `room`, each `width` px with its gap; ⋯ takes its room while one is left out. */
-function fit<T>(ranked: T[], room: number, width: (t: T) => number, gap: number, moreAlways: boolean): T[] {
+function fit<T>(
+  ranked: T[],
+  room: number,
+  width: (t: T, index: number) => number,
+  gap: number,
+  moreAlways: boolean,
+): T[] {
   const fitted: T[] = [];
   for (const [index, trigger] of ranked.entries()) {
-    const needed = gap + width(trigger);
+    const needed = gap + width(trigger, index);
     const moreNeeded = moreAlways || index < ranked.length - 1 ? gap + FIT.more : 0;
     if (needed + moreNeeded > room) break;
     fitted.push(trigger);
@@ -57,12 +63,13 @@ function fit<T>(ranked: T[], room: number, width: (t: T) => number, gap: number,
 /**
  * Every trigger button beside the song where it fits (owner 2026-12-29: the triggers as icons in the bar, as the
  * board's media bar); the rest in ⋯. WORKOUT MUSIC first, then volume, then the others in their order. Wide (from 900
- * px): volume in the bar, and every trigger button with its label when all of them fit so, else every one as its
- * glyph alone, as many as fit. Under 900 px: volume in ⋯, the glyphs as many as fit; on a phone (`isPhone`) with its
- * tighter gaps and the song's 6rem (390 px: the first one). `widths`: the labelled buttons' drawn widths. `dropped`:
- * how many drawn ones were still too wide: on a wide bar with labels the first turns them into glyphs, every other
- * moves the last fitted into ⋯. `songPx`: the song's room, the widest status line on one line (at least 8rem); a
- * trigger that would leave it less goes into ⋯.
+ * px): volume in the bar, and as many trigger buttons as fit as glyphs; of those, as many keep their labels as leave
+ * every one of them its room (all of them where all fit so), the bolts first in their order and the workout music one
+ * (its own glyph) last, so no two glyphs look alike where the room allows. Under 900 px: volume in ⋯, the glyphs as many as fit; on a phone (`isPhone`) with its tighter gaps and the
+ * song's 6rem (390 px: the first one). `widths`: the labelled buttons' drawn widths. `dropped`: how many drawn ones
+ * were still too wide: each turns the last labelled one into its glyph, and once none is left moves the last fitted
+ * into ⋯. `songPx`: the song's room, the widest status line on one line (at least 8rem); a trigger that would leave
+ * it less goes into ⋯.
  */
 export function layOut<T extends Placed>(
   triggers: T[],
@@ -73,33 +80,43 @@ export function layOut<T extends Placed>(
   songPx = 0,
   isPhone = false,
 ): BarLayout<T> {
-  const triggerWidth = (t: T) => widths.get(t.label) || estimate(t.label);
+  const labelWidth = (t: T) => widths.get(t.label) || estimate(t.label);
   const glyph = () => FIT.glyph;
   const ranked = [...triggers.filter((t) => t.workoutMusic), ...triggers.filter((t) => !t.workoutMusic)];
-  let fitted: T[];
-  let glyphOnly = true;
+  const done = (fitted: T[], labelled: ReadonlySet<T>, volumeInBar: boolean, drops: number): BarLayout<T> => {
+    const shown = fitted.slice(0, Math.max(0, fitted.length - drops));
+    return { shown: new Set(shown), volumeInBar, glyphs: new Set(shown.filter((t) => !labelled.has(t))) };
+  };
+  const none = new Set<T>();
   if (contentPx <= 0) {
     // Not measured yet: the workout music one alone until the bar's room is known.
-    fitted = ranked.slice(0, 1).filter((t) => t.workoutMusic);
-    glyphOnly = !wide;
-  } else if (isPhone) {
+    const first = ranked.slice(0, 1).filter((t) => t.workoutMusic);
+    return done(first, wide ? new Set(first) : none, wide, dropped);
+  }
+  if (isPhone) {
     // ⋯ is always there (volume is in it).
     const room = contentPx - FIT.transport - FIT.phoneSongMin - FIT.phoneGap;
-    fitted = fit(ranked, room, glyph, FIT.phoneGap, true);
-  } else if (!wide) {
-    const room = contentPx - FIT.transport - Math.max(FIT.songMin, songPx) - FIT.gap;
-    fitted = fit(ranked, room, glyph, FIT.gap, true);
-  } else {
-    const room = contentPx - FIT.transport - Math.max(FIT.songMin, songPx) - FIT.volume - 2 * FIT.gap;
-    const labelled = fit(ranked, room, triggerWidth, FIT.gap, false);
-    if (labelled.length === ranked.length && dropped === 0) {
-      return { shown: new Set(labelled), volumeInBar: true, glyphOnly: false };
-    }
-    // The first drop was the turn from labels to glyphs.
-    if (labelled.length === ranked.length) dropped -= 1;
-    fitted = fit(ranked, room, glyph, FIT.gap, false);
+    return done(fit(ranked, room, glyph, FIT.phoneGap, true), none, false, dropped);
   }
-  return { shown: new Set(fitted.slice(0, Math.max(0, fitted.length - dropped))), volumeInBar: wide, glyphOnly };
+  if (!wide) {
+    const room = contentPx - FIT.transport - Math.max(FIT.songMin, songPx) - FIT.gap;
+    return done(fit(ranked, room, glyph, FIT.gap, true), none, false, dropped);
+  }
+  const room = contentPx - FIT.transport - Math.max(FIT.songMin, songPx) - FIT.volume - 2 * FIT.gap;
+  const glyphsOnly = fit(ranked, room, glyph, FIT.gap, false);
+  // Labels go to the shown bolts first: the workout music one's own glyph already tells it apart.
+  const byLabel = [...glyphsOnly.filter((t) => !t.workoutMusic), ...glyphsOnly.filter((t) => t.workoutMusic)];
+  const labelsFor = (count: number) => new Set(byLabel.slice(0, count));
+  const mixed = (count: number) => {
+    const labelled = labelsFor(count);
+    return fit(ranked, room, (t) => (labelled.has(t) ? labelWidth(t) : FIT.glyph), FIT.gap, false);
+  };
+  const most = glyphsOnly.length;
+  let count = byLabel.length;
+  while (count > 0 && mixed(count).length < most) count -= 1;
+  // A drawn bar still too wide: the last labelled ones turn into glyphs first.
+  const turned = Math.min(count, dropped);
+  return done(mixed(count - turned), labelsFor(count - turned), true, dropped - turned);
 }
 
 /** The element's content box: its border box less its padding. */
@@ -182,7 +199,7 @@ export function useBarLayout<T extends Placed>(
 
   const layout = layOut(triggers, wide, contentPx, widths, dropped, songPx, isPhone);
   const shownCount = layout.shown.size;
-  const { glyphOnly } = layout;
+  const glyphCount = layout.glyphs.size;
   // Looked at in the next frame, once drawn; each drop draws anew and looks again.
   useEffect(() => {
     const element = root.current;
@@ -191,6 +208,6 @@ export function useBarLayout<T extends Placed>(
       if (element.scrollWidth > element.clientWidth) setDropped((n) => n + 1);
     });
     return () => cancelAnimationFrame(frame);
-  }, [root, shownCount, glyphOnly, key]);
+  }, [root, shownCount, glyphCount, key]);
   return layout;
 }

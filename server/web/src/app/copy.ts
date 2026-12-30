@@ -281,11 +281,12 @@ export const copy = {
     equipmentNames: { dumbbell: 'Dumbbell', barbell: 'Barbell', bodyweight: 'Bodyweight', machine: 'Machine' },
     dumbbellDefaultHandle: 'Dumbbell, default handle',
     dumbbellWith: (handle: string) => `Dumbbell, ${handle}`,
-    rest: 'REST',
+    /** GLOSSARY "Default rest": what a new routine row starts with. */
+    rest: 'DEFAULT REST',
     restShorter: 'Rest 15 seconds shorter',
     restLonger: 'Rest 15 seconds longer',
-    /** Under REST: a routine row keeps its own rest (design "Rest timer"); this is where a new row starts. */
-    restHelp: 'For adding it to a routine. Each routine keeps its own rest.',
+    /** Under DEFAULT REST: a routine row keeps its own rest (design "Rest timer"). */
+    restHelp: 'New routine rows start with this. Routines that already have this exercise keep their own rest.',
     note: 'NOTE',
     notePlaceholder: 'Your own reminder, e.g. seat at 4',
     steps: 'STEPS',
@@ -476,6 +477,10 @@ export const copy = {
     otherAssistant: 'For another assistant: the token and the address.',
     token: 'TOKEN',
     copyToken: 'COPY TOKEN',
+    /** Without a clipboard (plain HTTP): the COPY buttons select the text, and say so (walk F15). */
+    selectToken: 'SELECT TOKEN',
+    selectCommand: 'SELECT COMMAND',
+    selectAddress: 'SELECT ADDRESS',
     copied: 'COPIED',
     /** The browser gave no clipboard (plain HTTP on the home network): the text is selected instead. */
     copyByHand: 'Selected: copy it with Ctrl+C or Cmd+C.',
@@ -717,6 +722,12 @@ export const copy = {
     wrongSetupToken: "Wrong setup token. It is in the server's log.",
     badUsername: 'User name: 1 to 32 of a–z, 0–9, _ . or -, not only dots',
     badPassword: 'Password: 6 to 128 characters',
+    /** FIRST ACCOUNT: the rules under the fields from the start, and an empty field's error (walk F19). */
+    usernameHelp: '1 to 32 of a–z, 0–9, _ . or -',
+    passwordHelp: '6 to 128 characters',
+    enterUsername: 'Enter a user name',
+    enterPassword: 'Enter a password',
+    enterSetupToken: 'Enter the setup token',
     busy: 'The server is busy. Try again.',
     alreadySetUp: 'An account already exists. Log in.',
     offline: "Can't reach the server",

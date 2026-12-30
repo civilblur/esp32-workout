@@ -1,4 +1,4 @@
-import { dayNumber, formatDay, groupWeeksByMonth, monthTicks, niceTicks, scaleX, thinTicks } from './layout';
+import { dayNumber, formatDay, groupWeeksByMonth, monthTicks, niceTicks, scaleX, thinTicks, weekTicks } from './layout';
 
 test('days are counted from 1970-01-01', () => {
   expect(dayNumber('1970-01-01')).toBe(0);
@@ -47,4 +47,16 @@ test('weeks group by the month of their Monday', () => {
 
 test('a day reads as day, month and year', () => {
   expect(formatDay('2026-11-20')).toBe('20 Nov 2026');
+});
+
+test('a range with fewer than two month starts is told by its Mondays: the month with the first and a new one', () => {
+  // 4W of 7 to 30 Dec 2026 (walk F12: the axis had no label at all).
+  const labels = (first: string, last: string, width = 1000) => weekTicks(first, last, width, 48).map((t) => t.label);
+  expect(labels('2026-12-07', '2026-12-30')).toEqual(['7 DEC', '14', '21', '28']);
+  // From a Wednesday, over a month start.
+  expect(labels('2026-11-25', '2026-12-30')).toEqual(['30 NOV', '7 DEC', '14', '21', '28']);
+  expect(labels('2026-12-29', '2026-12-30')).toEqual([]);
+  // Thinned to every third on 100 px; the month is named where it changes among those kept.
+  expect(labels('2026-11-02', '2026-12-13', 100)).toEqual(['2 NOV', '23']);
+  expect(labels('2026-11-16', '2026-12-27', 100)).toEqual(['16 NOV', '7 DEC']);
 });

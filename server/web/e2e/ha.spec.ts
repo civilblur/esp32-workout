@@ -622,15 +622,20 @@ test.describe('the media bar, in a session', () => {
     await shot(page, 'session', 'done');
   });
 
-  test('every trigger button beside the song where it fits, as its glyph where the labels do not all fit', async ({ page }) => {
+  test('every trigger button beside the song where it fits, as its glyph where its label does not', async ({ page }) => {
     await open(page);
     const inBar = region(page).locator('button[data-part="trigger"]');
-    // Owner 2026-12-29: the triggers as icons in the bar, as the board's. From 600 px all three fit as glyphs (the
-    // three labels need more than the desktop's room beside the song); a 390 px phone has room for one.
+    // Owner 2026-12-29: the triggers as icons in the bar, as the board's. From 600 px all three fit (the three labels
+    // need more than the desktop's room beside the song); a 390 px phone has room for one.
     const expected = width() >= 600 ? ['Shuffle playlist', 'Workout music', 'Lights down'] : ['Workout music'];
     await expect(inBar).toHaveCount(expected.length);
-    expect(await inBar.evaluateAll((buttons) => buttons.map((b) => b.getAttribute('aria-label')))).toEqual(expected);
-    expect(await inBar.evaluateAll((buttons) => buttons.every((b) => b.hasAttribute('data-glyph-only')))).toBe(true);
+    const drawn = await inBar.evaluateAll((buttons) =>
+      buttons.map((b) => ({ name: b.getAttribute('aria-label') ?? b.textContent, glyph: b.hasAttribute('data-glyph-only') })),
+    );
+    expect(drawn.map((b) => b.name)).toEqual(expected);
+    // Under 900 px glyphs alone; wide, the bolts keep their labels first, so at 1280 no two glyphs look alike.
+    if (width() < 900) expect(drawn.every((b) => b.glyph)).toBe(true);
+    if (width() >= 1280) expect(drawn.filter((b) => b.glyph && b.name !== 'Workout music').length).toBeLessThanOrEqual(1);
     // Nothing cut: the bar never scrolls for them.
     expect(await region(page).evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
     // Wide, volume is in the bar too, so nothing is left for ⋯.

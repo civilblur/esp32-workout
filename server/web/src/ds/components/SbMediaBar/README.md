@@ -34,14 +34,16 @@ It shows what it is told: the app wires it to Home Assistant (`src/app/MediaBar.
 - What goes beside the song, in this order (RESPONSIVE.md "Media bar"): the workout music trigger button
   (`workoutMusic`), volume, the other trigger buttons; shown ones keep their order. Every trigger button that fits is
   in the bar at every width (owner 2026-12-29: the triggers as icons in the bar, as the board's); only the ones that
-  do not fit go into ⋯. Wide (from 900 px of the shell): volume in the bar, and every trigger button with its label
-  when all of them fit so, the song keeping room for the widest of `statusTexts` on one line (at least 8rem); else
-  every one as its glyph alone (named by its label), as many as fit. Medium: volume in ⋯, the glyphs as many as
+  do not fit go into ⋯. Wide (from 900 px of the shell): volume in the bar, and as many trigger buttons as fit, the
+  song keeping room for the widest of `statusTexts` on one line (at least 8rem); of those, as many keep their labels
+  as leave every one its room (all where all fit so), the bolts first and the workout music one (its own glyph) last,
+  so no two glyphs look alike where the room allows; the others as their glyphs alone (named by their labels, and a
+  hover `title`). Medium: volume in ⋯, the glyphs as many as
   leave the song its room. Phone: the same with 4 px gaps and 6rem for the song (390 px: one glyph; 430 px: two).
   Until the bar is measured, the workout music one alone. Each labelled button's and status line's width is measured
   as drawn, hidden (the `measure` part, again once the font has loaded), before the first paint; until then it is
-  estimated from its characters (`FIT` in `layOut.ts`). A drawn bar still wider than its room first turns labels
-  into glyphs, then moves one more into ⋯, until it fits.
+  estimated from its characters (`FIT` in `layOut.ts`). A drawn bar still wider than its room first turns the last
+  labelled one into its glyph, then moves one more into ⋯, until it fits.
 - `isAvailable` false (no media player, or it can't be driven): the transport and volume are off and play has no
   ring. `disabled` (Home Assistant away): every control is off and ⋯ too; the trigger buttons leave the bar, so
   `notice` takes their room on one line, and on a phone the transport's room too.

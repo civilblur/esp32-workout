@@ -137,7 +137,11 @@ test('without a clipboard (plain HTTP) COPY selects the text to copy by hand', a
   const layer = screen.getByRole('dialog', { name: words.newToken });
   await user.type(within(layer).getByLabelText(words.name), 'Claude Code');
   await user.click(within(layer).getByRole('button', { name: words.makeToken }));
-  await user.click(within(layer).getByRole('button', { name: words.copyToken }));
+  // Known before the tap: the buttons say they select.
+  expect(within(layer).queryByRole('button', { name: words.copyToken })).toBeNull();
+  expect(within(layer).getByRole('button', { name: words.selectCommand })).toBeInTheDocument();
+  expect(within(layer).getByRole('button', { name: words.selectAddress })).toBeInTheDocument();
+  await user.click(within(layer).getByRole('button', { name: words.selectToken }));
   expect(within(layer).getByText(words.copyByHand)).toBeInTheDocument();
   expect(window.getSelection()?.toString()).toBe(TOKEN);
 });
@@ -154,7 +158,7 @@ test('without a clipboard on a touch screen, the line says how to copy by touch,
     const layer = screen.getByRole('dialog', { name: words.newToken });
     await user.type(within(layer).getByLabelText(words.name), 'Claude Code');
     await user.click(within(layer).getByRole('button', { name: words.makeToken }));
-    await user.click(within(layer).getByRole('button', { name: words.copyToken }));
+    await user.click(within(layer).getByRole('button', { name: words.selectToken }));
     expect(within(layer).getByText(words.copyByHandTouch)).toBeInTheDocument();
     expect(within(layer).queryByText(words.copyByHand)).toBeNull();
   } finally {

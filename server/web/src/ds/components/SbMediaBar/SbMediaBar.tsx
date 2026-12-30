@@ -135,7 +135,7 @@ export function SbMediaBar({
   const [asked, setAsked] = useState(false);
 
   const wide = width === 'wide';
-  const { shown, volumeInBar, glyphOnly } = useBarLayout(root, measure, triggers, wide, statusTexts, phone);
+  const { shown, volumeInBar, glyphs } = useBarLayout(root, measure, triggers, wide, statusTexts, phone);
   const hasMenu = triggers.some((t) => !shown.has(t)) || !volumeInBar;
   // Off, the trigger buttons leave the bar: `notice` takes their room, on one line (as a phone's takes the transport's).
   const inBar = triggers.filter((t) => shown.has(t) && !disabled);
@@ -299,28 +299,31 @@ export function SbMediaBar({
       <div data-part="song" role="status">
         {song}
       </div>
-      {inBar.map((trigger) => (
-        <button
-          key={trigger.key}
-          type="button"
-          data-part="trigger"
-          data-glyph-only={glyphOnly || undefined}
-          data-failed={trigger.failed || undefined}
-          className="sb-state-layer"
-          aria-label={glyphOnly ? trigger.label : undefined}
-          // Two bolts look alike: a pointer's hover names the one under it.
-          title={glyphOnly ? trigger.label : undefined}
-          aria-busy={trigger.busy || undefined}
-          onClick={tap(trigger, false)}
-        >
-          <SbIcon name={trigger.workoutMusic ? 'music' : 'bolt'} />
-          {!glyphOnly && (
-            <SbText variant="label" size="sm" tone="inherit">
-              {trigger.label}
-            </SbText>
-          )}
-        </button>
-      ))}
+      {inBar.map((trigger) => {
+        const glyphOnly = glyphs.has(trigger);
+        return (
+          <button
+            key={trigger.key}
+            type="button"
+            data-part="trigger"
+            data-glyph-only={glyphOnly || undefined}
+            data-failed={trigger.failed || undefined}
+            className="sb-state-layer"
+            aria-label={glyphOnly ? trigger.label : undefined}
+            // Two bolts look alike: a pointer's hover names the one under it.
+            title={glyphOnly ? trigger.label : undefined}
+            aria-busy={trigger.busy || undefined}
+            onClick={tap(trigger, false)}
+          >
+            <SbIcon name={trigger.workoutMusic ? 'music' : 'bolt'} />
+            {!glyphOnly && (
+              <SbText variant="label" size="sm" tone="inherit">
+                {trigger.label}
+              </SbText>
+            )}
+          </button>
+        );
+      })}
       {volumeInBar && (
         <Volume
           pct={volumePct}

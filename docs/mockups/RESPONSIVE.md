@@ -77,8 +77,8 @@ GLOSSARY "Web media bar"; mockups `WebSession.dc.html` (its `media` tweak: every
 
 | Page width | When | Where | Beside the song (the rest in More music controls, ⋯) |
 | --- | --- | --- | --- |
-| ≥ 1280 px (side menu) | always | the window's foot, the page's column wide (the side menu keeps its height) | volume, and every trigger button with its label when all fit so, else every one as its glyph alone, as many as fit (owner 2026-12-29; the sample: both labelled, no ⋯) |
-| 900–1279 px (menu rail) | while a session runs, on every page; on the session page | the window's foot, beside the rail | as ≥ 1280 px (1024: the sample's two as glyphs, volume) |
+| ≥ 1280 px (side menu) | always | the window's foot, the page's column wide (the side menu keeps its height) | volume, and every trigger button that fits; as many keep their labels as leave each its room, the bolts first and WORKOUT MUSIC (its own glyph) last, the others as glyphs alone (owner 2026-12-29; the sample: both labelled, no ⋯) |
+| 900–1279 px (menu rail) | while a session runs, on every page; on the session page | the window's foot, beside the rail | as ≥ 1280 px (1024: SHUFFLE PLAYLIST labelled, the WORKOUT MUSIC glyph, volume) |
 | 600–899 px (phone navigation) | while a session runs, on every page; on the session page | above the tab bar, both shown | every trigger button as its glyph alone, named by its label, as many as leave the song its room (owner 2026-12-29); volume in ⋯ (768: both sample buttons) |
 | < 600 px | on the session page | in the tab bar's place (the session's back is the chevron alone, 44 × 44, to HOME); no media player chosen: the tab bar stays | the trigger buttons as glyphs, as many as leave the song 6rem (390 px: WORKOUT MUSIC's alone; 430 px: two); the others and volume in ⋯ |
 

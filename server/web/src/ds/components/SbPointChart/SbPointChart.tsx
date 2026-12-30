@@ -17,7 +17,7 @@ import { CHART_ENTER_MS, useSbEntering } from '../../foundation/motion';
 import { useSbMessages } from '../../foundation/SbProvider';
 import { SbBox } from '../SbBox';
 import { SbText } from '../SbText';
-import { formatDay, formatWeekday, monthTicks, niceTicks, scaleX, thinTicks } from './layout';
+import { formatDay, formatWeekday, monthTicks, niceTicks, scaleX, thinTicks, weekTicks } from './layout';
 import './SbPointChart.css';
 
 export interface SbChartPoint {
@@ -142,7 +142,13 @@ export function SbPointChart({
   // Points closer than their own size shrink, so ten years still read as a line.
   const dense = points.length > 1 && inner / (points.length - 1) < radius * 2;
   // A month whose name would run past the chart's right edge is left out (390 px: no "202").
-  const ticks = thinTicks(monthTicks(first, last, messages.months), inner, MONTH_GAP).filter(
+  // A range with fewer than two month starts (4W) is told by its weeks instead.
+  const monthly = monthTicks(first, last, messages.months);
+  const axis =
+    monthly.length < 2
+      ? weekTicks(first, last, inner, MONTH_GAP, messages.months)
+      : thinTicks(monthly, inner, MONTH_GAP);
+  const ticks = axis.filter(
     (tick) => left + scaleX(tick.day, first, last, inner) + LABEL_AIR + tick.label.length * CHARACTER <= width,
   );
 

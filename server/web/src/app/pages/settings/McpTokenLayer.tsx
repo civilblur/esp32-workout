@@ -126,6 +126,8 @@ function Made({ token, onDone }: { token: NewMcpToken; onDone: () => void }) {
   const [copied, setCopied] = useState<Copied | null>(null);
   const [byHand, setByHand] = useState<Copied | null>(null);
   const texts = useRef<Partial<Record<Copied, HTMLElement | null>>>({});
+  // Known before the tap: plain HTTP on the home network gives a page no clipboard.
+  const canCopy = typeof navigator.clipboard?.writeText === 'function';
 
   useEffect(() => {
     if (copied === null) return;
@@ -186,13 +188,19 @@ function Made({ token, onDone }: { token: NewMcpToken; onDone: () => void }) {
   return (
     <SbBox direction="column" gap="md">
       <SbText variant="body">{words.shownOnce}</SbText>
-      {part('command', words.addToClaude, claudeCommand(token.token), words.copyCommand, true)}
+      {part(
+        'command',
+        words.addToClaude,
+        claudeCommand(token.token),
+        canCopy ? words.copyCommand : words.selectCommand,
+        true,
+      )}
       <SbBox direction="column" gap="md" className="border-t border-sb-outline pt-sb-md">
         <SbText variant="body" tone="description">
           {words.otherAssistant}
         </SbText>
-        {part('token', words.token, token.token, words.copyToken)}
-        {part('address', words.address, endpoint(), words.copyAddress)}
+        {part('token', words.token, token.token, canCopy ? words.copyToken : words.selectToken)}
+        {part('address', words.address, endpoint(), canCopy ? words.copyAddress : words.selectAddress)}
       </SbBox>
       <SbBox justify="end" className="border-t border-sb-outline pt-sb-md">
         <SbButton label={words.done} onClick={onDone} />

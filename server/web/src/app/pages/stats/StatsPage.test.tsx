@@ -227,7 +227,8 @@ test('the charts end today, as the range says: no year of the rest of this week 
   await user.click(card('Deadlifts'));
   // Wednesday 30 Dec: the week runs to Sunday 3 Jan 2027, which the axis no longer reaches.
   const texts = [...detail().querySelectorAll('svg text')].map((t) => t.textContent);
-  expect(texts.length).toBeGreaterThan(0);
+  // No month starts inside it: its weeks name the axis.
+  expect(texts).toEqual(expect.arrayContaining(['7 DEC', '14', '21', '28']));
   expect(texts).not.toContain('2027');
   expect(texts).not.toContain('JAN');
 });

@@ -81,6 +81,35 @@ export function monthTicks(
   }
 }
 
+/**
+ * The Mondays from `first` to `last`, for a range too short for month names (fewer than two month starts), every
+ * n-th of them so they stand at least `minGap` px apart on `width` px: `7 DEC` for the first and where the month
+ * changes, else the date alone (`14`).
+ */
+export function weekTicks(
+  first: string,
+  last: string,
+  width: number,
+  minGap: number,
+  months: readonly string[] = sbMessagesEn.chart.months,
+): SbMonthTick[] {
+  const mondays: string[] = [];
+  const start = dayNumber(first);
+  for (let at = start + ((7 - ((start + 3) % 7)) % 7); at <= dayNumber(last); at += 7) {
+    mondays.push(new Date(at * DAY_MS).toISOString().slice(0, 10));
+  }
+  const every = Math.ceil(mondays.length / Math.max(1, Math.floor(width / minGap)));
+  let month = 0;
+  return mondays
+    .filter((_, i) => i % every === 0)
+    .map((day) => {
+      const [, m, date] = parts(day);
+      const label = m === month ? String(date) : `${date} ${months[m - 1]!.toUpperCase()}`;
+      month = m;
+      return { day, label };
+    });
+}
+
 /** Ticks at least `minGap` px apart on `width` px: every month, else the Januaries, else every n-th of those. */
 export function thinTicks(ticks: SbMonthTick[], width: number, minGap: number): SbMonthTick[] {
   const room = Math.max(1, Math.floor(width / minGap));

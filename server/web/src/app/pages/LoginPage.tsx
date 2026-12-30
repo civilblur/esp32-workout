@@ -29,16 +29,25 @@ const fields: Record<string, FieldName> = {
 };
 
 /**
- * The server's own checks of a new account (`slices/accounts/model.rs`, R24), done here first so an empty or wrong
- * field is said at once, before the setup token is checked (walk F19): the code it would give, or null.
+ * The server's own checks of a new account (`slices/accounts/model.rs`, R24), done here first so every empty or wrong
+ * field is said at once, before the setup token is checked (walk F19): each wrong field's message.
  */
-export function checkNewAccount(username: string, password: string): 'bad_username' | 'bad_password' | null {
+export function checkNewAccount(
+  username: string,
+  password: string,
+  token: string,
+): Partial<Record<FieldName, string>> {
+  const errors: Partial<Record<FieldName, string>> = {};
   const name = [...username.toLowerCase()];
   const possible =
-    name.length >= 1 && name.length <= 32 && name.every((ch) => /^[a-z0-9_.-]$/.test(ch)) && name.some((ch) => ch !== '.');
-  if (!possible) return 'bad_username';
+    name.length <= 32 && name.every((ch) => /^[a-z0-9_.-]$/.test(ch)) && name.some((ch) => ch !== '.');
+  if (name.length === 0) errors.username = copy.login.enterUsername;
+  else if (!possible) errors.username = copy.login.badUsername;
   const length = [...password].length;
-  return length >= 6 && length <= 128 ? null : 'bad_password';
+  if (length === 0) errors.password = copy.login.enterPassword;
+  else if (length < 6 || length > 128) errors.password = copy.login.badPassword;
+  if (token.trim() === '') errors.token = copy.login.enterSetupToken;
+  return errors;
 }
 
 export interface LoginPageProps {
@@ -60,6 +69,8 @@ export function LoginPage({ mode, notice, onBeforeSubmit, onSignedIn, onAlreadyS
   const [password, setPassword] = useState('');
   const [token, setToken] = useState('');
   const [code, setCode] = useState<string | null>(null);
+  /** FIRST ACCOUNT's own checks, by field, until that field is typed in again. */
+  const [checks, setChecks] = useState<Partial<Record<FieldName, string>>>({});
   const [busy, setBusy] = useState(false);
   const sending = useRef(false);
   const usernameInput = useRef<HTMLInputElement>(null);
@@ -76,13 +87,15 @@ export function LoginPage({ mode, notice, onBeforeSubmit, onSignedIn, onAlreadyS
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     if (sending.current) return;
-    const wrong = setup ? checkNewAccount(username, password) : null;
+    const found = setup ? checkNewAccount(username, password, token) : {};
+    const wrong = (['username', 'password', 'token'] as const).find((name) => found[name] !== undefined);
     if (wrong) {
-      setCode(wrong);
-      // Also when the code is the same as the last one's.
-      (wrong === 'bad_username' ? usernameInput : passwordInput).current?.focus();
+      setChecks(found);
+      setCode(null);
+      ({ username: usernameInput, password: passwordInput, token: tokenInput })[wrong].current?.focus();
       return;
     }
+    setChecks({});
     sending.current = true;
     setBusy(true);
     setCode(null);
@@ -104,7 +117,11 @@ export function LoginPage({ mode, notice, onBeforeSubmit, onSignedIn, onAlreadyS
   };
 
   const field = code === null ? undefined : fields[code];
-  const errorOf = (name: FieldName) => (field === name ? messages[code!] : undefined);
+  const errorOf = (name: FieldName) => checks[name] ?? (field === name ? messages[code!] : undefined);
+  const typed = (name: FieldName, set: (value: string) => void) => (value: string) => {
+    set(value);
+    if (checks[name] !== undefined) setChecks((now) => ({ ...now, [name]: undefined }));
+  };
   const known = code !== null && code in messages;
 
   return (
@@ -137,7 +154,11 @@ export function LoginPage({ mode, notice, onBeforeSubmit, onSignedIn, onAlreadyS
               <SbHeading level={1}>{setup ? copy.login.firstAccount : copy.login.title}</SbHeading>
             </SbBox>
             {notice && code === null && <Warning>{notice}</Warning>}
-            <SbField label={copy.login.username} error={errorOf('username')}>
+            <SbField
+              label={copy.login.username}
+              description={setup ? copy.login.usernameHelp : undefined}
+              error={errorOf('username')}
+            >
               <SbField.Input
                 ref={usernameInput}
                 name="username"
@@ -145,17 +166,21 @@ export function LoginPage({ mode, notice, onBeforeSubmit, onSignedIn, onAlreadyS
                 autoCapitalize="none"
                 spellCheck={false}
                 value={username}
-                onValueChange={setUsername}
+                onValueChange={typed('username', setUsername)}
               />
             </SbField>
-            <SbField label={copy.login.password} error={errorOf('password')}>
+            <SbField
+              label={copy.login.password}
+              description={setup ? copy.login.passwordHelp : undefined}
+              error={errorOf('password')}
+            >
               <SbField.Input
                 ref={passwordInput}
                 name="password"
                 type="password"
                 autoComplete={setup ? 'new-password' : 'current-password'}
                 value={password}
-                onValueChange={setPassword}
+                onValueChange={typed('password', setPassword)}
               />
             </SbField>
             {setup && (
@@ -167,7 +192,7 @@ export function LoginPage({ mode, notice, onBeforeSubmit, onSignedIn, onAlreadyS
                   autoCapitalize="none"
                   spellCheck={false}
                   value={token}
-                  onValueChange={setToken}
+                  onValueChange={typed('token', setToken)}
                 />
               </SbField>
             )}

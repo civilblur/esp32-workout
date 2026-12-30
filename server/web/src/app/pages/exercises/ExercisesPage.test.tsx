@@ -202,7 +202,7 @@ test('the form edits groups, equipment, rest and note', async () => {
   });
 });
 
-test('REST says the routines keep their own rest (design "Rest timer")', async () => {
+test('DEFAULT REST says the routines keep their own rest (design "Rest timer")', async () => {
   await open(`/exercises/${idOf('Shoulder press')}`);
   expect(screen.getByRole('group', { name: words.rest })).toHaveAccessibleDescription(words.restHelp);
 });
