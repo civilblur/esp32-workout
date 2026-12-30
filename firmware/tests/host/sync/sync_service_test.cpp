@@ -1004,3 +1004,23 @@ TEST_CASE("sync: an own write during a push goes in the next push, right after")
   CHECK(rig.http.count("POST /api/v1/sync") == pushes_before + 2);
   CHECK(rig.http.requests.back().at_ms == logged_at);  // no wait between the two cycles
 }
+
+TEST_CASE("sync: the confirmed change number resets on a database change") {
+  SyncRig rig;
+  std::vector<std::pair<int64_t, bool>> confirmed;
+  rig.service->on_confirmed = [&confirmed](int64_t change_no, bool is_outbox_empty) {
+    confirmed.emplace_back(change_no, is_outbox_empty);
+  };
+  const auto before = rig.server.take_snapshot();
+  rig.pair_and_sync();
+  rig.log_set();
+  REQUIRE_FALSE(confirmed.empty());
+  CHECK(confirmed.back() == std::pair<int64_t, bool>{rig.server.get_last_change_no(), true});
+  CHECK(rig.service->get_confirmed_change_no() == rig.server.get_last_change_no());
+  rig.server.restore(before);
+  confirmed.clear();
+  rig.sync_now();
+  REQUIRE(confirmed.size() >= 2);
+  CHECK(confirmed.front() == std::pair<int64_t, bool>{0, false});  // the database changed: nothing confirmed
+  CHECK(confirmed.back().first == rig.server.get_last_change_no());
+}

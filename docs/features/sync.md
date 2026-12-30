@@ -87,8 +87,16 @@ in a `watch` channel, so a slow client gets only the latest and nothing queues. 
 connection silent for 75 s, and holds at most 64 streams. Revoking a device or ending a web session closes its streams
 with 4401.
 
-**Device** (`ChangesChannel` over a second `shared::EspWsClient`): `ws://<server address>/api/v1/stream` with the device
-token as bearer, on its own task. It runs while the device is paired and the link is up; never in a safe start.
+**Device** (`ChangesChannel` over a second `shared::EspWsClient`): `ws://<server address>/api/v1/stream?live=1` with
+the device token as bearer, on its own task. It runs while the device is paired and the link is up; never in a safe
+start.
+
+- `?live=1`: the stream also carries `live` messages, the server's live session state (GLOSSARY "Live session state").
+  `parse_live_message` reads one of at most 1 KiB (`kLiveMessageMaxBytes`) into a `session::LiveState` and hands it to
+  `ChangesChannel::on_live`; it pulls nothing. `on_open_changed` says when the stream opens and ends.
+- The confirmed change number: an acked push's reply carries the server's newest `change_no`; `SyncService` keeps it
+  (`get_confirmed_change_no`) and tells `on_confirmed(change_no, is_outbox_empty)`. A `live` message stamped at or above
+  it holds every write of the board's the server has. A database change resets it to 0.
 
 - Link up: a try after 1 s; a drop or a refusal: again after 1, 2, 4, 8, 16, then 30 s. Only a connection that stayed
   open 30 s starts these waits over, so a socket that opens and drops cannot hammer the server.

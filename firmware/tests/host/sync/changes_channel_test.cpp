@@ -85,7 +85,7 @@ TEST_CASE("changes.parses_a_message") {
 TEST_CASE("changes.opens_with_the_token_as_bearer") {
   Rig rig;
   rig.open_channel();
-  CHECK(rig.ws.started_url == "ws://192.168.8.178:8787/api/v1/stream");
+  CHECK(rig.ws.started_url == "ws://192.168.8.178:8787/api/v1/stream?live=1");
   CHECK(rig.ws.bearer_token == rig.sync.store.read_string("token").value_or("none"));
   CHECK(rig.has_line("changes channel: open"));
   for (const std::string& line : rig.lines) {
@@ -321,4 +321,102 @@ TEST_CASE("changes.unpair_closes_the_channel") {
   CHECK_FALSE(rig.ws.is_open);
   rig.sync.advance(3'600'000);
   CHECK(rig.ws.start_count == 1);
+}
+
+// The live session state (shared live state): the stream opened with ?live=1 carries the server's decision.
+namespace {
+
+const std::string kLiveText =
+    R"({"type":"live","db_id":"db0000000000000000000000000000d1","change_no":42,"server_time_ms":1798106400123,)"
+    R"("session":{"id":"50000000000000000000000000000001","twins":["50000000000000000000000000000002"],)"
+    R"("routine_id":"a0000000000000000000000000000001","variant":2,"started_at_ms":1797872520000,)"
+    R"("ends_at_ms":1797879720000,"last_set":{"id":"5e000000000000000000000000000001",)"
+    R"("exercise_id":"e0000000000000000000000000000001","logged_at_ms":1797872520000},)"
+    R"("rest":{"set_id":"5e000000000000000000000000000001","ends_at_ms":1797872610000,"total_ms":90000},)"
+    R"("next":{"exercise_id":"e0000000000000000000000000000001","set_no":2}}})";
+
+}  // namespace
+
+TEST_CASE("changes channel: asks for live and hands a live message on") {
+  Rig rig;
+  rig.open_channel();
+  CHECK(rig.ws.started_url.ends_with("/api/v1/stream?live=1"));
+  std::vector<session::LiveState> got;
+  rig.channel->on_live = [&got](session::LiveState live) { got.push_back(std::move(live)); };
+  const size_t pulls = rig.count_pulls();
+  rig.ws.receive(kLiveText);
+  rig.sync.settle();
+  REQUIRE(got.size() == 1);
+  CHECK(rig.count_pulls() == pulls);  // a live message pulls nothing
+  const session::LiveState& live = got.front();
+  CHECK(live.db_id == "db0000000000000000000000000000d1");
+  CHECK(live.change_no == 42);
+  REQUIRE(live.session.has_value());
+  CHECK(live.session->id.to_hex() == "50000000000000000000000000000001");
+  REQUIRE(live.session->twins.size() == 1);
+  CHECK(live.session->twins[0].to_hex() == "50000000000000000000000000000002");
+  CHECK(live.session->routine_id->to_hex() == "a0000000000000000000000000000001");
+  CHECK(live.session->variant_index == 1);
+  CHECK(live.session->started_at_ms == 1797872520000);
+  CHECK(live.session->ends_at_ms == 1797879720000);
+  CHECK(live.session->last_set_id.to_hex() == "5e000000000000000000000000000001");
+  CHECK(live.session->last_exercise_id.to_hex() == "e0000000000000000000000000000001");
+  CHECK(live.session->last_logged_at_ms == 1797872520000);
+  CHECK(live.session->rest_set_id->to_hex() == "5e000000000000000000000000000001");
+  CHECK(live.session->rest_ends_at_ms == 1797872610000);
+  CHECK(live.session->rest_total_ms == 90000);
+  CHECK(live.session->next_exercise_id->to_hex() == "e0000000000000000000000000000001");
+  CHECK(live.session->next_set_no == 2);
+  // No session: null.
+  rig.ws.receive(R"({"type":"live","db_id":"d","change_no":43,"server_time_ms":1,"session":null})");
+  REQUIRE(got.size() == 2);
+  CHECK_FALSE(got[1].session.has_value());
+  // No routine, variant, rest or next: null each.
+  const auto bare = server_sync::parse_live_message(
+      R"({"type":"live","db_id":"d","change_no":1,"server_time_ms":1,"session":{"id":"50000000000000000000000000000001",)"
+      R"("twins":[],"routine_id":null,"variant":null,"started_at_ms":1,"ends_at_ms":2,"last_set":{"id":)"
+      R"("5e000000000000000000000000000001","exercise_id":"e0000000000000000000000000000001","logged_at_ms":1},)"
+      R"("rest":null,"next":null}})");
+  REQUIRE(bare.has_value());
+  REQUIRE(bare->session.has_value());
+  CHECK_FALSE(bare->session->routine_id.has_value());
+  CHECK(bare->session->variant_index == -1);
+  CHECK_FALSE(bare->session->rest_set_id.has_value());
+  CHECK_FALSE(bare->session->next_exercise_id.has_value());
+}
+
+TEST_CASE("changes channel: a live message over 1 KiB is dropped") {
+  Rig rig;
+  rig.open_channel();
+  int count = 0;
+  rig.channel->on_live = [&count](session::LiveState) { ++count; };
+  std::string padded = kLiveText;
+  padded.insert(padded.size() - 1, std::string(1025 - padded.size(), ' '));
+  REQUIRE(padded.size() == 1025);
+  rig.ws.receive(padded);
+  CHECK(count == 0);
+  CHECK(rig.has_line("changes channel: bad message"));
+  padded.erase(padded.size() - 2, 1);  // 1024 bytes: taken
+  rig.ws.receive(padded);
+  CHECK(count == 1);
+  for (const char* text :
+       {R"({"type":"live"})", R"({"type":"live","db_id":"d","change_no":-1,"server_time_ms":1,"session":null})",
+        R"({"type":"live","db_id":"d","change_no":1,"server_time_ms":1,"session":{"id":"x"}})"}) {
+    CAPTURE(text);
+    CHECK_FALSE(server_sync::parse_live_message(text).has_value());
+  }
+}
+
+TEST_CASE("changes channel: a changes message still pulls") {
+  Rig rig;
+  rig.open_channel();
+  int count = 0;
+  rig.channel->on_live = [&count](session::LiveState) { ++count; };
+  rig.sync.add_web(1, 1);
+  const size_t pulls = rig.count_pulls();
+  rig.ws.receive(make_message(rig.sync.server.get_last_change_no()));
+  rig.sync.settle();
+  CHECK(rig.count_pulls() == pulls + 1);
+  CHECK(count == 0);
+  CHECK_FALSE(rig.has_line("changes channel: bad message"));
 }

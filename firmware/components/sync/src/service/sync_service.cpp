@@ -365,6 +365,10 @@ void SyncService::on_push_reply(const shared::Result<shared::HttpResponse>& repl
       marks_.db_id = judgement.db_id;
       db_change_count_ = 0;
       refresh_waiting();
+      if (const auto counts = parse_push_reply(reply->body); counts && counts->change_no) {
+        confirmed_change_no_ = *counts->change_no;
+        if (on_confirmed) on_confirmed(confirmed_change_no_, status_.waiting_count == 0);
+      }
       write_marks([this] { push(); });
       return;
     }
@@ -545,6 +549,8 @@ void SyncService::change_db(const std::string& db_id, std::function<void()> then
   log("sync: server database changed: sending everything again");
   marks_ = {.acked_seq = 0, .db_id = db_id, .pull_cursor = 0};
   refresh_waiting();
+  confirmed_change_no_ = 0;
+  if (on_confirmed) on_confirmed(0, false);
   const uint32_t delay_ms = get_db_change_delay_ms(db_change_count_);
   write_marks([this, delay_ms, then = std::move(then)] { post_in_cycle(delay_ms, then); });
 }

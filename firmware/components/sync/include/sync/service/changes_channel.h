@@ -45,6 +45,10 @@ class ChangesChannel {
   void on_unpaired();  // the token or the address is gone: closes
 
   std::function<void(std::string_view)> log;
+  // A `live` message (the stream asks for them with ?live=1): the server's live session state.
+  std::function<void(session::LiveState)> on_live;
+  // The stream opened (true) or ended (false).
+  std::function<void(bool is_open)> on_open_changed;
 
  private:
   void connect();

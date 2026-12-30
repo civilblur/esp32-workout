@@ -82,6 +82,11 @@ class SyncService {
   // The server's time (X-Server-Time-Ms) of a genuine reply only, for the clock: an acked push or a pulled page of the
   // known database, or a pairing while none is known. Never an error, a refusal or a reply that doesn't parse.
   std::function<void(int64_t unix_ms, int64_t round_trip_ms)> on_server_time;
+  // The confirmed change number (shared live state): after an acked push whose reply names the server's newest change
+  // number, that number and whether the outbox is now empty; 0 and false when the server's database changed. A `live`
+  // message stamped at or above it holds every write of this device's the server has.
+  std::function<void(int64_t change_no, bool is_outbox_empty)> on_confirmed;
+  int64_t get_confirmed_change_no() const { return confirmed_change_no_; }
 
  private:
   // One kind of request in flight at a time: its attempt number, shared with the HTTP worker's is_wanted. 0: none.
@@ -150,7 +155,8 @@ class SyncService {
   bool is_backing_off_ = false;   // the scheduled cycle is a retry after a failure: the outbox check waits for it
   int32_t failure_count_ = 0;     // cycles in a row that couldn't reach the server
   bool is_past_deadline_ = false;  // the reply being handled is the deadline's, not the client's
-  bool has_unsent_write_ = false;  // an own write the running cycle's outbox reads may have missed
+  bool has_unsent_write_ = false;
+  int64_t confirmed_change_no_ = 0;  // 0: none since the start or since the database changed  // an own write the running cycle's outbox reads may have missed
   int32_t db_change_count_ = 0;   // database changes in a row, with no acked push or pulled page between them
   bool is_just_paired_ = false;   // no push acked and no page pulled since the pairing: its database is the owner's
 
