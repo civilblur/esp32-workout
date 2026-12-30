@@ -189,7 +189,7 @@ test('a stale SAVE keeps the draft, and the next one replaces the other change',
   vi.mocked(api.writeRecords).mockImplementationOnce(() => Promise.reject(new ApiError(409, 'stale', 'stale', 0)));
   await user.click(save());
   // It names what the other side set in the field typed here, not the ones only it changed (F17).
-  expect(screen.getByRole('alert').textContent).toBe(copy.staleNow([copy.isNow(words.weeklyTarget, '5')]));
+  expect(screen.getByRole('alert').textContent).toBe(copy.staleNow(copy.isNow(words.weeklyTarget, '5')));
   expect(reads(words.weeklyTarget)).toBe('3 days');
   expect(reads(words.reminderAfter)).toBe('6 days');
   await user.click(save());

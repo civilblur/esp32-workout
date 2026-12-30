@@ -380,7 +380,8 @@ describe('the changes channel lost', () => {
     send(midnightCity);
     expect(within(bar()!).getByRole('button', { name: words.next })).toBeEnabled();
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-    act(() => FakeSocket.last().drop());
+    // The drop asks the server at once (F18): its answer lands within the act.
+    await act(async () => FakeSocket.last().drop());
     // A second's grace first: a channel that opens again at once keeps the bar.
     expect(within(bar()!).getByText('Midnight City')).toBeInTheDocument();
     act(() => vi.advanceTimersByTime(1000));

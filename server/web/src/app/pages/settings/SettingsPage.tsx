@@ -167,7 +167,7 @@ export function SettingsPage({ username }: { username: string }) {
   // Not saved for want of the server: saved once it answers again (F08).
   useSaveWhenBack(held.problem === 'offline', save);
   const problemText = {
-    stale: held.theirs.length > 0 ? copy.staleNow(held.theirs) : copy.stale,
+    stale: held.theirs.length > 0 ? copy.staleNow(...held.theirs) : copy.stale,
     offline: copy.saveOffline,
     saveFailed: copy.saveFailed,
   };

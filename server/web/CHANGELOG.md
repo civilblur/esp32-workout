@@ -24,6 +24,20 @@
 
 ### Added
 
+- `SbStepper`: a held − or + repeats as the board's stepper does (400 ms, then a step every 150 ms; the release steps no
+  more), and a tap on the value (or Enter) opens number entry with the phone's number keyboard, kept within the bounds
+  and on the steps. `parse` reads the shown unit (`parseKg`, `parseRest`); `inputMode` picks the keyboard (F02).
+- The screen-on video (GLOSSARY): over plain HTTP, where there is no wake lock, the session page plays a hidden, muted,
+  looping inline video drawn from a canvas while it is shown, so the phone's screen stays on (F05). HTTPS keeps the
+  wake lock.
+- Offline stats (`model/localStats.ts`): when the stats routes can't be reached, Dashboard (THIS WEEK, TRAINING DAYS)
+  and Stats (every card, SESSIONS, so past sessions too) show the same numbers worked out from the replica, waiting
+  sets included (F04). `npm run test:server` checks them against `workoutd`'s own.
+- While writes wait to be sent, the browser asks before a reload or a close (not when a worker serves the page and the
+  outbox is on disk), and the offline banner says "keep this page open until they are sent" where no worker keeps the
+  app (F03).
+- An editor's SAVE with the server gone says "Not saved: offline. It will save when back online.", keeps the draft and
+  saves it once the server answers (Settings, Equipment, Exercises, routine editor, rotation; F08).
 - Settings → HOME ASSISTANT → MEDIA → VOLUME LEVEL (GLOSSARY "Volume level", owner 2026-12-29/30): the entity whose
   level the media bar's volume shows; a slide still sets the VOLUME CONTROL. Empty: `Same as volume control`.
   `HaSettings.mediaVolumeLevel` (`media_volume_level`), `MediaEntities.level`.
@@ -278,6 +292,15 @@
 
 ### Fixed
 
+- The first tap on REPS or WEIGHT −/+ while "Tap anywhere to hear the rest alarm." showed was lost on a phone: the line
+  went between the press and the release and the controls moved under the finger. It now keeps its room, unseen,
+  until that rest ends (F01).
+- Session detail numbers each exercise's visible sets 1, 2, 3 as shown, so two devices' SET 2 merged after both were
+  offline read 2 and 3 (F09). Nothing is hidden or deleted.
+- After an UNDO of a last set, logging it again moves on to the next exercise with sets left (F10).
+- Settings' conflict line names what the other side set: "WEEKLY TARGET (DAYS) is now 7" (F17).
+- "Can't reach the server." comes within a moment of the stream ending (was 10–15 s) and goes within 2 s of the
+  server's return (was about 15 s): a visible tab asks every 2 s while offline, never while hidden (F18).
 - Home Assistant screens after the visual review (plan 6e): the media bar measures its trigger buttons as drawn
   (hidden), so SHUFFLE PLAYLIST fits beside the song at 1280 px; More music controls closes on any press outside it,
   the rest of the bar too, and after any trigger runs. A switched-off select shows its value in description (AA),
