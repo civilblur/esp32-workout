@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { crc32, deflateSync } from 'node:zlib';
 
 import {
+  chromium,
   expect,
   request,
   test,
@@ -736,4 +737,79 @@ test('the wake lock request throws nothing', async () => {
     return granted + refused === asked;
   }).toBe(true);
   expect(pageErrors).toEqual([]);
+});
+
+// Plain HTTP, the owner's normal case (owner 2026-12-30): a name Chromium resolves to this server is not a secure
+// context, as the phone's LAN address is not.
+// eslint-disable-next-line no-empty-pattern
+test('over plain HTTP: the screen-on video plays, a typed REPS is logged, a reload asks first while a set waits (F02, F03, F05)', async ({}, info) => {
+  const port = new URL(info.project.use.baseURL!).port;
+  const insecure = await chromium.launch({ args: ['--host-resolver-rules=MAP sibyl.test 127.0.0.1'] });
+  try {
+    const own = await insecure.newContext({ ...info.project.use, baseURL: `http://sibyl.test:${port}` });
+    const http = await own.newPage();
+    const errors: string[] = [];
+    http.on('pageerror', (error) => errors.push(error.message));
+    // Logged in from the page: the name resolves in the browser only.
+    await http.goto('/api/v1/health');
+    const login = await http.evaluate(
+      (body) =>
+        fetch('/api/v1/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body }).then(
+          (reply) => reply.status,
+        ),
+      JSON.stringify({ username: USERNAME, password: PASSWORD }),
+    );
+    expect(login).toBe(200);
+    await http.goto('/session');
+    expect(await http.evaluate(() => window.isSecureContext)).toBe(false);
+    await expect(http.getByRole('heading', { level: 1, name: 'Routine B', exact: true })).toBeVisible();
+
+    // A tap on REPS types a number (the phone's number keyboard).
+    const reps = http.getByRole('spinbutton', { name: words.reps, exact: true });
+    if (phone) await reps.tap();
+    else await reps.click();
+    const field = http.getByRole('textbox', { name: words.reps, exact: true });
+    await expect(field).toBeFocused();
+    await expect(field).toHaveAttribute('inputmode', 'numeric');
+    await field.fill('6');
+    await field.press('Enter');
+    await expect(reps).toHaveAttribute('aria-valuenow', '6');
+
+    // No wake lock here: the screen-on video plays instead.
+    const playing = () =>
+      http.evaluate(() => {
+        const video = document.querySelector<HTMLVideoElement>('video[data-screen-on]');
+        return video !== null && !video.paused && video.muted;
+      });
+    await expect.poll(playing, 'the screen-on video plays').toBe(true);
+
+    // The server gone for this page: the set waits, the banner says to keep the page open, a close asks first.
+    await own.route('**/api/**', (route) => route.abort('connectionrefused'));
+    const before = (await shownSets()).length;
+    const log = http.getByRole('button', { name: new RegExp(`^${words.logSet(99).replace('99', '\\d+')}$`) });
+    await log.click();
+    await expect(http.getByText(copy.banner.waitingKeepOpen(1), { exact: true })).toBeVisible();
+    const asked = new Promise<string>((resolve) =>
+      http.once('dialog', (dialog) => {
+        resolve(dialog.type());
+        void dialog.dismiss();
+      }),
+    );
+    await http.close({ runBeforeUnload: true });
+    expect(await asked).toBe('beforeunload');
+    expect(http.isClosed()).toBe(false);
+
+    // Back: sent within moments (the 2 s probe), the banner gone, the set stored once.
+    await own.unroute('**/api/**');
+    await expect(http.getByText(copy.banner.waitingKeepOpen(1), { exact: true })).toBeHidden({ timeout: 8_000 });
+    await expect.poll(async () => (await shownSets()).length).toBe(before + 1);
+    expect((await shownSets()).at(-1)!.data.reps).toBe(6);
+    // Nothing waits: closing asks nothing, and the video goes with the page.
+    await http.close({ runBeforeUnload: true });
+    await expect.poll(() => http.isClosed()).toBe(true);
+    expect(errors).toEqual([]);
+    await own.close();
+  } finally {
+    await insecure.close();
+  }
 });
