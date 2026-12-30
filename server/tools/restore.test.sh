@@ -48,7 +48,8 @@ for _ in $(seq 1 300); do
 done
 [ -f "$data/backup/workout-$today.db" ] || fail "no backup of today"
 
-"$script" --binary "$bin" --data "$data" | grep -q "workout-$today.db" || fail "the list does not show today's copy"
+list=$("$script" --binary "$bin" --data "$data")
+grep -q "workout-$today.db" <<<"$list" || fail "the list does not show today's copy"
 
 set +e
 "$script" --binary "$bin" --data "$data" "$today" --yes >/dev/null 2>&1
@@ -57,12 +58,18 @@ set -e
 [ "$code" -eq 1 ] || fail "a restore while the server runs exited $code, not 1"
 
 stop
+set +e
+out=$("$script" --binary "$bin" --data "$data" "$today" </dev/null 2>&1)
+code=$?
+set -e
+[ "$code" -eq 1 ] || fail "a restore with no answer exited $code, not 1"
+grep -q "not restored" <<<"$out" || fail "a restore with no answer did not say not restored"
 "$script" --binary "$bin" --data "$data" "$today" --yes >/dev/null || fail "the restore did not exit 0"
 
 start
 "$script" --binary "$bin" --data "$data" --url "$url" >/dev/null || fail "the health check through --url failed"
 
-safety=$(cd "$data/backup" && ls workout-before-restore-*.db | head -1)
+safety=$(find "$data/backup" -maxdepth 1 -name 'workout-before-restore-*.db' -exec basename {} \; | head -1)
 [ -n "$safety" ] || fail "no safety copy"
 name=${safety#workout-}
 name=${name%.db}

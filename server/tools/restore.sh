@@ -60,7 +60,8 @@ workoutd() {
   if [ "$mode" = binary ]; then
     WORKOUT_DATA_DIR="$data" WORKOUTD_LOCAL_OFFSET="$offset" "$binary" "$@"
   else
-    dc run --rm --no-deps -e WORKOUTD_LOCAL_OFFSET="$offset" workoutd "$@"
+    # -T: no TTY, so --yes works from cron or CI too.
+    dc run --rm -T --no-deps -e WORKOUTD_LOCAL_OFFSET="$offset" workoutd "$@"
   fi
 }
 
@@ -98,7 +99,13 @@ fi
 
 if [ "$yes" -ne 1 ]; then
   workoutd --list-backups | sed -n "1p;/$(printf '%s' "$copy" | sed 's/[][\.*^$/]/\\&/g')/p"
-  read -r -p "Restore $copy? The server stops for it. [y/N] " answer
+  # stdin closed or not a terminal (no --yes): read fails, and nothing is restored.
+  answer=""
+  if ! read -r -p "Restore $copy? The server stops for it. [y/N] " answer; then
+    echo
+    echo "not restored: no answer (give --yes to restore without asking)"
+    exit 1
+  fi
   case "$answer" in
     y | Y | yes) ;;
     *) echo "not restored"; exit 1 ;;
