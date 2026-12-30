@@ -66,8 +66,8 @@ pub struct RestoreReport {
     pub live_unreadable: bool,
     /// The live database could be read but had no change log place (from before version 4).
     pub live_no_place: bool,
-    /// Not covered: records the replaced database had changed after the copy's newest change (they stay in the
-    /// safety copy), when it could be read.
+    /// Not covered: records the replaced database held that the copy does not hold as they are (counted by id; they
+    /// stay in the safety copy), when it could be read.
     pub records_left_out: Option<i64>,
     /// The log replayed (re-review R6), if any.
     pub log_replayed: Option<String>,
@@ -225,9 +225,7 @@ pub fn run(req: RestoreRequest, _lock: &ServerLock) -> Result<RestoreReport, Res
         })?;
     }
     let records_left_out = match &safety {
-        SafetyCopy::Copy(p) if !covered => files::newest_change_no(&copy)
-            .and_then(|n| files::records_changed_after(p, n))
-            .ok(),
+        SafetyCopy::Copy(p) if !covered => files::records_not_in(p, &copy).ok(),
         _ => None,
     };
     #[cfg(test)]

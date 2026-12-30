@@ -773,17 +773,38 @@ pub fn prune(
         }
     }
     let mut removed = 0;
-    // Other logs no kept daily backup names.
+    // Other logs no kept daily backup names. A quarantined folder (no readable generation, or named unreadable by a
+    // log) is never removed here: it stays until it is moved out by hand.
+    let mut folders = Vec::new();
     for entry in std::fs::read_dir(changes_dir)? {
         let entry = entry?;
         let name = entry.file_name().into_string().unwrap_or_default();
-        if name == current_log || !entry.file_type()?.is_dir() {
+        if name != current_log && entry.file_type()?.is_dir() {
+            folders.push((name, entry.path()));
+        }
+    }
+    let mut quarantined: Vec<String> = Vec::new();
+    for dir in
+        std::iter::once(changes_dir.join(current_log)).chain(folders.iter().map(|(_, p)| p.clone()))
+    {
+        if let Ok(g) = generation_file(&dir) {
+            quarantined.extend(g.unreadable);
+        }
+    }
+    for (name, path) in &folders {
+        if places.iter().any(|p| p.log_id == *name) {
             continue;
         }
-        if !places.iter().any(|p| p.log_id == name) {
-            std::fs::remove_dir_all(entry.path())?;
-            removed += 1;
+        let interrupted = name.starts_with(STARTING_PREFIX);
+        if !interrupted && (quarantined.contains(name) || generation_file(path).is_err()) {
+            eprintln!(
+                "change log prune: {name} is quarantined: kept until it is moved out of changes/"
+            );
+            continue;
         }
+        std::fs::remove_dir_all(path)?;
+        eprintln!("change log prune: removed folder {name} (no kept daily backup names it)");
+        removed += 1;
     }
     // The current log's day files.
     let dir = changes_dir.join(current_log);
@@ -2086,11 +2107,44 @@ mod start_tests {
         let (_dir, changes, backups) = four_days("prune-other");
         fake_log(&changes, "2222222222222222", &[("2026-12-10", 1, 2)]);
         fake_log(&changes, "3333333333333333", &[("2026-12-12", 1, 2)]);
+        for (log, g) in [("2222222222222222", 1), ("3333333333333333", 2)] {
+            std::fs::write(changes.join(log).join(GENERATION_FILE), format!("{g}\n")).unwrap();
+        }
         fake_backup(&backups, "2026-12-11", Some(("2222222222222222", 2)));
         prune(&changes, &backups, LOG, "2026-12-23").unwrap();
         assert!(changes.join("2222222222222222").exists());
         assert!(!changes.join("3333333333333333").exists());
         assert!(changes.join(LOG).exists());
+    }
+
+    #[test]
+    fn prune_never_removes_a_quarantined_folder() {
+        let (_dir, changes, backups) = four_days("prune-quarantine");
+        fake_backup(&backups, "2026-12-23", Some((LOG, 10)));
+        // One with no generation at all, one named unreadable by the current log (now readable again), and an
+        // interrupted start.
+        fake_log(&changes, "4444444444444444", &[("2026-12-12", 1, 2)]);
+        fake_log(&changes, "5555555555555555", &[("2026-12-12", 1, 2)]);
+        std::fs::write(
+            changes.join("5555555555555555").join(GENERATION_FILE),
+            "1\n",
+        )
+        .unwrap();
+        std::fs::write(
+            changes.join(LOG).join(GENERATION_FILE),
+            "2\nunreadable 5555555555555555\n",
+        )
+        .unwrap();
+        std::fs::create_dir_all(changes.join(format!("{STARTING_PREFIX}{}", "6".repeat(32))))
+            .unwrap();
+        prune(&changes, &backups, LOG, "2026-12-23").unwrap();
+        assert!(changes.join("4444444444444444").exists());
+        assert!(changes.join("5555555555555555").exists());
+        assert!(
+            !changes
+                .join(format!("{STARTING_PREFIX}{}", "6".repeat(32)))
+                .exists()
+        );
     }
 
     #[test]

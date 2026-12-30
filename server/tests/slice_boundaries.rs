@@ -810,6 +810,21 @@ fn rule12_refuses_replay_outside_restore() {
         "rule 12",
         ".replay(",
     );
+    // A restore's build is opened only by the restore slice.
+    fails(
+        "src/slices/records/mod.rs",
+        "fn f(p: &Path) { let s = Store::open_for_restore(p, None, \"w\").unwrap(); }",
+        "rule 12",
+        "open_for_restore(",
+    );
+    passes(
+        "src/slices/restore/mod.rs",
+        "fn f(p: &Path) { let s = Store::open_for_restore(p, None, \"w\").unwrap(); }",
+    );
+    passes(
+        "src/slices/db/mod.rs",
+        "pub(in crate::slices) fn open_for_restore(path: &Path) -> Result<Store, StoreError> { todo!() }",
+    );
     // Its own unit tests may.
     passes(
         "src/slices/records/mod.rs",

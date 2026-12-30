@@ -674,3 +674,24 @@ fn a_failed_sync_after_the_rename_is_a_done_restore_and_keeps_its_new_log() {
     assert!(dir.join(CHANGES_DIR).join(&log).is_dir());
     assert!(Live::open(dir).has(1));
 }
+
+#[test]
+fn an_uncovered_restore_counts_the_records_it_leaves_out_by_id() {
+    let live = Live::new("leftout");
+    live.web(2, "Row");
+    let copy = live.backup();
+    let log = live.db.log_id().unwrap();
+    live.web(2, "Row edited");
+    live.web(3, "Cable row");
+    live.push(1);
+    let dir = live.stop();
+    // The log is gone: the copy is not covered.
+    std::fs::remove_dir_all(dir.join(CHANGES_DIR).join(&log)).unwrap();
+    let report = restore(req(&dir, &copy, Mode::NoReplay)).unwrap();
+    assert!(!report.covered);
+    assert_eq!(
+        report.records_left_out,
+        Some(3),
+        "2 edited, 3 made, 1 pushed"
+    );
+}

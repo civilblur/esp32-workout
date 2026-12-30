@@ -222,28 +222,36 @@ pub(in crate::slices) fn checkpoint_live(db: &Path) -> Result<(), StoreError> {
     Ok(())
 }
 
-/// Records in `db` changed after `change_no` (a copy's newest change): what an uncovered restore leaves out of the
-/// live database (they stay in its safety copy).
-pub(in crate::slices) fn records_changed_after(
-    db: &Path,
-    change_no: i64,
-) -> Result<i64, StoreError> {
-    let c = open_immutable(db)?;
-    Ok(c.query_row(
-        "SELECT count(*) FROM records WHERE change_no > ?1",
-        [change_no],
-        |r| r.get(0),
-    )?)
-}
-
-/// A copy's newest change number (0 when it has no record).
-pub(in crate::slices) fn newest_change_no(copy: &Path) -> Result<i64, StoreError> {
-    let c = open_immutable(copy)?;
-    Ok(
-        c.query_row("SELECT coalesce(max(change_no), 0) FROM records", [], |r| {
-            r.get(0)
-        })?,
-    )
+/// Records `db` holds that `copy` does not hold as they are (new, or a different version: kind, hidden, data, writer
+/// or time): what an uncovered restore of `copy` leaves out of the live database (they stay in its safety copy).
+/// Counted by id, so it does not depend on either database's change numbers.
+pub(in crate::slices) fn records_not_in(db: &Path, copy: &Path) -> Result<i64, StoreError> {
+    type Row = (String, bool, String, String, i64);
+    let rows = |path: &Path| -> Result<std::collections::HashMap<String, Row>, StoreError> {
+        let c = open_immutable(path)?;
+        let mut st =
+            c.prepare("SELECT id, kind, hidden, data, writer, changed_at_ms FROM records")?;
+        let out = st
+            .query_map([], |r| {
+                Ok((
+                    r.get::<_, String>(0)?,
+                    (
+                        r.get::<_, String>(1)?,
+                        r.get::<_, i64>(2)? != 0,
+                        r.get::<_, String>(3)?,
+                        r.get::<_, String>(4)?,
+                        r.get::<_, i64>(5)?,
+                    ),
+                ))
+            })?
+            .collect::<Result<_, _>>()?;
+        Ok(out)
+    };
+    let (live, old) = (rows(db)?, rows(copy)?);
+    Ok(live
+        .iter()
+        .filter(|(id, row)| old.get(*id) != Some(row))
+        .count() as i64)
 }
 
 /// The safety copy a restore makes first.

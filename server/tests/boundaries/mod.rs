@@ -1205,7 +1205,14 @@ fn rule12(path: &str, code: &str, out: &mut Vec<String>) {
     if path.starts_with("src/slices/restore/") {
         return;
     }
-    if without_test_modules(code).contains(".replay(") {
+    let code = without_test_modules(code);
+    // A restore's build: the only store on which replayed entries may be committed.
+    if code.contains("::open_for_restore(") || code.contains(".open_for_restore(") {
+        out.push(format!(
+            "{path}: open_for_restore( outside src/slices/restore/ (rule 12)"
+        ));
+    }
+    if code.contains(".replay(") {
         out.push(format!(
             "{path}: .replay( outside src/slices/restore/ (rule 12)"
         ));

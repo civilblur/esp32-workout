@@ -633,7 +633,7 @@ impl Store {
     /// with no copy before them; `server_writer` is set from the log when the copy has none; `synchronous = OFF` (a
     /// scratch file, `fsync`ed once before the swap), set after `init`; `log`, when given, is attached without the
     /// start check, so the entries after the copy are replayed, not voided.
-    pub fn open_for_restore(
+    pub(in crate::slices) fn open_for_restore(
         path: &Path,
         log: Option<&change_log::LogReader>,
         server_writer: &str,

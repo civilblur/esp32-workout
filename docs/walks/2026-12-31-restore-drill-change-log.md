@@ -53,6 +53,11 @@ SIGKILL after 5 s. Then `restore.sh … 2026-12-30 --yes` without starting the s
 
 (The first run, without the wait, killed the server between two requests: 730 batches answered, 0 missing.)
 
+## Lint
+
+`shellcheck` 0.12.0 (installed through Homebrew) is clean on `server/tools/restore.sh`,
+`server/tools/restore.test.sh` and `run-d.sh` in this folder (commit `a8940da2`); `restore.test.sh` passes.
+
 ## Run D: Docker
 
 Queued through the orchestrator's shared test queue (it builds the image): `run-d.sh` in this folder runs Run A's
