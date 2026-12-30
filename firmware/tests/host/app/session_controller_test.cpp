@@ -43,14 +43,16 @@ struct Workout {
   }
   const session::Session& session() const { return store.get_state().sessions.at(0); }
   const session::LoggedSet& last() const { return store.get_state().sets.back(); }
-  int64_t rest_end() const { return session::get_rest_end_ms(session().rest, {}, last(), kRestS); }
+  int64_t rest_end() const {
+    return session::get_rest_end_ms(session().rest, store.get_state().find_rest_changes(last().id), last(), kRestS);
+  }
   int32_t readout(int64_t now_ms) const {
     return session::get_rest(rest_end(), session::get_rest_total_s(rest_end(), last()), now_ms).seconds;
   }
   void add_minute(int64_t now_ms) {
     std::optional<shared::Result<void>> answer;
-    store.set_session_rest(session().id, session::add_rest_step(session().rest, last(), kRestS), {now_ms, false},
-                           [&](shared::Result<void> result) { answer = result; });
+    app::RestMinute minute{store};
+    minute.tap(session().id, last().id, {now_ms, false}, [&](shared::Result<void> result) { answer = result; });
     scheduler.run_due();
     REQUIRE(answer.has_value());
     REQUIRE(answer->has_value());
@@ -95,25 +97,35 @@ TEST_CASE("session_controller.a_logged_set_writes_no_rest_end") {
   CHECK(workout.rest_end() == kNow + 90'000);
 }
 
-TEST_CASE("session_controller.one_more_minute_is_one_session_version") {
+TEST_CASE("session: +1 MIN writes one rest change naming the shown set and no session version") {
   Workout workout;
   const uint64_t before = workout.writer.get_last_seq();
   workout.add_minute(kNow + 10'000);
   CHECK(workout.rest_end() == kNow + 150'000);
   const auto written = workout.read_own_after(before);  // what a push takes
   REQUIRE(written.size() == 1);
-  CHECK(written[0].kind == journal::RecordKind::session);
+  CHECK(written[0].kind == journal::RecordKind::rest_change);
+  CHECK(written[0].kind_name == "rest_change");
   CHECK_FALSE(written[0].is_hidden);
-  CHECK(session::decode_session(written[0])->rest == session::RestEnd{workout.last().id, kNow + 150'000});
+  const auto change = session::decode_rest_change(written[0]);
+  REQUIRE(change.has_value());
+  CHECK(change->set_id == workout.last().id);
+  CHECK(change->session_id == workout.session().id);
+  CHECK(change->add_ms == 60'000);
+  CHECK_FALSE(workout.session().rest.has_value());  // nothing writes the session's rest any more
+  // Two taps: two records, both counted.
+  workout.add_minute(kNow + 10'500);
+  CHECK(workout.read_own_after(before).size() == 2);
+  CHECK(workout.rest_end() == kNow + 210'000);
   // A variant change after it keeps the rest end.
   workout.store.set_session_variant(workout.session().id, 1, {kNow + 11'000, false}, [](auto) {});
   workout.scheduler.run_due();
   CHECK(workout.session().variant_index == 1);
-  CHECK(workout.rest_end() == kNow + 150'000);
+  CHECK(workout.rest_end() == kNow + 210'000);
 }
 
 // A pulled page's append is in flight when +1 MIN is tapped: the store would answer busy, and the tap would be lost.
-TEST_CASE("session_controller.a_minute_tapped_during_a_write_is_written_after_it") {
+TEST_CASE("session: +1 MIN during a write is written once when it ends, and dropped after another set") {
   Workout workout;
   app::RestMinute minute{workout.store};
   int answers = 0;
@@ -121,8 +133,8 @@ TEST_CASE("session_controller.a_minute_tapped_during_a_write_is_written_after_it
     CHECK(written.has_value());
     ++answers;
   };
-  const auto tap = [&] { minute.tap(workout.last(), kRestS, {kNow + 10'000, false}, on_done); };
-  const auto poll = [&] { minute.poll(workout.last(), kRestS, {kNow + 10'100, false}, on_done); };
+  const auto tap = [&] { minute.tap(workout.session().id, workout.last().id, {kNow + 10'000, false}, on_done); };
+  const auto poll = [&] { minute.poll(workout.last().id, {kNow + 10'100, false}, on_done); };
 
   const uint64_t before = workout.writer.get_last_seq();
   workout.store_pulled_routine();
@@ -149,14 +161,13 @@ TEST_CASE("session_controller.a_kept_minute_is_dropped_when_another_set_is_last"
   app::RestMinute minute{workout.store};
   const auto on_done = [](shared::Result<void>) { FAIL("nothing was to be written"); };
   workout.store_pulled_routine();
-  minute.tap(workout.last(), kRestS, {kNow + 10'000, false}, on_done);
+  minute.tap(workout.session().id, workout.last().id, {kNow + 10'000, false}, on_done);
   workout.scheduler.run_due();
-  session::LoggedSet next = workout.last();
-  next.id = make_writer('a');
-  minute.poll(next, kRestS, {kNow + 10'100, false}, on_done);
-  minute.poll(workout.last(), kRestS, {kNow + 10'200, false}, on_done);
+  minute.poll(make_writer('a'), {kNow + 10'100, false}, on_done);  // another set is shown now
+  minute.poll(workout.last().id, {kNow + 10'200, false}, on_done);
+  minute.poll(std::nullopt, {kNow + 10'300, false}, on_done);
   workout.scheduler.run_due();
-  CHECK_FALSE(workout.session().rest.has_value());
+  CHECK(workout.store.get_state().rest_changes.empty());
 }
 
 TEST_CASE("session_controller.pulled rest end moves the countdown") {
@@ -166,10 +177,13 @@ TEST_CASE("session_controller.pulled rest end moves the countdown") {
   CHECK(workout.readout(kNow + 30'000) == 120);
 }
 
-TEST_CASE("session_controller.older rest loses by R9") {
+// L3: a legacy rest end (an old web app's) counts only above the sum of the rest changes.
+TEST_CASE("session_controller.a legacy rest end below the minutes is not read") {
   Workout workout;
   workout.add_minute(kNow + 10'000);
   workout.add_minute(kNow + 20'000);
-  workout.pull(kNow + 15'000, kNow + 150'000);
+  workout.pull(kNow + 25'000, kNow + 150'000);
   CHECK(workout.rest_end() == kNow + 210'000);
+  workout.pull(kNow + 26'000, kNow + 300'000);
+  CHECK(workout.rest_end() == kNow + 300'000);
 }

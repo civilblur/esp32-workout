@@ -30,9 +30,6 @@ inline constexpr int32_t kMaxAddMs = 600'000;
 int64_t get_rest_end_ms(const std::optional<RestEnd>& legacy, std::span<const RestChange> changes,
                         const LoggedSet& last, int32_t rest_s);
 
-// What `+1 MIN` writes: the current end and a step.
-RestEnd add_rest_step(const std::optional<RestEnd>& rest, const LoggedSet& last, int32_t rest_s);
-
 // The whole rest's length, from the set to its end, a started second counted: 0 or more.
 int32_t get_rest_total_s(int64_t ends_at_ms, const LoggedSet& last);
 

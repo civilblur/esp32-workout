@@ -64,14 +64,6 @@ TEST_CASE("rest_timer.the_end_is_the_sets_time_and_rest_unless_the_record_names_
   CHECK(get_rest_end_ms(session::RestEnd{test_support::make_id(2), kSet + 150'000}, {}, last, 90) == kSet + 90'000);
 }
 
-TEST_CASE("rest_timer.one_more_minute_from_the_current_end") {
-  const session::LoggedSet last{.id = test_support::make_id(1), .logged_at_ms = kSet};
-  const session::RestEnd once = session::add_rest_step(std::nullopt, last, 90);
-  CHECK(once == session::RestEnd{last.id, kSet + 150'000});
-  CHECK(session::add_rest_step(once, last, 90) == session::RestEnd{last.id, kSet + 210'000});
-  CHECK(session::add_rest_step(session::RestEnd{test_support::make_id(2), kSet + 999'000}, last, 90) == once);
-}
-
 // The rest's whole length, the line's full width. A pulled end can be anything a record holds.
 TEST_CASE("rest_timer.the_total_runs_from_the_set_to_the_end") {
   const session::LoggedSet last{.id = test_support::make_id(1), .logged_at_ms = kSet};

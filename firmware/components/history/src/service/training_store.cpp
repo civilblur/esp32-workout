@@ -221,9 +221,20 @@ void TrainingStore::set_session_variant(const journal::RecordId& session_id, int
                   std::move(on_done));
 }
 
-void TrainingStore::set_session_rest(const journal::RecordId& session_id, const session::RestEnd& rest,
-                                     journal::RecordTime now, Done on_done) {
-  rewrite_session(session_id, [&](session::Session& session) { session.rest = rest; }, now, std::move(on_done));
+void TrainingStore::add_rest_change(const journal::RecordId& session_id, const journal::RecordId& set_id,
+                                    int32_t add_ms, journal::RecordTime now, Done on_done) {
+  if (is_writing()) {
+    on_done(std::unexpected(shared::Error::busy));
+    return;
+  }
+  const session::RestChange change{
+      .id = make_record_id(), .session_id = session_id, .set_id = set_id, .add_ms = add_ms};
+  // The set's reserve, not an edit's: `+1 MIN` goes with the logging, as the undo does.
+  write({journal::make_own_record(change.id, journal::RecordKind::rest_change, now, false,
+                                  session::encode_rest_change_data(change))},
+        journal::AppendKind::set, [on_done = std::move(on_done)](shared::Result<std::vector<journal::Record>> written) {
+          on_done(written.transform([](const auto&) {}));
+        });
 }
 
 void TrainingStore::rewrite_session(const journal::RecordId& session_id,

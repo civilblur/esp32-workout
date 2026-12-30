@@ -6,29 +6,26 @@
 
 namespace app {
 
-void RestMinute::tap(const session::LoggedSet& last, int32_t rest_s, journal::RecordTime now,
+void RestMinute::tap(const journal::RecordId& session_id, const journal::RecordId& set_id, journal::RecordTime now,
                      history::TrainingStore::Done on_done) {
+  const Kept rest{session_id, set_id};
   if (training_.is_writing()) {
-    kept_set_id_ = last.id;
+    kept_ = rest;
     return;
   }
-  write(last, rest_s, now, std::move(on_done));
+  write(rest, now, std::move(on_done));
 }
 
-void RestMinute::poll(const session::LoggedSet& last, int32_t rest_s, journal::RecordTime now,
+void RestMinute::poll(const std::optional<journal::RecordId>& shown_set_id, journal::RecordTime now,
                       history::TrainingStore::Done on_done) {
-  if (!kept_set_id_ || training_.is_writing()) return;
-  const bool is_same_rest = *kept_set_id_ == last.id;
-  kept_set_id_.reset();  // before the write: its answer may come at once and look again
-  if (is_same_rest) write(last, rest_s, now, std::move(on_done));
+  if (!kept_ || training_.is_writing()) return;
+  const Kept rest = *kept_;
+  kept_.reset();  // before the write: its answer may come at once and look again
+  if (shown_set_id == rest.set_id) write(rest, now, std::move(on_done));
 }
 
-void RestMinute::write(const session::LoggedSet& last, int32_t rest_s, journal::RecordTime now,
-                       history::TrainingStore::Done on_done) {
-  const session::Session* session = training_.get_state().find_session(last.session_id);
-  if (session == nullptr) return on_done(std::unexpected(shared::Error::not_found));
-  training_.set_session_rest(session->id, session::add_rest_step(session->rest, last, rest_s), now,
-                             std::move(on_done));
+void RestMinute::write(const Kept& rest, journal::RecordTime now, history::TrainingStore::Done on_done) {
+  training_.add_rest_change(rest.session_id, rest.set_id, session::kRestStepS * 1000, now, std::move(on_done));
 }
 
 }  // namespace app

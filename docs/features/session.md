@@ -15,10 +15,11 @@ The web app's port of this screen and its rules: `web-session.md`.
 - LOG writes the set (and its session, when it starts one). The split button's menu undoes the exercise's last set
   (the record is hidden, not deleted). A variant change is saved on the running session.
 - The rest timer counts from the last set's record time, so it survives a restart. It ends at that time plus the
-  exercise's rest, or at the session record's `rest.ends_at_ms` while `rest.set_id` is the last counted set (GLOSSARY
-  "Rest end"). +1 MIN writes one new version of the session record with the current end + 60 s; the web app reads and
-  writes the same field, so both count one countdown: a pulled version moves the readout at its next tick, and of two
-  versions the newer wins (R9). A +1 MIN tapped while another write is in flight (a sync pull's) is written when that
+  exercise's rest plus 60 s for every shown rest change for that set (GLOSSARY "Rest end", "Rest change"; rule L3 of
+  `docs/superpowers/specs/2026-12-30-shared-live-state-design.md`); an older app's session `rest.ends_at_ms` for that
+  set counts only when it is later. +1 MIN writes one new `rest_change` record for the rest on screen (the session
+  record is no longer written for it); the web app writes the same records, so every tap on every device counts, two
+  at once too. A +1 MIN tapped while another write is in flight (a sync pull's) is written when that
   write has ended: one minute is kept, so further taps during the same write add nothing, and it is dropped if another
   set is logged or undone first, or the screen is left. While the journal refuses writes +1 MIN adds nothing and the
   rest stays as it was: a read-only or unavailable journal already shows the storage line, a full one says so on the

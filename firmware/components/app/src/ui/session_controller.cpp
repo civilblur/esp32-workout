@@ -302,7 +302,7 @@ void SessionController::update() {
     return;
   }
   // A +1 MIN tapped during another write: the 100 ms poll (post_tick) comes here until that write has ended.
-  if (now.last != nullptr) rest_minute_.poll(*now.last, get_rest_s(now), now.time, on_minute_written());
+  rest_minute_.poll(now.last != nullptr ? std::optional(now.last->id) : std::nullopt, now.time, on_minute_written());
   const session::ui::SessionView view = make_view(now);
   session::ui::update_session_screen(screen_, view);
   // The rest's end (its alert wake, the rest alarm on Home Assistant) is app::RestAlarmWatch's, whatever screen shows.
@@ -441,13 +441,13 @@ void SessionController::undo() {
   update();
 }
 
-// One new version of the session's record, so the web app counts to the same end (RestMinute keeps a tap made during
-// another write).
+// One new rest change for the rest on screen, so every device counts to the same end (RestMinute keeps a tap made
+// during another write).
 void SessionController::add_minute() {
   const Now now = read();
   if (now.last == nullptr) return;
   error_.reset();
-  rest_minute_.tap(*now.last, get_rest_s(now), now.time, on_minute_written());
+  rest_minute_.tap(now.last->session_id, now.last->id, now.time, on_minute_written());
   update();  // LOG is inert while a write is in flight, and the tick looks again
 }
 

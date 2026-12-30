@@ -23,10 +23,6 @@ int64_t get_rest_end_ms(const std::optional<RestEnd>& legacy, std::span<const Re
   return end;
 }
 
-RestEnd add_rest_step(const std::optional<RestEnd>& rest, const LoggedSet& last, int32_t rest_s) {
-  return {last.id, get_rest_end_ms(rest, {}, last, rest_s) + int64_t{kRestStepS} * 1000};
-}
-
 int32_t get_rest_total_s(int64_t ends_at_ms, const LoggedSet& last) {
   const int64_t total_s = (std::max<int64_t>(ends_at_ms - last.logged_at_ms, 0) + 999) / 1000;
   return static_cast<int32_t>(std::min<int64_t>(total_s, std::numeric_limits<int32_t>::max()));

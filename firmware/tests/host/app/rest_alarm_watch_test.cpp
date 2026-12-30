@@ -441,17 +441,18 @@ TEST_CASE("rest_alarm_watch: a pulled legacy rest end sooner than the rest is no
   CHECK(rig.screen.alert_lengths.size() == 1);
 }
 
-TEST_CASE("rest_alarm_watch: +1 MIN on the board (the record's rest end) moves the alarm") {
+TEST_CASE("rest_alarm_watch: +1 MIN on the board (a rest change) moves the alarm") {
   StoreRig rig;
   app::RestMinute minute{rig.store};
   rig.advance(30'000);
-  const int32_t rest_s = static_cast<int32_t>((rig.first_end_ms - rig.last().logged_at_ms) / 1000);
   std::optional<shared::Result<void>> answer;
-  minute.tap(rig.last(), rest_s, {rig.now_ms, false}, [&](shared::Result<void> written) { answer = written; });
+  minute.tap(rig.session().id, rig.last().id, {rig.now_ms, false},
+             [&](shared::Result<void> written) { answer = written; });
   rig.scheduler.run_due();
   REQUIRE(answer.has_value());
   REQUIRE(answer->has_value());
-  REQUIRE(rig.session().rest == session::RestEnd{rig.last().id, rig.first_end_ms + 60'000});
+  REQUIRE(rig.store.get_state().find_rest_changes(rig.last().id).size() == 1);
+  CHECK_FALSE(rig.session().rest.has_value());
   rig.advance(rig.first_end_ms - rig.now_ms);  // the old end
   CHECK(rig.screen.alert_lengths.empty());
   rig.advance(60'000);
@@ -505,4 +506,15 @@ TEST_CASE("rest_end.protocol_fixture_end_cases") {
       CHECK(rest->ends_at_ms == get_ms(item, "end_ms"));
     }
   }
+}
+
+TEST_CASE("rest alarm watch: a pulled rest change moves the end") {
+  StoreRig rig;
+  rig.advance(30'000);
+  rig.pull_rest_change(rig.now_ms, false);  // the web app's +1 MIN
+  CHECK(app::find_running_rest(rig.store.get_state(), rig.now_ms)->ends_at_ms == rig.first_end_ms + 60'000);
+  rig.advance(rig.first_end_ms - rig.now_ms);
+  CHECK(rig.screen.alert_lengths.empty());
+  rig.advance(60'000);
+  CHECK(rig.screen.alert_lengths.size() == 1);
 }

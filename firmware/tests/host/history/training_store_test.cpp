@@ -687,3 +687,34 @@ TEST_CASE("training_store.newer_hidden_rest_change_replaces_it") {
   CHECK(state.find_rest_changes(make_record_id(hex("5e", 2))).size() == 1);
   CHECK(state.find_rest_changes(make_record_id(hex("5e", 3))).empty());
 }
+
+TEST_CASE("training store: add_rest_change writes one own rest change with a new id") {
+  MemoryJournalFiles files;
+  Device device{files};
+  REQUIRE(device.log({kNow, false}).has_value());
+  const LoggedSet set = device.store.get_state().sets.back();
+  std::optional<shared::Result<void>> answer;
+  device.store.add_rest_change(set.session_id, set.id, 60'000, {kNow + 5'000, false},
+                               [&](shared::Result<void> written) { answer = written; });
+  device.scheduler.run_due();
+  REQUIRE(answer.has_value());
+  REQUIRE(answer->has_value());
+  const auto changes = device.store.get_state().find_rest_changes(set.id);
+  REQUIRE(changes.size() == 1);
+  CHECK(changes.front().add_ms == 60'000);
+  CHECK(changes.front().session_id == set.session_id);
+  CHECK(changes.front().id != set.id);
+  CHECK(changes.front().id != set.session_id);
+  // Kept over a restart: replayed from the journal.
+  Device again{files};
+  CHECK(again.store.get_state().find_rest_changes(set.id).size() == 1);
+  // One write at a time.
+  again.store.add_rest_change(set.session_id, set.id, 60'000, {kNow + 6'000, false}, [](auto) {});
+  std::optional<shared::Result<void>> busy;
+  again.store.add_rest_change(set.session_id, set.id, 60'000, {kNow + 6'000, false},
+                              [&](shared::Result<void> written) { busy = written; });
+  REQUIRE(busy.has_value());
+  CHECK(busy->error() == shared::Error::busy);
+  again.scheduler.run_due();
+  CHECK(again.store.get_state().find_rest_changes(set.id).size() == 2);
+}
