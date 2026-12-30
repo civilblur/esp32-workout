@@ -25,3 +25,6 @@ export function cleanText(text: string, lines: boolean): string {
 
 /** `cleanText` for a one-line text that may be absent. */
 export const cleanLine = (text: string | null): string | null => (text === null ? null : cleanText(text, false));
+
+/** A name as SAVE stores it: cleaned first, then trimmed, so "Bench " and a zero-width space is "Bench". */
+export const cleanName = (text: string): string => cleanText(text, false).trim();

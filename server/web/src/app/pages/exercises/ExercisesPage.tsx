@@ -9,6 +9,7 @@ import { SbBox, SbButton, SbConfirm, SbLayer, SbPage, SbText, useSbFits, useSbWi
 import { exerciseWrite, type Exercise } from '../../../model/records';
 import { useReplica, useSnapshot } from '../../../model/ReplicaProvider';
 import { StaleError, type Snapshot } from '../../../model/replica';
+import { cleanName } from '../../../model/text';
 import { copy } from '../../copy';
 import { hrefOf, redirect, returnTo } from '../../router';
 import { useLeaveGuard } from '../../useLeaveGuard';
@@ -129,7 +130,7 @@ export function ExercisesPage({ id }: { id: string | undefined }) {
     if (Object.keys(validateExercise(draft)).length > 0) return patch({ tried: true });
     patch({ busy: true, problem: null });
     const sent = draft;
-    replica.save([exerciseWrite({ ...sent, name: sent.name.trim() })]).then(
+    replica.save([exerciseWrite({ ...sent, name: cleanName(sent.name) })]).then(
       () => {
         // What was typed while the answer was out is still unsaved.
         const newer = (h: Held) => (h.edit === null || h.edit === sent ? null : rebase(h.edit, replica.snapshot()));

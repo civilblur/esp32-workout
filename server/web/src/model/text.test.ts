@@ -1,4 +1,4 @@
-import { cleanLine, cleanText } from './text';
+import { cleanLine, cleanName, cleanText } from './text';
 
 test('a one-line text: tabs and line breaks are spaces, refused characters go', () => {
   expect(cleanText('Bench\tpress', false)).toBe('Bench press');
@@ -17,4 +17,9 @@ test('a multi-line text keeps its line breaks as \\n', () => {
 test('the joiners and everything else stay', () => {
   const family = '\u{1F468}\u200D\u{1F467}';
   expect(cleanText(`Arm day ${family} \u200C ÅÄÖ 日本`, false)).toBe(`Arm day ${family} \u200C ÅÄÖ 日本`);
+});
+
+test('a name is cleaned, then trimmed', () => {
+  expect(cleanName('Bench \u200B')).toBe('Bench');
+  expect(cleanName(' \u200B\uFEFF ')).toBe('');
 });

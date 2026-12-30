@@ -97,6 +97,20 @@ test('editing and saving writes one record with its base', async () => {
   expect(save()).toBeDisabled();
 });
 
+test('a name is cleaned before it is trimmed: a zero-width space after a space goes with it', async () => {
+  const { user, api } = await open(`/exercises/${idOf('Shoulder press')}`);
+  await user.clear(nameField());
+  await user.type(nameField(), 'Bench \u200B');
+  await user.click(save());
+  expect(written(api)).toEqual([[expect.objectContaining({ data: expect.objectContaining({ name: 'Bench' }) })]]);
+  // Only invisible characters: an empty name, refused here with the empty-name message, nothing sent.
+  await user.clear(nameField());
+  await user.type(nameField(), '\u200B\uFEFF');
+  await user.click(save());
+  expect(written(api)).toHaveLength(1);
+  expect(nameField()).toHaveAccessibleDescription(copy.exercises.nameError);
+});
+
 /** What the test writes and reads as the element's scroll offset (jsdom lays nothing out). */
 function scrollOf(element: HTMLElement) {
   let top = 0;

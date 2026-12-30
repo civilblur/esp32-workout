@@ -19,6 +19,7 @@ import {
 } from '../../../model/records';
 import type { Snapshot } from '../../../model/replica';
 import { dropEmptyVariants } from '../../../model/routineRules';
+import { cleanName } from '../../../model/text';
 import { copy } from '../../copy';
 import { isExerciseDirty, renameExercise, setEquipment, validateExercise } from '../exercises/exerciseDraft';
 
@@ -187,7 +188,7 @@ export function editExercise(d: RoutineDraft, s: Snapshot, exerciseId: string, p
 
 /** As a SAVE stores it. A blank short is the name's first letter, as both screens name its variants. */
 function toStore(routine: Routine): Routine {
-  const name = routine.name.trim();
+  const name = cleanName(routine.name);
   const initial = (Array.from(name)[0] ?? '').toUpperCase();
   const short = routine.short?.trim() || initial || null;
   return dropEmptyVariants({ ...routine, name, short });
@@ -249,7 +250,7 @@ export function validateRoutine(d: RoutineDraft): {
   exercises?: Record<string, string>;
 } {
   const short = Array.from(d.routine.short?.trim() ?? '').length;
-  const length = utf8Length(d.routine.name.trim());
+  const length = utf8Length(cleanName(d.routine.name));
   const exercises = editedExercises(d).flatMap((exercise) => {
     const errors = validateExercise(exercise);
     const error = errors.name ?? errors.primary ?? errors.note ?? errors.how;
@@ -271,7 +272,7 @@ export function routineDraftWrites(d: RoutineDraft, s: Snapshot): WebWrite[] {
     ...(writeRoutine ? [routineWrite(routine)] : []),
     ...editedExercises(d)
       .filter((exercise) => isExerciseChanged(exercise, s))
-      .map((exercise) => exerciseWrite({ ...exercise, name: exercise.name.trim() })),
+      .map((exercise) => exerciseWrite({ ...exercise, name: cleanName(exercise.name) })),
   ];
 }
 
