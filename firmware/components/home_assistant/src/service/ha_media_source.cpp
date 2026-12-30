@@ -89,7 +89,9 @@ media::MediaState HaMediaSource::get_state() const {
           .is_playing = now_playing_.state == PlaybackState::playing,
           .position_s = get_position_s(),
           .duration_s = duration_s,
-          .volume_pct = level_.level_pct.value_or(0),
+          // The Volume level's report; until it has one, the Volume control's (never 0 % while unknown, code
+          // review 2026-12-30).
+          .volume_pct = level_.level_pct.value_or(volume_.level_pct.value_or(0)),
           .can_previous = can_previous_,
           .can_set_volume = volume_.can_set};
 }

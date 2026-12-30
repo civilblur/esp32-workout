@@ -38,9 +38,19 @@ function writeOn(on: boolean) {
 
 let memory: boolean | null = null;
 const snapshot = () => memory ?? readOn();
+/** Another tab of this browser changed the choice: read it again (THIS SCREEN is the browser's, code review 2026-12-30). */
+const onStorage = (event: StorageEvent) => {
+  if (event.key !== KEY && event.key !== null) return;
+  memory = null;
+  listeners.forEach((listener) => listener());
+};
 const subscribe = (listener: () => void) => {
+  if (listeners.size === 0) globalThis.addEventListener?.('storage', onStorage);
   listeners.add(listener);
-  return () => listeners.delete(listener);
+  return () => {
+    listeners.delete(listener);
+    if (listeners.size === 0) globalThis.removeEventListener?.('storage', onStorage);
+  };
 };
 
 /** THIS SCREEN's choice, and its setter (at once). */

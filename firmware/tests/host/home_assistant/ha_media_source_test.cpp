@@ -272,6 +272,22 @@ TEST_CASE("ha_media: the level shows from the volume level, the slide goes to th
   CHECK(f.source->get_state().volume_pct == 50);
 }
 
+// Code review 2026-12-30: a Volume level that has not reported yet (or reports no volume_level) shows the Volume
+// control's level, never 0 %, so a slide never starts from 0.
+TEST_CASE("ha_media: until the volume level reports a level, the volume control's shows") {
+  SourceFixture f;
+  f.source->set_entities(make_watch(kPlayer, {}, "media_player.helper", {}, "media_player.receiver"));
+  f.emit(make_song());
+  f.emit({"media_player.helper", "on", {{"volume_level", "0.3"}, {"supported_features", "4"}}});
+  CHECK(f.source->get_state().volume_pct == 30);  // the level entity said nothing yet
+  f.emit({"media_player.receiver", "on", {}});
+  CHECK(f.source->get_state().volume_pct == 30);  // it reports, but no volume_level
+  f.emit({"media_player.receiver", "on", {{"volume_level", "0.62"}}});
+  CHECK(f.source->get_state().volume_pct == 62);
+  f.emit({"media_player.helper", "on", {{"volume_level", "0.4"}, {"supported_features", "4"}}});
+  CHECK(f.source->get_state().volume_pct == 62);  // the level entity's from then on
+}
+
 // GLOSSARY "Media entities" (owner 2026-12-29): what is shown comes from the media player, the commands go to the
 // playback control, the volume to the volume control, whose level shows.
 TEST_CASE("ha_media: play/pause, next and previous go to the playback control, the volume to the volume control") {

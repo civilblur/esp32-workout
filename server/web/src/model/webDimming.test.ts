@@ -43,3 +43,22 @@ test('THIS SCREEN is kept in the browser, off by default', () => {
   expect(result.current[0]).toBe(false);
   expect(localStorage.getItem('workout.dimWithLight')).toBeNull();
 });
+
+test("another tab's choice is followed at once (the storage event)", () => {
+  localStorage.clear();
+  const { result } = renderHook(() => useWebDimming());
+  act(() => result.current[1](false));
+  expect(result.current[0]).toBe(false);
+  // The other tab writes the key; this one only hears the event.
+  localStorage.setItem('workout.dimWithLight', 'on');
+  act(() => {
+    window.dispatchEvent(new StorageEvent('storage', { key: 'workout.dimWithLight', newValue: 'on' }));
+  });
+  expect(result.current[0]).toBe(true);
+  localStorage.removeItem('workout.dimWithLight');
+  act(() => {
+    window.dispatchEvent(new StorageEvent('storage', { key: null }));
+  });
+  expect(result.current[0]).toBe(false);
+  localStorage.clear();
+});
