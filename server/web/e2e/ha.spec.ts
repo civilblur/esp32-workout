@@ -42,6 +42,15 @@ const TRIGGERS = [
   { id: id(3), data: { label: 'Lights down', entity_id: 'scene.lights_down', order: 2, workout_music: false } },
 ];
 
+/** More than fit beside the song at 1280: for More music controls on a wide bar. Hidden again by `prepare`. */
+const MANY = ['Garage door', 'Front porch lights', 'Living room fan boost', 'Cool down scene', 'Bedroom blinds'].map(
+  (label, i) => ({
+    id: id(10 + i),
+    kind: 'trigger',
+    data: { label, entity_id: `script.extra_${i}`, order: 3 + i, workout_music: false },
+  }),
+);
+
 const option = (entity_id: string, name: string, state: string | null): HaOption => ({ entity_id, name, state });
 const LISTS: Record<HaOptionKind, HaOption[]> = {
   media_player: [
@@ -250,11 +259,22 @@ async function prepare(page: Page) {
   if (made.status() !== 201) {
     expect((await request.post('/api/v1/login', { data: { username: USERNAME, password: PASSWORD } })).status()).toBe(200);
   }
-  // Put back before each test: "no media player chosen" changes them.
+  // Put back before each test: "no media player chosen" changes them, More music controls adds `MANY`.
   await upsert(request, [
     { id: await haSettingsId(request), kind: 'ha_settings', data: HA_SETTINGS },
     ...TRIGGERS.map((t) => ({ ...t, kind: 'trigger' })),
   ]);
+  const extra = (await held(request)).filter(
+    (r) => r.kind === 'trigger' && !r.hidden && !TRIGGERS.some((t) => t.id === r.id),
+  );
+  if (extra.length > 0) {
+    const hidden = await request.post('/api/v1/records', {
+      data: {
+        records: extra.map((r) => ({ id: r.id, kind: r.kind, data: r.data, hidden: true, base_change_no: r.change_no })),
+      },
+    });
+    expect(hidden.ok(), await hidden.text()).toBe(true);
+  }
   if (!sessionWritten) {
     await writeSession(request);
     sessionWritten = true;
@@ -608,6 +628,19 @@ test.describe('the media bar, in a session', () => {
     // The song keeps room for it on one line: not cut.
     expect(await line.evaluate((text) => text.scrollWidth <= text.clientWidth)).toBe(true);
     await shot(page, 'session', 'failed-tap');
+    if (width() < 600) {
+      // A 430 px phone has two glyphs beside the song: the line still stays inside the bar (review, Minor 5).
+      await page.setViewportSize({ width: 430, height: 932 });
+      await expect(region(page).locator('button[data-part="trigger"]')).toHaveCount(2);
+      await expect(line).toBeVisible();
+      const song = (await region(page).locator('[data-part="song"]').boundingBox())!;
+      const barBox = (await region(page).boundingBox())!;
+      const text = (await line.boundingBox())!;
+      expect(text.y).toBeGreaterThanOrEqual(barBox.y);
+      expect(text.y + text.height).toBeLessThanOrEqual(barBox.y + barBox.height);
+      expect(song.y + song.height).toBeLessThanOrEqual(barBox.y + barBox.height);
+      await page.screenshot({ path: join(SHOTS, '430-session-failed-tap.png') });
+    }
   });
 
   test('a trigger tap: Sending…, then Done', async ({ page }) => {
@@ -644,18 +677,35 @@ test.describe('the media bar, in a session', () => {
   });
 
   test('More music controls open; it closes on a tap outside it and after a trigger in it runs', async ({ page }) => {
-    test.skip(width() >= 900, 'wide, every trigger button and volume fit beside the song: no ⋯');
+    // Wide, the three fit beside the song with volume: more than fit, so some go into ⋯.
+    if (width() >= 900) await upsert(page.context().request, MANY);
     await open(page);
     const more = region(page).getByRole('button', { name: bar.more });
     const menu = page.getByRole('menu', { name: bar.more });
     await more.click();
     await expect(menu).toBeVisible();
+    if (width() >= 900) {
+      // Above the bar, at its end (RESPONSIVE.md "Media bar"), holding what did not fit and no volume.
+      const box = (await menu.boundingBox())!;
+      const barBox = (await region(page).boundingBox())!;
+      // On the bar's 1 px line at most.
+      expect(box.y + box.height).toBeLessThanOrEqual(barBox.y + 1.5);
+      expect(box.x + box.width).toBeGreaterThan(barBox.x + barBox.width - 48);
+      expect(await menu.getByRole('menuitem').count()).toBeGreaterThan(0);
+      await expect(menu.getByRole('slider')).toHaveCount(0);
+    }
     await shot(page, 'session', 'more');
     // A tap outside it, the bar's song too (the phone's menu covers the rest countdown).
     await region(page).getByText('Midnight City').click();
     await expect(menu).toBeHidden();
     await shot(page, 'session', 'more-closed');
     await more.click();
+    if (width() >= 900) {
+      // A trigger run from it closes it.
+      await menu.getByRole('menuitem').last().click();
+      await expect(menu).toBeHidden();
+      return;
+    }
     const item = menu.getByRole('menuitem', { name: 'Lights down' });
     if (width() >= 600) {
       // Every trigger button as its glyph in the bar; ⋯ holds volume alone.

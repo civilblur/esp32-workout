@@ -84,7 +84,7 @@ export function monthTicks(
 /**
  * The Mondays from `first` to `last`, for a range too short for month names (fewer than two month starts), every
  * n-th of them so they stand at least `minGap` px apart on `width` px: `7 DEC` for the first and where the month
- * changes, else the date alone (`14`).
+ * changes, else the date alone (`14`); the first in a new year its year (`2027`), as `monthTicks` names January.
  */
 export function weekTicks(
   first: string,
@@ -100,14 +100,47 @@ export function weekTicks(
   }
   const every = Math.ceil(mondays.length / Math.max(1, Math.floor(width / minGap)));
   let month = 0;
+  let year = parts(first)[0];
   return mondays
     .filter((_, i) => i % every === 0)
     .map((day) => {
-      const [, m, date] = parts(day);
-      const label = m === month ? String(date) : `${date} ${months[m - 1]!.toUpperCase()}`;
+      const [y, m, date] = parts(day);
+      const label = y !== year ? String(y) : m === month ? String(date) : `${date} ${months[m - 1]!.toUpperCase()}`;
       month = m;
+      year = y;
       return { day, label };
     });
+}
+
+export interface SbPlacedTick extends SbMonthTick {
+  /** The grid line's x, drawn for every tick. */
+  x: number;
+  /** Where its label starts; null where it is left out (its line stays). */
+  textX: number | null;
+}
+
+/**
+ * Where each tick's label goes on a chart `width` px wide (`charPx` a character, `air` px after the line): after its
+ * line where it fits, else left out, its line kept. A year (`2027`) is never the one left out where it is the only
+ * one: it then ends at the right edge, and the labels it would touch are left out instead.
+ */
+export function placeLabels(
+  ticks: (SbMonthTick & { x: number })[],
+  width: number,
+  charPx: number,
+  air: number,
+): SbPlacedTick[] {
+  const span = (label: string) => label.length * charPx;
+  const placed = ticks.map((tick) => ({ ...tick, textX: tick.x + air + span(tick.label) <= width ? tick.x + air : null }));
+  const isYear = (tick: SbPlacedTick) => /^\d{4}$/.test(tick.label);
+  const years = placed.filter(isYear);
+  const lost = years.at(-1);
+  if (!lost || years.some((tick) => tick.textX !== null)) return placed;
+  lost.textX = Math.max(0, width - span(lost.label));
+  for (const tick of placed) {
+    if (tick !== lost && tick.textX !== null && tick.textX + span(tick.label) + air > lost.textX) tick.textX = null;
+  }
+  return placed;
 }
 
 /** Ticks at least `minGap` px apart on `width` px: every month, else the Januaries, else every n-th of those. */

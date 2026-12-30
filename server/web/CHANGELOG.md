@@ -293,13 +293,14 @@
 
 - Stats: the exercise charts end today, as the range line says, so the rest of this week adds no month or year (a
   4W range of 7–30 Dec 2026 no longer ends in 2027), and a month name that would run past the chart's right edge is
-  left out (390 px: no `202`); a range with fewer than two month starts (4W) names its Mondays instead (`7 DEC`,
-  `14`, …) (walk F12).
+  left out, its grid line kept (390 px: no `202`), except the only year label, which then ends at the right edge; a
+  range with fewer than two month starts (4W) names its Mondays instead (`7 DEC`, `14`, …, and `2027` for the first
+  Monday of a new year) (walk F12). `placeLabels` and `weekTicks` in `SbPointChart/layout.ts`.
 - FIRST ACCOUNT checks every field as the server does before sending and says each empty or wrong one at once
   (`Enter a user name`, …), not one per try after the setup token; the rules show under USER NAME and PASSWORD from
   the start (walk F19).
-- Session detail: the selected set's fade spans its whole row, HIDE included, and its set button draws no hover tint
-  or line of its own (walk F20).
+- Session detail: the selected set's fade spans its whole row, HIDE included; its set button keeps the state layer
+  (the accent focus ring) but draws no hover tint or line of its own, which would stop at HIDE (walk F20).
 - A test reads the board's copy table and checks that SEND TEST, STOP TEST and the rest alarm lines say the board's
   words (walk F16).
 

@@ -218,7 +218,7 @@ a wide bar keeps the song room for the widest on one line), `onTriggerClick`, `n
 `disc`, `song`, `title`, `description`, `notice`, `trigger`, `volume`, `segments`, `value`, `more` (⋯), `menu`, `item`,
 `menu-volume`, `measure` (every trigger button and status line drawn hidden, for its width; `data-label` names each
 button), `status-text` (a status line in it); `playing` (`data-playing`), `progress` (`data-progress`: the ring's share, 0 to 1), `glyph-only`
-(`data-glyph-only`: a phone's trigger button), `failed` (`data-failed`), `lit` (`data-lit`: a volume segment),
+(`data-glyph-only`: a trigger button drawn as its glyph alone, named by its label, at any width), `failed` (`data-failed`), `lit` (`data-lit`: a volume segment),
 `live` (`data-live`: volume can be set), `tone` (`data-tone`: the second line's colour role). Icons `previous`,
 `next`, `pause`, `music`, `bolt`, `volume`.
 

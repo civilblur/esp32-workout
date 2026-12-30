@@ -295,8 +295,8 @@ function SetList({ group, selectedId, phone, onSelect, onToggle }: ListProps) {
           const value = setDetail(group.exercise, set);
           const selected = set.id === selectedId;
           const mark = selected ? 'border-sb-accent' : 'border-transparent';
-          // The selected row's fade spans the whole row, its HIDE column too (walk F20); its set button draws no hover
-          // tint or line of its own, which would stop at HIDE.
+          // The selected row's fade spans the whole row, its HIDE column too (walk F20); its set button keeps the
+          // state layer (the focus ring) but draws no hover tint or line of its own, which would stop at HIDE.
           const fade = selected && !phone ? 'bg-(image:--sb-gradient-accent-fade)' : '';
           return (
             <li key={set.id} data-selected={selected || undefined} className={`flex items-stretch border-t border-sb-outline ${fade}`}>
@@ -309,7 +309,7 @@ function SetList({ group, selectedId, phone, onSelect, onToggle }: ListProps) {
                 aria-current={selected || undefined}
                 aria-disabled={set.hidden || undefined}
                 onClick={() => !set.hidden && onSelect(set.id)}
-                className={`flex min-h-14 min-w-0 grow items-center gap-sb-sm text-start ${phone ? 'pe-sb-md' : 'border-s-2 ps-sb-sm'} ${phone ? '' : `pe-sb-xs ${mark}`} ${set.hidden ? 'text-sb-description' : selected && !phone ? '' : 'sb-state-layer sb-state-line'}`}
+                className={`flex min-h-14 min-w-0 grow items-center gap-sb-sm text-start ${phone ? 'pe-sb-md' : 'border-s-2 ps-sb-sm'} ${phone ? '' : `pe-sb-xs ${mark}`} ${set.hidden ? 'text-sb-description' : selected && !phone ? 'sb-state-layer hover:before:bg-transparent' : 'sb-state-layer sb-state-line'}`}
               >
                 <SbText variant="label" tone="inherit" className="w-16 flex-none">
                   {copy.session.setExtra(set.setNo)}
