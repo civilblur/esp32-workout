@@ -96,6 +96,8 @@ export function useSessionModel(route: SessionRoute): SessionModel {
   useRedrawAt(running?.endsAtMs);
 
   const [tappedId, setTappedId] = useState<string | null>(null);
+  /** The row was kept by an UNDO, not a tap: once its sets are done again the page moves on (F10). */
+  const [keptByUndo, setKeptByUndo] = useState(false);
   /** Typed on the form, by exercise; kept while the page is open. */
   const [typed, setTyped] = useState<ReadonlyMap<string, SessionForm>>(new Map());
   // The refs answer a second tap before React has drawn the first; the states draw LOG SET's availability.
@@ -169,6 +171,12 @@ export function useSessionModel(route: SessionRoute): SessionModel {
       reps: form.reps,
     };
     const planned = planLogSet(snapshot, request, serverNow());
+    // This set ends the row again after an UNDO: on to the next exercise with sets left, as after any last set. Let go
+    // now, not once it is stored: the row must not show as selected past its plan in between.
+    if (keptByUndo && row.exercise.id === tappedId && row.done + 1 >= row.sets) {
+      setTappedId(null);
+      setKeptByUndo(false);
+    }
     write([...(planned.session ? [planned.session] : []), planned.set], () => {
       holding.current = true;
       setHeld(true);
@@ -186,8 +194,13 @@ export function useSessionModel(route: SessionRoute): SessionModel {
   };
 
   const undo = () => {
-    if (!ready || !lastSet || writing.current) return;
-    write([{ id: lastSet.id, kind: 'set', patch: {}, hidden: true }]);
+    if (!ready || !row || !lastSet || writing.current) return;
+    const exerciseId = row.exercise.id;
+    write([{ id: lastSet.id, kind: 'set', patch: {}, hidden: true }], () => {
+      // The row stays selected for the set that takes the undone one's place.
+      setTappedId(exerciseId);
+      setKeptByUndo(true);
+    });
   };
 
   const setVariant = (index: number) => {
@@ -221,7 +234,10 @@ export function useSessionModel(route: SessionRoute): SessionModel {
     addRestMinute,
     undo,
     setVariant,
-    select: (index) => setTappedId(rows[index]?.exercise.id ?? null),
+    select: (index) => {
+      setTappedId(rows[index]?.exercise.id ?? null);
+      setKeptByUndo(false);
+    },
     pin: () => {
       setTappedId(row?.exercise.id ?? null);
       return () => setTappedId(tappedId);

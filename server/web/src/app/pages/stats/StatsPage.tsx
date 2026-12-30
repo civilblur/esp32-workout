@@ -1,12 +1,26 @@
 /**
  * The stats (`WebStats.dc.html`): one range for the page, then the exercises, the muscle groups, consistency and the
- * session log. The numbers come from the server's stats; the routines behind them and the log from the replica.
+ * session log. The numbers come from the server's stats; the routines behind them and the log from the replica. When
+ * the stats can't be read (offline), the same numbers are worked out from the replica (F04).
  */
 import { useEffect, useState } from 'react';
 
-import type { MuscleGroupsReply, StatsRange, TrainingDaysReply } from '../../../api/types';
+import type {
+  ExerciseSeriesReply,
+  MuscleGroupsReply,
+  StatsQuery,
+  StatsRange,
+  TrainingDaysReply,
+} from '../../../api/types';
 import { SbBox, SbCard, SbPage, SbSegmented, SbText, useSbWidth } from '../../../ds';
 import { addDays, localDay, weekStart } from '../../../model/days';
+import {
+  localExerciseList,
+  localExerciseSeries,
+  localMuscleGroups,
+  localTrainingDays,
+} from '../../../model/localStats';
+import type { Snapshot } from '../../../model/replica';
 import { useReplica } from '../../../model/ReplicaProvider';
 import { useApi, useNow } from '../../context';
 import { copy } from '../../copy';
@@ -32,9 +46,38 @@ interface Stats {
   exercises: ExerciseStats[];
 }
 
+/** The page's stats of the replies (the server's or the replica's), for `query`. */
+function assemble(
+  snapshot: Snapshot,
+  query: StatsQuery,
+  days: TrainingDaysReply,
+  muscles: MuscleGroupsReply,
+  series: ExerciseSeriesReply[],
+): Stats {
+  const { range, today } = query;
+  const exercises = exerciseOrder(snapshot, series).flatMap((one) => {
+    const equipment = snapshot.exercises.find((held) => held.id === one.exercise_id)?.equipment ?? null;
+    const card = exerciseCard(one, equipment);
+    return card ? [{ series: one, card }] : [];
+  });
+  // The range itself is one week shorter than what is counted, which for ALL is the reply's own.
+  const counted = trainingWeeks(days, range, today);
+  const firstWeek = counted[range === 'all' ? 0 : 1]?.start ?? weekStart(today);
+  return { range, today, firstWeek, days, muscles, exercises };
+}
+
+/** The same stats worked out from the replica, its pending writes too (F04). */
+function localStats(snapshot: Snapshot, query: StatsQuery): Stats {
+  const weeks = { ...query, range: weeksRange[query.range] };
+  const series = localExerciseList(snapshot, query)
+    .exercises.filter((entry) => entry.sessions > 0)
+    .flatMap((entry) => localExerciseSeries(snapshot, entry.exercise_id, query) ?? []);
+  return assemble(snapshot, query, localTrainingDays(snapshot, weeks), localMuscleGroups(snapshot, weeks), series);
+}
+
 /**
- * Asked again with each new range and each exchange of the replica. Until the new answer is in, and after a failed
- * read, what was shown stays.
+ * Asked again with each new range and each exchange of the replica. Until the new answer is in what was shown stays;
+ * after a failed read the replica's own stats are shown.
  */
 function useStats(range: StatsRange) {
   const api = useApi();
@@ -62,16 +105,15 @@ function useStats(range: StatsRange) {
           .filter((entry) => entry.sessions > 0)
           .map((entry) => api.exerciseSeries(entry.exercise_id, query)),
       );
-      const snapshot = replica.snapshot();
-      const exercises = exerciseOrder(snapshot, series).flatMap((one) => {
-        const equipment = snapshot.exercises.find((held) => held.id === one.exercise_id)?.equipment ?? null;
-        const card = exerciseCard(one, equipment);
-        return card ? [{ series: one, card }] : [];
-      });
-      // The range itself is one week shorter than what is counted, which for ALL is the reply's own.
-      const counted = trainingWeeks(days, range, query.today);
-      const firstWeek = counted[range === 'all' ? 0 : 1]?.start ?? weekStart(query.today);
-      return { range, today: query.today, firstWeek, days, muscles, exercises };
+      return assemble(replica.snapshot(), query, days, muscles, series);
+    };
+    /** The replica's own numbers, for the snapshot and the day they are worked out for. */
+    const showLocal = () => {
+      askedOf = replica.snapshot();
+      askedOn = localDay(now());
+      // Before the replica holds anything an empty page would read as an empty history.
+      const stats = replica.loaded() ? localStats(askedOf, { range, today: askedOn }) : null;
+      setState((held) => ({ stats: stats ?? held.stats, failed: true }));
     };
     const ask = () => {
       const turn = ++asked;
@@ -85,14 +127,19 @@ function useStats(range: StatsRange) {
         () => {
           if (turn !== asked) return;
           failed = true;
-          setState((held) => ({ stats: held.stats, failed: true }));
+          showLocal();
         },
       );
     };
     ask();
-    // An exchange that brought nothing changes no number; after a failure or on a new day it asks all the same.
+    // An exchange that brought nothing changes no number; after a failure or on a new day it asks all the same. Failed
+    // with the replica offline, the server is asked again once it answers the replica, and meanwhile the replica's
+    // numbers are worked out again only when it changes (review M7), not on every probe.
     const stop = replica.subscribeExchanges(() => {
-      if (failed || replica.snapshot() !== askedOf || localDay(now()) !== askedOn) ask();
+      const changed = replica.snapshot() !== askedOf || localDay(now()) !== askedOn;
+      if (failed && replica.offline()) {
+        if (changed) showLocal();
+      } else if (failed || changed) ask();
     });
     return () => {
       // No answer lands after this.

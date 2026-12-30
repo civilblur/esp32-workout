@@ -61,6 +61,40 @@ test('loads page by page until more is false', async () => {
   expect(ids(replica)).toEqual(['1', '2', '3']);
 });
 
+test('a whole pull that fails part way goes on from its last page, not from 0 (R1)', async () => {
+  const gone = new ApiError(0, 'offline', 'slow link');
+  const { api, changes } = fakeApi([
+    page([plate('1', 1)], true),
+    page([plate('2', 2)], true),
+    gone,
+    page([plate('3', 3)]),
+  ]);
+  const replica = new Replica(api);
+  await expect(replica.load()).rejects.toBe(gone);
+  await replica.refresh();
+  expect(changes.mock.calls).toEqual([
+    [0, 500],
+    [1, 500],
+    [2, 500],
+    [2, 500],
+  ]);
+  expect(ids(replica)).toEqual(['1', '2', '3']);
+});
+
+test('a resumed pull whose next page is of another database starts over', async () => {
+  const { api, changes } = fakeApi([
+    page([plate('1', 1)], true),
+    new ApiError(0, 'offline', 'slow link'),
+    page([plate('9', 9)], false, DB_B),
+    page([plate('7', 7)], false, DB_B),
+  ]);
+  const replica = new Replica(api);
+  await replica.load().catch(() => {});
+  await replica.refresh();
+  expect(changes.mock.calls.map(([since]) => since)).toEqual([0, 1, 1, 0]);
+  expect(ids(replica)).toEqual(['7']);
+});
+
 test('refresh goes on from the cursor and keeps the newer version', async () => {
   const { api, changes } = fakeApi(
     [page([plate('1', 5, 3)]), page([plate('1', 4, 9), plate('2', 6)]), page([], false, DB_A, 6)],

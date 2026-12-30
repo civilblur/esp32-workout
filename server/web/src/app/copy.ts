@@ -287,6 +287,8 @@ export const copy = {
     restLonger: 'Rest 15 seconds longer',
     /** Under DEFAULT REST: a routine row keeps its own rest (design "Rest timer"). */
     restHelp: 'New routine rows start with this. Routines that already have this exercise keep their own rest.',
+    /** Under a typed rest: the phone's number pad has no ":". */
+    restTyped: 'Plain digits are seconds',
     note: 'NOTE',
     notePlaceholder: 'Your own reminder, e.g. seat at 4',
     steps: 'STEPS',
@@ -846,10 +848,20 @@ export const copy = {
   banner: {
     offline: "Can't reach the server.",
     waiting: (n: number) => `Can't reach the server. ${n} waiting on this browser.`,
+    /** Over plain HTTP no worker keeps the app: a reload without the server would not open it again (F03). */
+    waitingKeepOpen: (n: number) =>
+      `Offline: ${n} ${n === 1 ? 'change' : 'changes'} waiting. Keep this page open until ${n === 1 ? 'it is' : 'they are'} sent.`,
     refused: (n: number) => `${n} refused by the server, kept on this browser.`,
     retry: 'RETRY',
   },
   stale: 'This changed elsewhere since you opened it. Your changes are kept: SAVE again to replace it.',
+  /** The same, naming what the other side set (`WEEKLY TARGET (DAYS) is now 7`, F17). */
+  staleNow: (...changes: string[]) =>
+    `This changed elsewhere since you opened it: ${changes.join(', ')}. Your changes are kept: SAVE again to replace it.`,
+  /** One field the other side set, for `staleNow`. */
+  isNow: (field: string, value: string) => `${field} is now ${value}`,
+  /** An editor's SAVE with the server gone: the draft stays and is saved once the server answers (F08). */
+  saveOffline: 'Not saved: offline. Keep this page open and it will save when the server is back.',
   unsaved: 'Unsaved changes',
   save: 'SAVE',
   notFound: 'No such page',

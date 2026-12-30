@@ -13,7 +13,7 @@ import type { HaStatusReply } from '../../../api/types';
 import { useHaApi, useNow } from '../../context';
 import { copy } from '../../copy';
 import { formatTime } from '../../dates';
-import { OfflineNotice, Warning } from '../../ServerBanner';
+import { OfflineNotice, useServerBack, useServerOffline, Warning } from '../../ServerBanner';
 import { codeOf } from './failureText';
 import { canRetry, codeLine, envRefusal, loginLine, type LoginLine } from './haText';
 import type { HaStatusState } from '../../haStatus';
@@ -67,6 +67,9 @@ export function HaLogin({ state }: { state: HaStatusState }) {
   const [logoutProblem, setLogoutProblem] = useState<string | null>(null);
   const [retrying, setRetrying] = useState(false);
   const [retryProblem, setRetryProblem] = useState<string | null>(null);
+  // While the server is gone the page's banner says so once; back, the status is read again (UX review of wave A).
+  const serverGone = useServerOffline();
+  useServerBack(() => void state.reload());
   /** When the last TRY AGAIN ended: said under the button while Home Assistant is still away. */
   const [triedAt, setTriedAt] = useState<number | null>(null);
   // Said only while nothing changed since: connected, logged out or another env_error is another story (forgotten while
@@ -80,7 +83,7 @@ export function HaLogin({ state }: { state: HaStatusState }) {
   }
 
   // The status never came: say so, with RETRY; nothing else can be shown.
-  if (!reply) return state.failed ? <OfflineNotice onRetry={() => void state.reload()} /> : null;
+  if (!reply) return state.failed && !serverGone ? <OfflineNotice onRetry={() => void state.reload()} /> : null;
 
   const formUrl = urlTyped || !reply.from_env ? url : (reply.url ?? '');
 
@@ -179,7 +182,7 @@ export function HaLogin({ state }: { state: HaStatusState }) {
 
   const loggedIn = reply.status !== 'logged_out';
   // A read after the last answer failed: what is shown may be old, so say so above it.
-  const stale = state.failed && <OfflineNotice onRetry={() => void state.reload()} />;
+  const stale = state.failed && !serverGone && <OfflineNotice onRetry={() => void state.reload()} />;
 
   if (step === 'code') {
     return (

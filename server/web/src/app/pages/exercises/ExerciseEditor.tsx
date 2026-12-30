@@ -2,6 +2,7 @@
 import { SbBox, SbButton, SbCard, SbDivider, SbField, SbStepper, SbText } from '../../../ds';
 import type { Exercise } from '../../../model/records';
 import type { Snapshot } from '../../../model/replica';
+import { formatRest, parseRest } from '../../../model/restTime';
 import { copy } from '../../copy';
 import { Warning } from '../../ServerBanner';
 import { renameExercise, usedIn, type ExerciseDraft, type validateExercise } from './exerciseDraft';
@@ -9,7 +10,6 @@ import { EquipmentField, Group, MuscleFields, NoteField, PictureField, StepsFiel
 
 const words = copy.exercises;
 
-const mmss = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 
 interface EditorProps {
   snapshot: Snapshot;
@@ -59,7 +59,10 @@ function Form({ snapshot, draft, record, errors, problem, onChange, onDelete, wi
         min={0}
         max={600}
         step={15}
-        format={mmss}
+        format={formatRest}
+        parse={parseRest}
+        inputMode="numeric"
+        entryHint={words.restTyped}
         size={wide ? 'md' : 'lg'}
         lessLabel={words.restShorter}
         moreLabel={words.restLonger}

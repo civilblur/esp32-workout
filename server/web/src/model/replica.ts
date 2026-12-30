@@ -4,7 +4,7 @@
  * exercise, a routine, equipment or settings goes to the server first and the replica takes the stored version.
  */
 import { ApiError, type ApiClient } from '../api/client';
-import type { PulledRecord, WebWrite, WriteReply } from '../api/types';
+import type { ChangesPage, PulledRecord, WebWrite, WriteReply } from '../api/types';
 import { memoryStore, type LocalStore, type PendingWrite } from './localStore';
 import {
   defaultSettings,
@@ -138,6 +138,10 @@ export class Replica {
   private unanswered = false;
   private failedLoad = false;
   private readonly exchangeListeners = new Set<() => void>();
+  /** How far a whole pull came before it failed, for the next one to go on from (same epoch, same database). */
+  private partial: { at: number; dbId: string; records: Map<string, PulledRecord>; next: number } | null = null;
+  /** A refresh asked for and not begun yet: another ask joins it, so a server that hangs gets no queue of them (I1). */
+  private queuedRefresh: Promise<void> | null = null;
   /** Counts the clears: what was asked for before the last one no longer lands. */
   private epoch = 0;
   /** From a `clear` to the next `load` or `restore`: nothing is pulled, taken or written to the cache. */
@@ -190,10 +194,16 @@ export class Replica {
     });
   }
 
-  /** What changed since the last pull. */
+  /** What changed since the last pull. One asked for while another waits its turn is that one. */
   refresh(): Promise<void> {
+    if (this.queuedRefresh !== null) return this.queuedRefresh;
     const at = this.epoch;
-    return this.inTurn(at, () => this.pullNew(at));
+    const queued = this.inTurn(at, () => {
+      if (this.queuedRefresh === queued) this.queuedRefresh = null;
+      return this.pullNew(at);
+    });
+    this.queuedRefresh = queued;
+    return queued;
   }
 
   /**
@@ -204,6 +214,8 @@ export class Replica {
   clear(): Promise<boolean> {
     this.epoch += 1;
     this.closed = true;
+    this.queuedRefresh = null;
+    this.partial = null;
     this.records = new Map();
     this.cursor = 0;
     this.dbId = null;
@@ -432,24 +444,31 @@ export class Replica {
 
   private async pullAll(at: number): Promise<void> {
     while (at === this.epoch && !this.closed) {
-      const records = new Map<string, PulledRecord>();
-      let page = await this.api.changes(0, PAGE);
-      const dbId = page.db_id;
-      this.apply(records, page.records);
-      await this.keep(at, page.records, 0, page.next, dbId);
-      while (at === this.epoch && page.more && page.db_id === dbId) {
-        const from = page.next;
+      // A whole pull that failed part way (a slow or flaky first sync) goes on from its last page, not from 0 (R1).
+      const resumed = this.partial?.at === at ? this.partial : null;
+      this.partial = null;
+      const records = resumed?.records ?? new Map<string, PulledRecord>();
+      let dbId = resumed?.dbId ?? null;
+      let from = resumed?.next ?? 0;
+      let page: ChangesPage;
+      do {
         page = await this.api.changes(from, PAGE);
-        this.apply(records, page.records);
+        if (at !== this.epoch) return;
+        const db = (dbId ??= page.db_id);
         // One of another database came from this one's cursor: it is not the whole of anything.
-        if (page.db_id === dbId) await this.keep(at, page.records, from, page.next, dbId);
-      }
+        if (page.db_id !== db) break;
+        this.apply(records, page.records);
+        await this.keep(at, page.records, from, page.next, db);
+        from = page.next;
+        this.partial = { at, dbId: db, records, next: from };
+      } while (at === this.epoch && page.more);
+      this.partial = null;
       if (at !== this.epoch) return;
       // A backup restored between two pages: start over.
       if (page.db_id !== dbId) continue;
       this.records = records;
       this.cursor = page.next;
-      this.dbId = dbId;
+      this.dbId = page.db_id;
       this.changed();
       return;
     }

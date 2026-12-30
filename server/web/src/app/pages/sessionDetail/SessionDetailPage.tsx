@@ -149,6 +149,7 @@ export function SessionDetailPage({ id }: { id: string }) {
     name,
     set: open,
     exercise: group?.exercise,
+    number: group?.numberOf.get(open.id) ?? open.setNo,
     draft: draft ?? { weightG: open.weightG, reps: open.reps },
     onChange: change,
     dirty,
@@ -253,7 +254,7 @@ export function SessionDetailPage({ id }: { id: string }) {
         {editor && (
           <>
             <SbText variant="label" tone="accent">
-              {copy.session.setExtra(editor.set.setNo)}
+              {copy.session.setExtra(editor.number)}
             </SbText>
             <SetFields {...editor} />
           </>
@@ -292,6 +293,7 @@ function SetList({ group, selectedId, phone, onSelect, onToggle }: ListProps) {
       </SbBox>
       <ul>
         {group.sets.map((set) => {
+          const number = group.numberOf.get(set.id) ?? set.setNo;
           const value = setDetail(group.exercise, set);
           const selected = set.id === selectedId;
           const mark = selected ? 'border-sb-accent' : 'border-transparent';
@@ -304,7 +306,7 @@ function SetList({ group, selectedId, phone, onSelect, onToggle }: ListProps) {
                 type="button"
                 data-row={set.id}
                 aria-label={
-                  set.hidden ? words.hiddenSet(set.setNo, name, value) : words.correct(set.setNo, name, value)
+                  set.hidden ? words.hiddenSet(number, name, value) : words.correct(number, name, value)
                 }
                 aria-current={selected || undefined}
                 aria-disabled={set.hidden || undefined}
@@ -312,7 +314,7 @@ function SetList({ group, selectedId, phone, onSelect, onToggle }: ListProps) {
                 className={`flex min-h-14 min-w-0 grow items-center gap-sb-sm text-start ${phone ? 'pe-sb-md' : 'border-s-2 ps-sb-sm'} ${phone ? '' : `pe-sb-xs ${mark}`} ${set.hidden ? 'text-sb-description' : selected && !phone ? 'sb-state-layer hover:before:bg-transparent' : 'sb-state-layer sb-state-line'}`}
               >
                 <SbText variant="label" tone="inherit" className="w-16 flex-none">
-                  {copy.session.setExtra(set.setNo)}
+                  {copy.session.setExtra(number)}
                 </SbText>
                 <SbText variant="body" tone="inherit" className="min-w-0 grow tabular-nums">
                   {value}
@@ -323,7 +325,7 @@ function SetList({ group, selectedId, phone, onSelect, onToggle }: ListProps) {
               <SbButton
                 variant="ghost"
                 label={set.hidden ? copy.stats.unhide : copy.stats.hide}
-                ariaLabel={set.hidden ? words.unhideSet(set.setNo, name) : words.hideSet(set.setNo, name)}
+                ariaLabel={set.hidden ? words.unhideSet(number, name) : words.hideSet(number, name)}
                 onClick={() => onToggle(set)}
                 className="min-h-14 min-w-20 flex-none justify-end pe-0"
               />

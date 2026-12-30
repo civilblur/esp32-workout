@@ -10,6 +10,7 @@ import { SbBox, SbPage, SbSegmented, SbText, useSbWidth } from '../../../ds';
 import { useOutboxState, useQuickRefresh } from '../../../model/ReplicaProvider';
 import { copy } from '../../copy';
 import { hrefOf } from '../../router';
+import { ServerBanner } from '../../ServerBanner';
 import { DumbbellLayer } from './DumbbellLayer';
 import { HowToLayer } from './HowToLayer';
 import { SessionForm, type SessionLayer } from './SessionForm';
@@ -74,7 +75,8 @@ export function SessionPage({ route }: { route: SessionRoute }) {
     >
       {wide ? (
         // Two columns at every wide width, the rail's included: the form never wraps under the list (R5).
-        <div data-layout="columns" className="grid grid-cols-[minmax(16rem,22rem)_minmax(0,1fr)] items-stretch gap-sb-xl">
+        // The form as high as its content and stuck under the header, so LOG SET stays in view beside a long list.
+        <div data-layout="columns" className="grid grid-cols-[minmax(16rem,22rem)_minmax(0,1fr)] items-start gap-sb-xl">
           <SessionList rows={model.rows} selected={model.selected} onSelect={model.select} wide />
           <SessionForm {...formProps} wide />
         </div>
@@ -83,6 +85,7 @@ export function SessionPage({ route }: { route: SessionRoute }) {
           {...formProps}
           wide={false}
           list={<SessionList rows={model.rows} selected={model.selected} onSelect={model.select} wide={false} />}
+          banner={<ServerBanner placement="top" />}
         />
       )}
       {exercise && model.form && (

@@ -160,12 +160,12 @@ describe('the session detail page', () => {
 
   it("a dumbbell exercise's weight reads per dumbbell, as Stats' KG EACH (walk F14)", async () => {
     const rows = named('Bent-over rows').id;
-    const dumbbellSet = record('d'.repeat(32), 'set', { ...setData(3, 17_500, 12), exercise_id: rows });
+    const dumbbellSet = record('d'.repeat(32), 'set', { ...setData(1, 17_500, 12), exercise_id: rows });
     const { user } = await open(PATH, 1280, memoryStore(), [dumbbellSet]);
     const value = words.setDetailEach('17.5', 12);
     expect(value).toBe('17.5 kg each × 12');
-    await user.click(button(words.correct(3, 'Bent-over rows', value)));
-    expect(screen.getByText(words.loggedAt(value, '07:33'))).toBeInTheDocument();
+    await user.click(button(words.correct(1, 'Bent-over rows', value)));
+    expect(screen.getByText(words.loggedAt(value, '07:31'))).toBeInTheDocument();
     expect(screen.getByRole('spinbutton', { name: words.weightEach })).toBeInTheDocument();
     // A barbell's stays as it was.
     expect(button(correctSecond)).toBeInTheDocument();

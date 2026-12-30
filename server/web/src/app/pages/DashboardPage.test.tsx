@@ -384,18 +384,57 @@ test('the server gone: the banner alone says so', async () => {
   expect(screen.getAllByRole('alert')).toHaveLength(1);
 });
 
-test('the numbers are asked again with each refresh, and a failed one keeps them', async () => {
+test("the numbers are asked again with each refresh, and a failed one shows the replica's own", async () => {
   const trainingDays = vi
     .fn<ApiClient['trainingDays']>()
     .mockResolvedValueOnce(reply(week('2026-12-21', ['2026-12-21'])))
     .mockResolvedValueOnce(reply(week('2026-12-21', ['2026-12-21', '2026-12-22'])))
     .mockRejectedValue(new ApiError(503, 'busy', 'no'));
-  const { replica } = await open({ api: { trainingDays } });
+  const { replica } = await open({ records: [...seedRecords, ...session21Dec()], api: { trainingDays } });
   await act(() => replica.refresh());
   expect(block('THIS WEEK')).toHaveTextContent('2 / 2');
   await act(() => replica.refresh());
+  // The replica holds one training day this week.
+  expect(block('THIS WEEK')).toHaveTextContent('1 / 2');
+});
+
+test('offline, THIS WEEK and TRAINING DAYS come from the replica, its waiting sets too (F04)', async () => {
+  const gone = new ApiError(0, 'offline', 'no');
+  const changes = vi
+    .fn<ApiClient['changes']>()
+    .mockResolvedValueOnce({ records: [...seedRecords, ...session21Dec()], next: 9999, more: false, db_id: 'd' })
+    .mockRejectedValue(gone);
+  // A set logged today on this browser, not sent yet.
+  const store = memoryStore();
+  const today = sessionAt(NOON_23_DEC - 60_000, { n: 50 });
+  await store.mergePending(
+    today.map((record) => ({ id: record.id, kind: record.kind as 'set' | 'session', patch: record.data })),
+    NOON_23_DEC,
+  );
+  const { replica } = await open({
+    store,
+    api: { changes, trainingDays: () => Promise.reject(gone), writeRecords: () => Promise.reject(gone) },
+  });
+  await act(() => replica.refresh().catch(() => {}));
+  expect(replica.offline()).toBe(true);
   expect(block('THIS WEEK')).toHaveTextContent('2 / 2');
-  expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  const trained = block('TRAINING DAYS').querySelectorAll('[data-state="current"], [data-state="done"]');
+  expect(trained).toHaveLength(2);
+});
+
+test('offline, TRAINING DAYS is not asked again on every probe, and again once the server answers (review M7)', async () => {
+  const gone = () => Promise.reject(new ApiError(0, 'offline', 'no'));
+  const trainingDays = vi.fn<ApiClient['trainingDays']>(gone);
+  const { api, replica } = await open({ api: { trainingDays } });
+  expect(trainingDays).toHaveBeenCalledTimes(1);
+  const changes = api.changes;
+  api.changes = gone;
+  for (let probe = 0; probe < 5; probe++) await act(() => replica.refresh().catch(() => {}));
+  expect(replica.offline()).toBe(true);
+  expect(trainingDays).toHaveBeenCalledTimes(1);
+  api.changes = changes;
+  await act(() => replica.refresh());
+  expect(trainingDays).toHaveBeenCalledTimes(2);
 });
 
 test('wide: the OTHER ROUTINE chevron does not run past the content column', async () => {
