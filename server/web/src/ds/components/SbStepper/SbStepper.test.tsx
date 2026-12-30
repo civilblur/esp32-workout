@@ -1,9 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { render, screen } from '@testing-library/react';
+import { act, fireEvent, render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { useState } from 'react';
-import { SbStepper, type SbStepperProps } from './SbStepper';
+import { SB_STEPPER_HOLD_MS, SB_STEPPER_REPEAT_MS, SbStepper, type SbStepperProps } from './SbStepper';
 
 const words = { label: 'Weekly target', lessLabel: 'Less', moreLabel: 'More' };
 
@@ -189,4 +189,207 @@ test('stepTo: a press and an arrow go where it says, and a way with nowhere to g
   expect(onValueChange).toHaveBeenLastCalledWith(2250);
   await userEvent.keyboard('{ArrowDown}');
   expect(less).toHaveAttribute('aria-disabled', 'true');
+});
+
+describe('a held button repeats as the board does', () => {
+  beforeEach(() => vi.useFakeTimers());
+  afterEach(() => vi.useRealTimers());
+
+  test('one step at the long press, then one every 150 ms; the release steps no more', () => {
+    const onValueChange = vi.fn();
+    render(<Held initial={0} min={0} max={100} onValueChange={onValueChange} />);
+    const more = screen.getByRole('button', { name: 'More' });
+    fireEvent.pointerDown(more, { button: 0, pointerType: 'touch' });
+    act(() => vi.advanceTimersByTime(SB_STEPPER_HOLD_MS - 1));
+    expect(onValueChange).not.toHaveBeenCalled();
+    act(() => vi.advanceTimersByTime(1));
+    expect(onValueChange).toHaveBeenLastCalledWith(1);
+    act(() => vi.advanceTimersByTime(3 * SB_STEPPER_REPEAT_MS));
+    expect(onValueChange).toHaveBeenLastCalledWith(4);
+    fireEvent.pointerUp(more);
+    fireEvent.click(more);
+    act(() => vi.advanceTimersByTime(10 * SB_STEPPER_REPEAT_MS));
+    expect(onValueChange).toHaveBeenCalledTimes(4);
+    expect(screen.getByRole('spinbutton')).toHaveAttribute('aria-valuenow', '4');
+  });
+
+  test('a short tap steps once, and a held one stops at the bound', () => {
+    const onValueChange = vi.fn();
+    render(<Held initial={5} min={0} max={6} onValueChange={onValueChange} />);
+    const more = screen.getByRole('button', { name: 'More' });
+    fireEvent.pointerDown(more, { button: 0 });
+    fireEvent.pointerUp(more);
+    fireEvent.click(more);
+    expect(onValueChange).toHaveBeenCalledTimes(1);
+    expect(onValueChange).toHaveBeenLastCalledWith(6);
+    const less = screen.getByRole('button', { name: 'Less' });
+    fireEvent.pointerDown(less, { button: 0 });
+    act(() => vi.advanceTimersByTime(SB_STEPPER_HOLD_MS + 20 * SB_STEPPER_REPEAT_MS));
+    expect(onValueChange).toHaveBeenLastCalledWith(0);
+    expect(onValueChange).toHaveBeenCalledTimes(7);
+  });
+
+  test('a finger sliding off or a cancelled touch stops the repeat', () => {
+    const onValueChange = vi.fn();
+    render(<Held initial={0} min={0} max={100} onValueChange={onValueChange} />);
+    const more = screen.getByRole('button', { name: 'More' });
+    fireEvent.pointerDown(more, { button: 0 });
+    act(() => vi.advanceTimersByTime(SB_STEPPER_HOLD_MS));
+    fireEvent.pointerLeave(more);
+    act(() => vi.advanceTimersByTime(5 * SB_STEPPER_REPEAT_MS));
+    expect(onValueChange).toHaveBeenCalledTimes(1);
+    fireEvent.pointerDown(more, { button: 0 });
+    fireEvent.pointerCancel(more);
+    act(() => vi.advanceTimersByTime(SB_STEPPER_HOLD_MS + 5 * SB_STEPPER_REPEAT_MS));
+    expect(onValueChange).toHaveBeenCalledTimes(1);
+  });
+  test('after a hold the pointer left, Enter on the button still steps (review M3)', () => {
+    const onValueChange = vi.fn();
+    render(<Held initial={0} min={0} max={100} onValueChange={onValueChange} />);
+    const more = screen.getByRole('button', { name: 'More' });
+    fireEvent.pointerDown(more, { button: 0 });
+    act(() => vi.advanceTimersByTime(SB_STEPPER_HOLD_MS));
+    fireEvent.pointerLeave(more);
+    expect(onValueChange).toHaveBeenLastCalledWith(1);
+    // A key's click: keydown, then the click the browser makes of it.
+    fireEvent.keyDown(more, { key: 'Enter' });
+    fireEvent.click(more);
+    expect(onValueChange).toHaveBeenLastCalledWith(2);
+  });
+
+  test('made unavailable mid-hold, it stops repeating (review M4)', () => {
+    const onValueChange = vi.fn();
+    const { rerender } = render(<Held initial={0} min={0} max={100} onValueChange={onValueChange} />);
+    const more = screen.getByRole('button', { name: 'More' });
+    fireEvent.pointerDown(more, { button: 0 });
+    act(() => vi.advanceTimersByTime(SB_STEPPER_HOLD_MS + 2 * SB_STEPPER_REPEAT_MS));
+    expect(onValueChange).toHaveBeenCalledTimes(3);
+    rerender(<Held initial={0} min={0} max={100} onValueChange={onValueChange} disabled />);
+    rerender(<Held initial={0} min={0} max={100} onValueChange={onValueChange} />);
+    act(() => vi.advanceTimersByTime(10 * SB_STEPPER_REPEAT_MS));
+    expect(onValueChange).toHaveBeenCalledTimes(3);
+  });
+});
+
+describe('a tap on the value types a number', () => {
+  test('while typed, a line says how to type it, then what it will be stored as (review M2)', async () => {
+    const onValueChange = vi.fn();
+    const rest = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+    render(
+      <Held
+        initial={90}
+        min={0}
+        max={600}
+        step={15}
+        format={rest}
+        parse={(text) => (/^\d+$/.test(text) ? Number(text) : null)}
+        entryHint="Plain digits are seconds"
+        onValueChange={onValueChange}
+      />,
+    );
+    await userEvent.click(screen.getByRole('spinbutton'));
+    const field = screen.getByRole('textbox', { name: 'Weekly target' });
+    // "1:30" is no number for this parse: the hint.
+    expect(field).toHaveAccessibleDescription('Plain digits are seconds');
+    await userEvent.keyboard('{Control>}a{/Control}130');
+    expect(field).toHaveAccessibleDescription('130 → 2:15');
+    await userEvent.keyboard('{Enter}');
+    expect(onValueChange).toHaveBeenLastCalledWith(135);
+    expect(screen.queryByText('130 → 2:15')).toBeNull();
+  });
+
+  test('a typed number stored as typed has no line', async () => {
+    render(<Held initial={3} min={1} max={7} />);
+    await userEvent.click(screen.getByRole('spinbutton'));
+    await userEvent.keyboard('{Control>}a{/Control}5');
+    expect(screen.getByRole('textbox')).not.toHaveAttribute('aria-describedby');
+    await userEvent.keyboard('{Control>}a{/Control}9');
+    expect(screen.getByRole('textbox')).toHaveAccessibleDescription('9 → 7');
+  });
+
+  test('a number keyboard opens with the value selected; Enter takes it', async () => {
+    const onValueChange = vi.fn();
+    render(<Held initial={3} min={1} max={7} onValueChange={onValueChange} />);
+    await userEvent.click(screen.getByRole('spinbutton'));
+    const field = screen.getByRole('textbox', { name: 'Weekly target' });
+    expect(field).toHaveFocus();
+    expect(field).toHaveAttribute('inputmode', 'numeric');
+    expect(field).toHaveValue('3');
+    await userEvent.keyboard('5{Enter}');
+    expect(onValueChange).toHaveBeenLastCalledWith(5);
+    expect(screen.getByRole('spinbutton')).toHaveFocus();
+    expect(screen.getByRole('spinbutton')).toHaveAttribute('aria-valuenow', '5');
+  });
+
+  test('a typed number is kept within the bounds and on the steps', async () => {
+    const onValueChange = vi.fn();
+    render(<Held initial={90} min={0} max={600} step={15} onValueChange={onValueChange} />);
+    const spin = () => screen.getByRole('spinbutton');
+    await userEvent.click(spin());
+    await userEvent.keyboard('{Control>}a{/Control}100{Enter}');
+    expect(onValueChange).toHaveBeenLastCalledWith(105);
+    await userEvent.click(spin());
+    await userEvent.keyboard('{Control>}a{/Control}9999{Enter}');
+    expect(onValueChange).toHaveBeenLastCalledWith(600);
+    await userEvent.click(spin());
+    await userEvent.keyboard('{Control>}a{/Control}-4{Enter}');
+    expect(onValueChange).toHaveBeenLastCalledWith(0);
+  });
+
+  test("parse reads the shown unit (kg for grams); no number or Escape leaves it; a blur takes it", async () => {
+    const onValueChange = vi.fn();
+    const kg = (g: number) => String(g / 1000);
+    const parse = (text: string) => (/^\d+([.,]\d+)?$/.test(text) ? Math.round(Number(text.replace(',', '.')) * 1000) : null);
+    render(
+      <>
+        <Held initial={0} min={0} max={500_000} step={250} format={kg} parse={parse} onValueChange={onValueChange} />
+        <button type="button">elsewhere</button>
+      </>,
+    );
+    const spin = () => screen.getByRole('spinbutton');
+    await userEvent.click(spin());
+    expect(screen.getByRole('textbox')).toHaveAttribute('inputmode', 'decimal');
+    await userEvent.keyboard('{Control>}a{/Control}80,1{Enter}');
+    expect(onValueChange).toHaveBeenLastCalledWith(80_000);
+    await userEvent.click(spin());
+    await userEvent.keyboard('{Control>}a{/Control}heavy{Enter}');
+    // No number: the field stays, marked, its text selected to be typed over; Escape leaves it.
+    expect(screen.getByRole('textbox')).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByRole('textbox')).toHaveFocus();
+    await userEvent.keyboard('{Escape}');
+    await userEvent.click(spin());
+    await userEvent.keyboard('{Control>}a{/Control}60{Escape}');
+    expect(onValueChange).toHaveBeenCalledTimes(1);
+    expect(spin()).toHaveAttribute('aria-valuenow', '80000');
+    await userEvent.click(spin());
+    await userEvent.keyboard('{Control>}a{/Control}17.5');
+    await userEvent.click(screen.getByRole('button', { name: 'elsewhere' }));
+    expect(onValueChange).toHaveBeenLastCalledWith(17_500);
+    expect(onValueChange).toHaveBeenCalledTimes(2);
+  });
+
+  test('Enter on the focused value opens it too; a disabled one does not open', async () => {
+    const { unmount } = render(<Held initial={3} min={1} max={7} />);
+    screen.getByRole('spinbutton').focus();
+    await userEvent.keyboard('{Enter}');
+    expect(screen.getByRole('textbox')).toHaveFocus();
+    unmount();
+    render(<SbStepper {...words} value={3} min={1} max={7} disabled onValueChange={() => {}} />);
+    await userEvent.click(screen.getByRole('spinbutton'));
+    expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
+  });
+});
+
+test('xl steps a long figure down so it stays between the buttons, typed too', async () => {
+  const kg = (g: number) => String(g / 1000);
+  const grams = (text: string) => Math.round(Number(text) * 1000);
+  render(<Held initial={80_500} min={0} max={500_000} step={250} size="xl" format={kg} parse={grams} />);
+  const type = () => screen.getByRole('spinbutton').querySelector('[data-component="SbText"]')!;
+  expect(type()).toHaveClass('text-sb-display-2xl');
+  await userEvent.click(screen.getByRole('spinbutton'));
+  await userEvent.keyboard('{Control>}a{/Control}142.75');
+  expect(screen.getByRole('textbox').closest('[data-component="SbText"]')).toHaveClass('text-sb-title-lg');
+  await userEvent.keyboard('{Enter}');
+  expect(type()).toHaveClass('text-sb-title-lg');
+  expect(screen.getByRole('spinbutton')).toHaveTextContent('142.75');
 });

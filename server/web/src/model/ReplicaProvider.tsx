@@ -4,6 +4,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useRef,
   useState,
   useSyncExternalStore,
   type Dispatch,
@@ -11,7 +12,7 @@ import {
   type SetStateAction,
 } from 'react';
 
-import { openChangesStream, type HaMessage } from '../api/stream';
+import { openChangesStream, type ChangesStream, type HaMessage } from '../api/stream';
 import { HaFeed, HaFeedContext } from './haFeed';
 import { Outbox, type OutboxState } from './outbox';
 import type { Replica, Snapshot } from './replica';
@@ -22,6 +23,11 @@ const REFRESH_MS = 60_000;
  * logged on the board shows within it (WS16).
  */
 export const QUICK_REFRESH_MS = 15_000;
+/**
+ * While the server does not answer and the tab is visible, it is asked this often, so the offline banner goes within
+ * about 2 s of the server's return (F18). Never while the tab is hidden: its return asks at once.
+ */
+export const OFFLINE_PROBE_MS = 2_000;
 /** How long Home Assistant as last heard stays while the stream is down, for one that opens again at once. */
 const HA_GRACE_MS = 1000;
 
@@ -51,7 +57,7 @@ function followChanges(
   refresh: () => Promise<void>,
   onLive: (live: boolean) => void,
   onHa: (message: HaMessage) => void,
-): () => void {
+): ChangesStream {
   let pulling = false;
   /** The newest `change_no` named during the pull under way. */
   let named = 0;
@@ -89,24 +95,39 @@ export function ReplicaProvider({ replica, children }: { replica: Replica; child
   const [live, setLive] = useState(false);
   /** A pull has failed and none has succeeded since: what a message named may be missing. */
   const [behind, setBehind] = useState(false);
+  const offline = useSyncExternalStore(
+    useCallback((listener: () => void) => replica.subscribeExchanges(listener), [replica]),
+    () => replica.offline(),
+  );
+  const stream = useRef<ChangesStream | null>(null);
   const fast = quick > 0 && (!live || behind);
   /** Every pull the provider asks for. */
-  const pull = useCallback(
-    () =>
-      replica.refresh().then(
+  /** Pulls of the provider's own not yet answered: a probe never starts beside one (I1). */
+  const pulling = useRef(0);
+  const pull = useCallback(() => {
+    pulling.current += 1;
+    return replica
+      .refresh()
+      .then(
         () => setBehind(false),
         (error: unknown) => {
           setBehind(true);
           throw error;
         },
-      ),
-    [replica],
-  );
+      )
+      .finally(() => {
+        pulling.current -= 1;
+      });
+  }, [replica]);
+  /** A probe: asks whether the server answers, unless a pull is already out asking. */
+  const probe = useCallback(() => {
+    if (pulling.current === 0) void pull().catch(() => {});
+  }, [pull]);
 
   // The provider is there only while logged in, and so is the stream.
   useEffect(() => {
     let grace: number | undefined;
-    const onLive = (open: boolean) => {
+    const onLive = (open: boolean, ended = false) => {
       setLive(open);
       window.clearTimeout(grace);
       if (open) {
@@ -117,15 +138,20 @@ export function ReplicaProvider({ replica, children }: { replica: Replica; child
       // second has passed without the stream open again: a return to the tab opens it anew at once, and the bar must
       // not blink off each time.
       grace = window.setTimeout(() => haFeed.reset(), HA_GRACE_MS);
+      // The stream ending (or failing to open) is the first sign of a server gone: asked now, the banner is up within
+      // a moment instead of at the next refresh (F18). Not while it is known gone (the probe asks), nor hidden.
+      if (ended && replica.loaded() && !replica.offline() && document.visibilityState === 'visible') probe();
     };
     const close = followChanges(replica, pull, onLive, (message) => haFeed.take(message));
+    stream.current = close;
     return () => {
       window.clearTimeout(grace);
+      stream.current = null;
       close();
       setLive(false);
       haFeed.reset();
     };
-  }, [replica, pull, haFeed]);
+  }, [replica, pull, probe, haFeed]);
 
   useEffect(() => {
     // A failed one is left to the next; a lost session is the API client's to report.
@@ -153,6 +179,22 @@ export function ReplicaProvider({ replica, children }: { replica: Replica; child
       outbox.pause();
     };
   }, [replica, outbox, pull]);
+
+  // While the server does not answer: asked every 2 s while the tab is visible (F18).
+  useEffect(() => {
+    if (!offline) return;
+    const timer = window.setInterval(() => {
+      if (document.visibilityState === 'visible') probe();
+    }, OFFLINE_PROBE_MS);
+    return () => window.clearInterval(timer);
+  }, [offline, probe]);
+
+  // Answered again: the stream opens at once rather than at its next try, which may be 30 s away.
+  const wasOffline = useRef(false);
+  useEffect(() => {
+    if (wasOffline.current && !offline && !live) stream.current?.reopen();
+    wasOffline.current = offline;
+  }, [offline, live]);
 
   // Every minute. While a page asks for it and the stream is down or behind: every 15 s instead, only while the tab is
   // visible (its return refreshes).

@@ -274,7 +274,22 @@ void start_sim_app(const AppStart& start) {
     const std::optional<server_sync::ServerAddress> address = sync->get_server_address();
     return address ? server_sync::to_base_url(*address) : std::string();
   };
-  run.rest_alarm->get_touch_idle_ms = [] { return static_cast<int64_t>(lv_display_get_inactive_time(nullptr)); };
+  // On the scheduler's clock: the sim jumps it without LVGL's tick, so LVGL's inactive time alone stays small and
+  // a ringing sound would read as tapped (STOP TEST's Stopped. in place of Sent to …).
+  run.rest_alarm->get_touch_idle_ms = [] {
+    static uint32_t seen_activity_tick = 0;
+    static int64_t touched_at_ms = 0;
+    static bool has_seen = false;
+    const uint32_t inactive = lv_display_get_inactive_time(nullptr);
+    const uint32_t activity_tick = lv_tick_get() - inactive;
+    const int64_t now_ms = SimMainLoop::get().get_uptime_ms();
+    if (!has_seen || activity_tick != seen_activity_tick) {  // a touch since the last look
+      has_seen = true;
+      seen_activity_tick = activity_tick;
+      touched_at_ms = now_ms - inactive;
+    }
+    return now_ms - touched_at_ms;
+  };
   // As app_main: Home Assistant's media player from the ha_settings record, none in a safe start.
   if (start.has_media) {
     run.media = std::make_unique<demo::DemoMediaSource>(loop);

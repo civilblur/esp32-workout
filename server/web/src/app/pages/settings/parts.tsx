@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 
 import { SbBox } from '../../../ds';
 import { copy } from '../../copy';
-import { OfflineNotice } from '../../ServerBanner';
+import { OfflineNotice, useServerOffline } from '../../ServerBanner';
 
 /** One device or account: what it is, and its action at the end. */
 export function Row({ children, action }: { children: ReactNode; action: ReactNode }) {
@@ -24,7 +24,11 @@ export function Row({ children, action }: { children: ReactNode; action: ReactNo
   );
 }
 
-/** In a list's place while it has never come: an empty card would read as nothing there. */
+/**
+ * In a list's place while it has never come: an empty card would read as nothing there. Not while the server is gone:
+ * the banner says so once for the page, and the list is read again when it is back (`useServerList`).
+ */
 export function ListFailed({ onRetry }: { onRetry: () => void }) {
-  return <OfflineNotice text={copy.load.failed} onRetry={onRetry} />;
+  const offline = useServerOffline();
+  return offline ? null : <OfflineNotice text={copy.load.failed} onRetry={onRetry} />;
 }

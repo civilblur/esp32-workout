@@ -39,7 +39,7 @@ Fields the server reads are in bold; others pass through untouched.
 | `set` | **`session_id`**, **`exercise_id`**, `set_no` (1-based), **`weight_g`**, **`reps`**, **`logged_at_ms`**, `corrects` (optional: the id of the set this one corrects) |
 | `weight_chip` | `weight_g`, `count` (how many the owner has) |
 | `handle` | `name`, `weight_g`, `count`, `is_default` |
-| `ha_settings` | `media_player`, `presence_sensor`, `reference_light` (each `{"entity_id","name"}` or null); `media_control`, `media_volume` (the Playback control and Volume control: where play/pause, next and previous go, and where the volume goes and whose level shows) and `rest_alarm_speaker` (where Speaker plays), each `{"entity_id","name"}` or null, null or absent (an older record) meaning the `media_player` (GLOSSARY "Media entities", "Alarm speaker"; written after the seed's keys); `reference_max_pct` (1–100; else read as 70), `notify_action` (`"notify.<service>"` or null), `auto_workout_music`, `ha_rest_alarm` (`"off"`, `"notify"`, `"speaker"`; else read as off; Speaker plays the `settings` record's `rest_alarm`, see "Rest alarm sounds"). An older record's `ha_rest_alarm_voice` (the Speaker spoke with a `tts` entity until 2026-12-28) is ignored and written back as it was |
+| `ha_settings` | `media_player`, `presence_sensor`, `reference_light` (each `{"entity_id","name"}` or null); `media_control`, `media_volume` (the Playback control and Volume control: where play/pause, next and previous go, and where the volume bar sets the volume) each `{"entity_id","name"}` or null, null or absent (an older record) meaning the `media_player` (GLOSSARY "Media entities"; written after the seed's keys); `media_volume_level` (the Volume level, owner 2026-12-29: whose level the volume shows) `{"entity_id","name"}` or null, null or absent meaning the `media_volume`, and that empty too the `media_player` (what showed before it existed); `rest_alarm_speakers` (the Alarm speakers, where Speaker plays, every one at once; owner 2026-12-29): a list of `{"entity_id","name"}`, at most 8, none twice (entries without an id, an id again and those past 8 are left out on reading), empty meaning the `media_player`; absent or not a list (an older record): its single `rest_alarm_speaker` (`{"entity_id","name"}` or null) as a list of one (null: empty). Both are written, `rest_alarm_speaker` as the list's first entry (or null), so a board or web from before still plays on one of them; the list wins when both are there (an older writer that changes only `rest_alarm_speaker` is not supported: the board is flashed in the same deploy as the server, code review 2026-12-29); `reference_max_pct` (1–100; else read as 70), `notify_action` (`"notify.<service>"` or null), `auto_workout_music`, `ha_rest_alarm` (`"off"`, `"notify"`, `"speaker"`; else read as off; Speaker plays the `settings` record's `rest_alarm`, see "Rest alarm sounds"). An older record's `ha_rest_alarm_voice` (the Speaker spoke with a `tts` entity until 2026-12-28) is ignored and written back as it was |
 | `trigger` | `label`, `entity_id`, `order`, `workout_music`; one record per button, its delete is `hidden`; of two marked `workout_music` the one changed last counts |
 
 `weight_chip` is the wire name of a weight plate (GLOSSARY "Weight plate"; code and screens say `plate`). The kind, its
@@ -299,7 +299,8 @@ A at the end, Routine B after the shoulder press).
 | `POST /api/v1/ha/retry` | web | no body → `{"result":"tried"\|"running"\|"nothing"}` once the attempt ended (up to 15 s); see "Home Assistant login", TRY AGAIN | 401 `unauthorized` (also when the session ended meanwhile) |
 | `GET /api/v1/ha/options?kind&refresh` | web | `kind` = `media_player`, `light`, `presence`, `action` or `notify`; `refresh=1` fetches again → `{"options":[{"entity_id","name","state"}],"fetched_at_ms"}`; see "Home Assistant options and actions" | 400 `bad_kind`; 409 `ha_logged_out`; 503 `ha_unreachable`; 502 `ha_refused`; 401 `unauthorized` (the session ended meanwhile) |
 | `POST /api/v1/ha/actions` | web | `{"action":"media","entity_id","command","volume_pct"}` or `{"action":"trigger","entity_id"}`, body ≤ 4 KiB → 204; see "Home Assistant options and actions" | 422 `not_allowed`, `bad_action`, `bad_json`; 409 `ha_logged_out`; 503 `ha_unreachable`; 502 `ha_refused`; 401 `unauthorized` (the session ended meanwhile) |
-| `POST /api/v1/ha/rest-alarm-test` | web | `{"entity_id","sound","seconds"}`, body ≤ 4 KiB → 204; SEND TEST of the Speaker rest alarm, see "Home Assistant options and actions" | 422 `not_allowed`, `bad_action`, `bad_json`; 409 `no_public_url`; 429 `rate_limited`; 409 `ha_logged_out`; 503 `ha_unreachable`; 502 `ha_refused`; 401 `unauthorized` |
+| `POST /api/v1/ha/rest-alarm-test` | web | `{"entity_ids","sound","seconds"}` (an older `{"entity_id",…}`: a list of one), body ≤ 4 KiB → 204; SEND TEST of the Speaker rest alarm, see "Home Assistant options and actions" | 422 `not_allowed`, `bad_action`, `bad_json`; 409 `no_public_url`; 429 `rate_limited`; 409 `ha_logged_out`; 503 `ha_unreachable`; 502 `ha_refused`; 401 `unauthorized` |
+| `POST /api/v1/ha/rest-alarm-test/stop` | web | `{"entity_ids"}`, body ≤ 4 KiB → 204; STOP TEST (GLOSSARY "Stop test"), see "Home Assistant options and actions" | 422 `not_allowed`, `bad_json`; 409 `ha_logged_out`; 503 `ha_unreachable`; 502 `ha_refused`; 401 `unauthorized` |
 | `GET /api/v1/sounds/{sound}/{seconds}.wav` (and HEAD) | none | → the rest alarm sound ringing that long, `audio/wav`; see "Rest alarm sounds" | 404 `not_found` |
 | `GET /api/v1/stats/training-days?range&today` | either | see "Stats replies" | 400 `bad_range`, `bad_today` |
 | `GET /api/v1/stats/muscle-groups?range&today` | either | see "Stats replies" | 400 `bad_range`, `bad_today` |
@@ -343,7 +344,9 @@ server's session file, never in a reply; the password is sent to Home Assistant 
   The access token goes in the WebSocket `auth` message, never in a URL. It subscribes only to the `ha_settings`
   record's `media_player.entity_id` (none while the record is absent or hidden, the player null or `""`, or the id
   not `media_player.<[a-z0-9_]+>` of at most 255 bytes) and, in the same subscription, its `media_volume.entity_id`
-  when that is another entity of the same form (a refused one is left out), re-read on every record change. The token is refreshed 60 s
+  and `media_volume_level.entity_id` when another entity of the same form (a refused one is left out), and its
+  `reference_light.entity_id` when a `light.<[a-z0-9_]+>` (the web's relative brightness; watched with or without a
+  player; a light's `ha_state` carries `brightness` and `supported_color_modes`), re-read on every record change. The token is refreshed 60 s
   before it expires, before a connect with a stale one, after the first `auth_invalid` and on a REST 401 (one
   refresh, then one retry); the scheduled refresh is never less than 30 s after the last one. A refresh answered
   `invalid_grant` or `access_denied` erases the session file (`logged_out`; with the env login set, that login runs
@@ -424,16 +427,22 @@ Through the server's own login (above), for the web app's pickers and its media 
   `volume_pct` that is an integer 0–100 is 422 `bad_action`; an unknown `action` or `command`, or a missing field, is
   422 `bad_json`. The web session is checked again just before the call is sent (it can wait behind another request):
   one that ended meanwhile sends nothing and gets 401 `unauthorized`.
-- **Rest alarm test** (`POST /api/v1/ha/rest-alarm-test`, the web's SEND TEST; `entity_id` the Alarm speaker, else
-  the media player): `{"entity_id": "media_player.…",
-  "sound": "chime"|"pulse"|"bell"|"triple_beep", "seconds": 1–30}` becomes exactly one `media_player.play_media` with
+- **Rest alarm test** (`POST /api/v1/ha/rest-alarm-test`, the web's SEND TEST; `entity_ids` the Alarm speakers, else
+  the media player): `{"entity_ids": ["media_player.…", …],
+  "sound": "chime"|"pulse"|"bell"|"triple_beep", "seconds": 1–30}` (1 to 8 ids, none twice, else 422 `bad_json`; the
+  list wins, an older body's single `"entity_id"` is a list of one) becomes exactly one `media_player.play_media` naming them all (`entity_id` a list) with
   `media_content_id` `<WORKOUTD_PUBLIC_URL>/api/v1/sounds/<sound>/<seconds>.wav`, `media_content_type` `music`,
   `announce` true: the same call the device makes at a rest's end. The base is the server's own setting, checked at
   start (http or https, not loopback, unspecified or `localhost`, nothing after the port), never the request's
   `Host`; the sound is one of the four fixed names, the seconds a number. No `WORKOUTD_PUBLIC_URL`: 409
   `no_public_url`. Another entity is 422 `not_allowed`; another sound or length 422 `bad_action`. At most one per 3 s
   by the server's clock, whoever asks (429 `rate_limited`). The session is checked again before the call.
-- **Codes** (all three routes): `ha_logged_out` (409: no Home Assistant login on the server), `ha_unreachable` (503: not
+- **Rest alarm test stop** (`POST /api/v1/ha/rest-alarm-test/stop`, the web's STOP TEST; owner 2026-12-29: "Allow to
+  also stop the send test while it is still running"): `{"entity_ids": ["media_player.…", …]}` (1 to 8, as the test's)
+  becomes exactly one `media_player.media_stop` naming them all, whatever they play (the owner asked to stop). An id
+  not of the form above is 422 `not_allowed`; none, more than 8, one twice or not a list 422 `bad_json`. No rate limit (a stop
+  is never louder). The session is checked again before the call.
+- **Codes** (all four routes): `ha_logged_out` (409: no Home Assistant login on the server), `ha_unreachable` (503: not
   connected yet, Home Assistant away, or no answer within 10 s), `ha_refused` (502: Home Assistant answered with an
   error; `detail` is the HTTP status' short reason, never its body). A device token gets 401 `unauthorized`.
 
@@ -624,7 +633,7 @@ Web Audio) and the server (`server/src/slices/sounds/mod.rs`, band-limited like 
 
 The device's Speaker rest alarm calls `media_player.play_media` with `http://<its server address>/api/v1/sounds/
 <the settings record's rest_alarm>/<Alarm stops after: 5, 10 or 30>.wav`, `media_content_type` `music`, `announce`
-true, on the Alarm speaker (else the media player). That player itself fetches the file: it must reach the server at that address (plain HTTP, on the LAN).
+true, on every Alarm speaker at once (`entity_id` a list with several; else the media player). Each player itself fetches the file: it must reach the server at that address (plain HTTP, on the LAN).
 
 ## Fixtures
 

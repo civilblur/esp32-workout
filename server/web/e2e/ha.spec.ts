@@ -42,6 +42,15 @@ const TRIGGERS = [
   { id: id(3), data: { label: 'Lights down', entity_id: 'scene.lights_down', order: 2, workout_music: false } },
 ];
 
+/** More than fit beside the song at 1280: for More music controls on a wide bar. Hidden again by `prepare`. */
+const MANY = ['Garage door', 'Front porch lights', 'Living room fan boost', 'Cool down scene', 'Bedroom blinds'].map(
+  (label, i) => ({
+    id: id(10 + i),
+    kind: 'trigger',
+    data: { label, entity_id: `script.extra_${i}`, order: 3 + i, workout_music: false },
+  }),
+);
+
 const option = (entity_id: string, name: string, state: string | null): HaOption => ({ entity_id, name, state });
 const LISTS: Record<HaOptionKind, HaOption[]> = {
   media_player: [
@@ -114,6 +123,7 @@ class FakeHa {
   retries = 0;
   /** The bodies of SEND TEST (`POST /api/v1/ha/rest-alarm-test`). */
   restAlarmTests: Record<string, unknown>[] = [];
+  restAlarmStops: Record<string, unknown>[] = [];
   private frames: { status: HaStatus; state: unknown } = { status: 'connected', state: midnightCity('playing') };
   private socket: WebSocketRoute | null = null;
 
@@ -149,6 +159,9 @@ class FakeHa {
             return answer(this.act);
           case '/api/v1/ha/rest-alarm-test':
             this.restAlarmTests.push(route.request().postDataJSON() as Record<string, unknown>);
+            return answer({ status: 204 });
+          case '/api/v1/ha/rest-alarm-test/stop':
+            this.restAlarmStops.push(route.request().postDataJSON() as Record<string, unknown>);
             return answer({ status: 204 });
           default:
             return answer({ status: 404, body: { error: 'not_found' } });
@@ -246,11 +259,22 @@ async function prepare(page: Page) {
   if (made.status() !== 201) {
     expect((await request.post('/api/v1/login', { data: { username: USERNAME, password: PASSWORD } })).status()).toBe(200);
   }
-  // Put back before each test: "no media player chosen" changes them.
+  // Put back before each test: "no media player chosen" changes them, More music controls adds `MANY`.
   await upsert(request, [
     { id: await haSettingsId(request), kind: 'ha_settings', data: HA_SETTINGS },
     ...TRIGGERS.map((t) => ({ ...t, kind: 'trigger' })),
   ]);
+  const extra = (await held(request)).filter(
+    (r) => r.kind === 'trigger' && !r.hidden && !TRIGGERS.some((t) => t.id === r.id),
+  );
+  if (extra.length > 0) {
+    const hidden = await request.post('/api/v1/records', {
+      data: {
+        records: extra.map((r) => ({ id: r.id, kind: r.kind, data: r.data, hidden: true, base_change_no: r.change_no })),
+      },
+    });
+    expect(hidden.ok(), await hidden.text()).toBe(true);
+  }
   if (!sessionWritten) {
     await writeSession(request);
     sessionWritten = true;
@@ -292,6 +316,8 @@ test.beforeEach(async ({ page }) => {
 
 test.describe('Settings → HOME ASSISTANT', () => {
   const section = (page: Page) => page.locator('#home-assistant');
+  /** REST ALARM (owner 2026-12-29): the sound, ALARM STOPS AFTER and the rest alarm on Home Assistant in one card. */
+  const alarmCard = (page: Page) => page.getByRole('region', { name: copy.settings.restAlarm, exact: true });
 
   async function open(page: Page, status: HaStatusReply) {
     ha.set(status);
@@ -415,8 +441,10 @@ test.describe('Settings → HOME ASSISTANT', () => {
     await open(page, reply());
     const control = section(page).getByRole('combobox', { name: words.mediaControl });
     const volume = section(page).getByRole('combobox', { name: words.mediaVolume });
+    const level = section(page).getByRole('combobox', { name: words.mediaVolumeLevel });
     await expect(control).toHaveText(words.sameAsPlayer);
     await expect(volume).toHaveText(words.sameAsPlayer);
+    await expect(level).toHaveText(words.sameAsVolume);
     // In their order: each after the one before it, on its row or the next.
     const after = (a: { x: number; y: number }, b: { x: number; y: number }) =>
       Math.abs(a.y - b.y) < 1 ? a.x > b.x : a.y > b.y;
@@ -424,10 +452,18 @@ test.describe('Settings → HOME ASSISTANT', () => {
     const controlBox = (await control.boundingBox())!;
     expect(after(controlBox, player)).toBe(true);
     expect(after((await volume.boundingBox())!, controlBox)).toBe(true);
+    expect(after((await level.boundingBox())!, (await volume.boundingBox())!)).toBe(true);
     await scrollTo(control);
     await control.click();
     await expect(page.getByRole('option', { name: new RegExp(words.sameAsPlayer) })).toBeVisible();
     await shot(page, 'settings', 'media-entities');
+    await page.keyboard.press('Escape');
+    // SCREEN: RELATIVE BRIGHTNESS, LIGHT'S STRONGEST, PRESENCE SENSOR and this browser's own dimming.
+    const screenGroup = section(page).getByText(words.screen, { exact: true });
+    await scrollTo(screenGroup);
+    await expect(section(page).getByRole('combobox', { name: words.referenceLight })).toBeVisible();
+    await expect(section(page).getByRole('checkbox', { name: words.dimWithLight })).not.toBeChecked();
+    await shot(page, 'settings', 'screen-group');
   });
 
   test('LOG OUT asks first', async ({ page }) => {
@@ -500,7 +536,7 @@ test.describe('Settings → HOME ASSISTANT', () => {
   test('unreachable', async ({ page }) => {
     await open(page, reply({ status: 'unreachable' }));
     await expect(section(page).getByText(words.statuses.unreachable)).toBeVisible();
-    await expect(section(page).getByText(words.restAlarmNotConnected)).toBeVisible();
+    await expect(alarmCard(page).getByText(words.restAlarmNotConnected)).toBeVisible();
     await expect(section(page).getByRole('button', { name: words.retryLabel })).toBeVisible();
     await topShot(page, 'unreachable');
   });
@@ -515,16 +551,25 @@ test.describe('Settings → HOME ASSISTANT', () => {
     // From the caption: the column heads (WORKOUT MUSIC over its two columns) and the rows.
     await scrollTo(section(page).getByText(words.triggers, { exact: true }));
     await shot(page, 'settings', 'triggers');
-    const alarm = section(page).getByRole('radiogroup', { name: words.restAlarm });
-    await scrollTo(alarm);
-    await expect(section(page).getByText(words.restAlarmSpeaker(PLAYER.name))).toBeVisible();
-    // ALARM SPEAKER beside the choice: Same as media player, so the media player plays it.
-    await expect(section(page).getByRole('combobox', { name: words.alarmSpeaker })).toHaveText(words.sameAsPlayer);
-    // SEND TEST: TRAINING's sound on the media player, through the server.
-    await section(page).getByRole('button', { name: words.sendTestLabel('Chime', PLAYER.name) }).click();
-    await expect(section(page).getByText(words.testSent(PLAYER.name))).toBeVisible();
-    expect(ha.restAlarmTests).toEqual([{ entity_id: PLAYER.entity_id, sound: 'chime', seconds: 10 }]);
+    const card = alarmCard(page);
+    const alarm = card.getByRole('radiogroup', { name: words.restAlarm });
+    await scrollTo(card);
+    await expect(card.getByText(words.restAlarmSpeaker(PLAYER.name))).toBeVisible();
+    // ALARM SPEAKERS beside the choice: Same as media player, so the media player plays it.
+    await expect(card.getByRole('combobox', { name: words.alarmSpeakers })).toHaveText(words.sameAsPlayer);
+    // SEND TEST: the card's SOUND on the media player, through the server; STOP TEST while it rings.
+    await card.getByRole('button', { name: words.sendTestLabel('Chime', PLAYER.name) }).click();
+    await expect(card.getByText(words.testPlaying(PLAYER.name))).toBeVisible();
+    expect(ha.restAlarmTests).toEqual([{ entity_ids: [PLAYER.entity_id], sound: 'chime', seconds: 3 }]);
     await shot(page, 'settings', 'rest-alarm-speaker');
+    await card.getByRole('button', { name: words.stopTestLabel(PLAYER.name) }).click();
+    await expect(card.getByText(words.testStopped)).toBeVisible();
+    // NOTIFY: NOTIFY ACTION beside the choice (owner 2026-12-29: only this alarm uses it).
+    await alarm.getByRole('radio', { name: words.restAlarms.notify }).click();
+    await expect(card.getByRole('combobox', { name: words.notifyAction })).toHaveText('Phone');
+    await expect(card.getByText(words.restAlarmNotify('Phone'))).toBeVisible();
+    await shot(page, 'settings', 'rest-alarm-notify');
+    expect(ha.restAlarmStops).toEqual([{ entity_ids: [PLAYER.entity_id] }]);
   });
 
   test('a new trigger button with a label and nothing to run says how to save it', async ({ page }) => {
@@ -583,6 +628,19 @@ test.describe('the media bar, in a session', () => {
     // The song keeps room for it on one line: not cut.
     expect(await line.evaluate((text) => text.scrollWidth <= text.clientWidth)).toBe(true);
     await shot(page, 'session', 'failed-tap');
+    if (width() < 600) {
+      // A 430 px phone has two glyphs beside the song: the line still stays inside the bar (review, Minor 5).
+      await page.setViewportSize({ width: 430, height: 932 });
+      await expect(region(page).locator('button[data-part="trigger"]')).toHaveCount(2);
+      await expect(line).toBeVisible();
+      const song = (await region(page).locator('[data-part="song"]').boundingBox())!;
+      const barBox = (await region(page).boundingBox())!;
+      const text = (await line.boundingBox())!;
+      expect(text.y).toBeGreaterThanOrEqual(barBox.y);
+      expect(text.y + text.height).toBeLessThanOrEqual(barBox.y + barBox.height);
+      expect(song.y + song.height).toBeLessThanOrEqual(barBox.y + barBox.height);
+      await page.screenshot({ path: join(SHOTS, '430-session-failed-tap.png') });
+    }
   });
 
   test('a trigger tap: Sending…, then Done', async ({ page }) => {
@@ -597,19 +655,65 @@ test.describe('the media bar, in a session', () => {
     await shot(page, 'session', 'done');
   });
 
+  test('every trigger button beside the song where it fits, as its glyph where its label does not', async ({ page }) => {
+    await open(page);
+    const inBar = region(page).locator('button[data-part="trigger"]');
+    // Owner 2026-12-29: the triggers as icons in the bar, as the board's. From 600 px all three fit (the three labels
+    // need more than the desktop's room beside the song); a 390 px phone has room for one.
+    const expected = width() >= 600 ? ['Shuffle playlist', 'Workout music', 'Lights down'] : ['Workout music'];
+    await expect(inBar).toHaveCount(expected.length);
+    const drawn = await inBar.evaluateAll((buttons) =>
+      buttons.map((b) => ({ name: b.getAttribute('aria-label') ?? b.textContent, glyph: b.hasAttribute('data-glyph-only') })),
+    );
+    expect(drawn.map((b) => b.name)).toEqual(expected);
+    // Under 900 px glyphs alone; wide, the bolts keep their labels first, so at 1280 no two glyphs look alike.
+    if (width() < 900) expect(drawn.every((b) => b.glyph)).toBe(true);
+    if (width() >= 1280) expect(drawn.filter((b) => b.glyph && b.name !== 'Workout music').length).toBeLessThanOrEqual(1);
+    // Nothing cut: the bar never scrolls for them.
+    expect(await region(page).evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    // Wide, volume is in the bar too, so nothing is left for ⋯.
+    if (width() >= 900) await expect(region(page).getByRole('button', { name: bar.more })).toHaveCount(0);
+    await shot(page, 'session', 'triggers');
+  });
+
   test('More music controls open; it closes on a tap outside it and after a trigger in it runs', async ({ page }) => {
+    // Wide, the three fit beside the song with volume: more than fit, so some go into ⋯.
+    if (width() >= 900) await upsert(page.context().request, MANY);
     await open(page);
     const more = region(page).getByRole('button', { name: bar.more });
     const menu = page.getByRole('menu', { name: bar.more });
     await more.click();
     await expect(menu).toBeVisible();
+    if (width() >= 900) {
+      // Above the bar, at its end (RESPONSIVE.md "Media bar"), holding what did not fit and no volume.
+      const box = (await menu.boundingBox())!;
+      const barBox = (await region(page).boundingBox())!;
+      // On the bar's 1 px line at most.
+      expect(box.y + box.height).toBeLessThanOrEqual(barBox.y + 1.5);
+      expect(box.x + box.width).toBeGreaterThan(barBox.x + barBox.width - 48);
+      expect(await menu.getByRole('menuitem').count()).toBeGreaterThan(0);
+      await expect(menu.getByRole('slider')).toHaveCount(0);
+    }
     await shot(page, 'session', 'more');
     // A tap outside it, the bar's song too (the phone's menu covers the rest countdown).
     await region(page).getByText('Midnight City').click();
     await expect(menu).toBeHidden();
     await shot(page, 'session', 'more-closed');
     await more.click();
-    await menu.getByRole('menuitem', { name: 'Lights down' }).click();
+    if (width() >= 900) {
+      // A trigger run from it closes it.
+      await menu.getByRole('menuitem').last().click();
+      await expect(menu).toBeHidden();
+      return;
+    }
+    const item = menu.getByRole('menuitem', { name: 'Lights down' });
+    if (width() >= 600) {
+      // Every trigger button as its glyph in the bar; ⋯ holds volume alone.
+      await expect(item).toHaveCount(0);
+      await expect(menu.getByRole('slider', { name: bar.volume })).toBeVisible();
+      return;
+    }
+    await item.click();
     await expect(menu).toBeHidden();
   });
 

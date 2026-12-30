@@ -1,7 +1,8 @@
 /**
  * Home Assistant as the changes channel says it now (plan 6e): the server's connection, and the chosen media player
- * (`ha_settings.media_player`) as the web media bar shows it, its volume the Volume control's (`media_volume`, when
- * another; GLOSSARY "Media entities"). Only what Home Assistant reported: nothing here guesses what a command will do.
+ * (`ha_settings.media_player`) as the web media bar shows it, its volume the Volume level's (`media_volume_level`,
+ * else the Volume control's `media_volume`, when another; GLOSSARY "Media entities"; owner 2026-12-30: a slide sets the
+ * Volume control, whether the level follows is the level entity's affair). Only what Home Assistant reported: nothing here guesses what a command will do.
  */
 import { useContext, useEffect, useState, useSyncExternalStore } from 'react';
 
@@ -10,6 +11,7 @@ import { HaFeedContext, type HaStateMessage } from './haFeed';
 import { mediaEntities, readHaSettings } from './haSettings';
 import { useSnapshot } from './ReplicaProvider';
 import { serverNow } from './serverClock';
+import { lightPct } from './webDimming';
 
 /** The chosen media player, from its newest `ha_state`. */
 export interface MediaState {
@@ -21,7 +23,7 @@ export interface MediaState {
   durationS: number | null;
   /** Where the track is now: counted on from Home Assistant's last position while playing, by the server's time. */
   positionS: number | null;
-  /** 0–100: the Volume control's level (`null` until it is heard). */
+  /** 0–100: the Volume level's level (`null` until it is heard). */
   volumePct: number | null;
 }
 
@@ -53,7 +55,7 @@ const volumePctOf = (message: HaStateMessage | null): number | null => {
   return volume === null ? null : Math.round(Math.min(Math.max(volume, 0), 1) * 100);
 };
 
-/** The media player's state; its volume from `volume` (the Volume control's message), else its own. */
+/** The media player's state; its volume from `volume` (the Volume level's message), else its own. */
 export function mediaState(message: HaStateMessage, volume: HaStateMessage | null = message): MediaState {
   const { attributes } = message;
   const durationS = number(attributes.media_duration);
@@ -91,7 +93,7 @@ export function useHaLive(): HaLive {
   const { status, states } = useSyncExternalStore(feed.subscribe, feed.read);
   const chosen = mediaEntities(readHaSettings(useSnapshot()));
   const message = chosen === null ? null : (states[chosen.player.entityId] ?? null);
-  const volume = chosen === null ? null : (states[chosen.volume.entityId] ?? null);
+  const volume = chosen === null ? null : (states[chosen.level.entityId] ?? null);
   const playing = message?.state === 'playing';
   // Once a second while playing: the position counts on.
   const [, tick] = useState(0);
@@ -101,4 +103,20 @@ export function useHaLive(): HaLive {
     return () => clearInterval(timer);
   }, [playing]);
   return { status, player: message && mediaState(message, volume) };
+}
+
+/**
+ * GLOSSARY "Web relative brightness": the relative brightness light's level now (0 off), from its newest `ha_state`;
+ * `null` with no light chosen, none heard, or the light unavailable. With the record's LIGHT'S STRONGEST.
+ */
+export function useHaLiveLight(): { pct: number | null; strongestPct: number } {
+  const feed = useHaFeed();
+  const { states } = useSyncExternalStore(feed.subscribe, feed.read);
+  const settings = readHaSettings(useSnapshot());
+  const id = settings.referenceLight?.entityId ?? '';
+  const message = /^light\.[a-z0-9_]+$/.test(id) ? (states[id] ?? null) : null;
+  return {
+    pct: message === null ? null : lightPct(message.state, message.attributes.brightness),
+    strongestPct: settings.referenceMaxPct,
+  };
 }

@@ -13,6 +13,7 @@ import { cleanName } from '../../../model/text';
 import { copy } from '../../copy';
 import { hrefOf, redirect, returnTo } from '../../router';
 import { useLeaveGuard } from '../../useLeaveGuard';
+import { isOfflineError, useSaveWhenBack } from '../../useSaveWhenBack';
 import { ExerciseEditor } from './ExerciseEditor';
 import { SidePanes } from '../SidePanes';
 import { ExerciseList, newExercise } from './ExerciseList';
@@ -45,7 +46,7 @@ interface Held {
   edit: ExerciseDraft | null;
   /** SAVE was pressed on a draft that cannot be saved: its errors show. */
   tried: boolean;
-  problem: 'stale' | 'saveFailed' | 'deleteFailed' | null;
+  problem: 'stale' | 'saveFailed' | 'offline' | 'deleteFailed' | null;
   asking: boolean;
   busy: boolean;
 }
@@ -60,7 +61,12 @@ const start = (at: string): Held => ({
   busy: false,
 });
 
-const problems = { stale: copy.stale, saveFailed: copy.saveFailed, deleteFailed: words.deleteFailed };
+const problems = {
+  stale: copy.stale,
+  saveFailed: copy.saveFailed,
+  offline: copy.saveOffline,
+  deleteFailed: words.deleteFailed,
+};
 
 /** The draft on top of what is stored now: the next SAVE replaces it, its unknown keys kept (W8). */
 function rebase(draft: ExerciseDraft, s: Snapshot): ExerciseDraft {
@@ -146,11 +152,14 @@ export function ExercisesPage({ id }: { id: string | undefined }) {
         setHeld((h) => {
           if (h.at !== at) return h;
           const edit = stale && h.edit ? rebase(h.edit, replica.snapshot()) : h.edit;
-          return { ...h, busy: false, edit, problem: stale ? 'stale' : 'saveFailed' };
+          return { ...h, busy: false, edit, problem: stale ? 'stale' : isOfflineError(error) ? 'offline' : 'saveFailed' };
         });
       },
     );
   };
+
+  // Not saved for want of the server: saved once it answers again (F08).
+  useSaveWhenBack(held.problem === 'offline', save);
 
   const remove = () => {
     if (!record || held.busy) return;

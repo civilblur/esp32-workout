@@ -34,6 +34,7 @@ import { StatsPage } from './pages/stats/StatsPage';
 import { hrefOf, leave, openInApp, redirect, useRoute, type Route } from './router';
 import { LoadFailed, ServerBanner } from './ServerBanner';
 import { useDeviceStatus, type DeviceStatus } from './useDeviceStatus';
+import { WebDimmer } from './WebDimmer';
 import { useRunningSession } from './useRunningSession';
 
 type Section = 'dashboard' | 'stats' | 'routines' | 'exercises' | 'equipment' | 'settings' | 'more';
@@ -105,7 +106,7 @@ function useLoad() {
 }
 
 /** Whether the web media bar shows here and now (`mediaBarShown`); `desktop` is measured on the shell. */
-function useMediaBar(pill: SbPill | undefined) {
+function useMediaBar(pill: SbPill | undefined, route: Route) {
   const width = useSbWidth();
   const { ref: shellRef, fits } = useSbFits(DESKTOP_PX);
   const snapshot = useSnapshot();
@@ -113,9 +114,9 @@ function useMediaBar(pill: SbPill | undefined) {
   const shown = mediaBarShown({
     width,
     desktop: fits === true,
-    // The pill is there exactly while a session runs, and current on that session's own page.
+    // The pill is there exactly while a session runs; the session page shows a routine, started or not.
     running: pill !== undefined,
-    onSessionPage: pill?.current === true,
+    onSessionPage: route.name === 'session',
     hasPlayer,
     stored: hasPlayer || readTriggers(snapshot).length > 0,
   });
@@ -136,6 +137,7 @@ export function AppFrame(props: { username: string; onLogOut: () => void }) {
     <HaStatusProvider>
       <HaStatusFeed />
       <Frame {...props} />
+      <WebDimmer />
     </HaStatusProvider>
   );
 }
@@ -148,7 +150,7 @@ function Frame({ username, onLogOut }: { username: string; onLogOut: () => void 
   const version = useVersion();
   const { loaded, failed } = useLoad();
   const pill = useSessionPill(route);
-  const [barShown, shellRef] = useMediaBar(pill);
+  const [barShown, shellRef] = useMediaBar(pill, route);
   // MORE and a wrong address show nothing of the records.
   const needsRecords = route.name !== 'more' && route.name !== 'not_found';
   const viewport = useRef<HTMLDivElement>(null);
@@ -198,7 +200,8 @@ function Frame({ username, onLogOut }: { username: string; onLogOut: () => void 
         // banner leaves, and a taller page scrolls with the banner stuck under it.
         <div className="flex min-h-full flex-col">
           <Page route={route} username={username} device={device} version={version} onLogOut={logOut} />
-          <ServerBanner />
+          {/* Below the wide width the session page has it over its list (`ServerBanner`). */}
+          {(wide || route.name !== 'session') && <ServerBanner />}
         </div>
       )}
       <SbConfirm

@@ -89,7 +89,7 @@ const button = (name: string) => screen.getByRole('button', { name });
 const save = () => button(copy.save);
 const value = (name: string) => screen.getByRole('spinbutton', { name });
 const reads = (name: string) => value(name).getAttribute('aria-valuetext') ?? value(name).textContent;
-const alarm = () => screen.getByRole('combobox', { name: words.restAlarm });
+const alarm = () => screen.getByRole('combobox', { name: words.sound });
 const stop = () => screen.getByRole('combobox', { name: words.alarmStopsAfter });
 const written = (api: ApiClient) => vi.mocked(api.writeRecords).mock.calls.map(([writes]) => writes);
 
@@ -188,7 +188,8 @@ test('a stale SAVE keeps the draft, and the next one replaces the other change',
   const { change_no } = backend.change({ weekly_target: 5, remind_after_days: 6, colour: 'red' });
   vi.mocked(api.writeRecords).mockImplementationOnce(() => Promise.reject(new ApiError(409, 'stale', 'stale', 0)));
   await user.click(save());
-  expect(screen.getByRole('alert')).toHaveTextContent(copy.stale);
+  // It names what the other side set in the field typed here, not the ones only it changed (F17).
+  expect(screen.getByRole('alert').textContent).toBe(copy.staleNow(copy.isNow(words.weeklyTarget, '5')));
   expect(reads(words.weeklyTarget)).toBe('3 days');
   expect(reads(words.reminderAfter)).toBe('6 days');
   await user.click(save());
@@ -294,6 +295,30 @@ test('a failed SAVE says so and keeps the draft', async () => {
   await user.click(save());
   expect(screen.getByText(copy.saveFailed)).toBeInTheDocument();
   expect(reads(words.weeklyTarget)).toBe('3 days');
+});
+
+test('a SAVE with the server gone says it will save when back online, keeps the draft and saves when back (F08)', async () => {
+  const page = await open();
+  const { user, api, replica } = page;
+  const gone = () => Promise.reject(new ApiError(0, 'offline', 'no answer'));
+  vi.mocked(api.writeRecords).mockImplementationOnce(gone);
+  api.changes = gone;
+  await user.click(button(words.raiseTarget));
+  await user.click(save());
+  expect(screen.getByText(copy.saveOffline)).toBeInTheDocument();
+  expect(reads(words.weeklyTarget)).toBe('3 days');
+  expect(written(api)).toHaveLength(1);
+  // Still gone: nothing is sent.
+  await act(() => replica.refresh().catch(() => {}));
+  expect(written(api)).toHaveLength(1);
+  // Back: the draft is saved by itself.
+  api.changes = page.backend.changes;
+  await act(() => replica.refresh());
+  await act(async () => {});
+  expect(written(api)).toHaveLength(2);
+  expect(written(api)[1]![0]!.data).toMatchObject({ weekly_target: 3 });
+  expect(screen.queryByText(copy.saveOffline)).not.toBeInTheDocument();
+  expect(screen.queryByText(copy.unsaved)).not.toBeInTheDocument();
 });
 
 test('what is changed while the answer is out stays unsaved', async () => {

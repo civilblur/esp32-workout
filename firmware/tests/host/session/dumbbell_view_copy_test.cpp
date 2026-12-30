@@ -22,6 +22,9 @@ session::ui::DumbbellView make_view(int32_t entered_g, int32_t small_plates = 8)
 TEST_CASE("dumbbell_view: the mockup's 8 kg") {
   const auto view = make_view(8000);
   CHECK(view.entered == "8");
+  CHECK(view.entered_label == "Entered (kg)");  // the unit in the labels, the numbers alone (as the web)
+  CHECK(view.loaded_label == "Loaded (kg)");
+  CHECK(view.unit.empty());
   CHECK(view.loaded == "8.25");
   CHECK_FALSE(view.is_exact);
   CHECK(view.each_side == "Each side 3.5 kg: 2.5 + 0.5 + 0.5");

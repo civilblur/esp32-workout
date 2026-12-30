@@ -122,6 +122,26 @@ test('121 monthly points draw one mark each, and labels and ticks thin out', () 
   expect(document.querySelectorAll('[tabindex="0"]')).toHaveLength(1);
 });
 
+test('a month name that would run past the right edge is left out, its grid line kept', () => {
+  setTestWidth(320);
+  render(<SbPointChart {...props} size="sm" first="2026-09-12" last="2026-12-03" />);
+  const texts = [...document.querySelectorAll('svg text')].map((t) => t.textContent);
+  expect(texts).toEqual(expect.arrayContaining(['OCT', 'NOV']));
+  // 1 Dec stands 2 days from the end: "DEC" would be cut.
+  expect(texts).not.toContain('DEC');
+  expect(document.querySelectorAll('[data-part="grid"]')).toHaveLength(3);
+});
+
+test('the only year label is never left out: it ends at the right edge (390 px: "2027", not "202")', () => {
+  setTestWidth(320);
+  render(<SbPointChart {...props} size="sm" first="2026-10-12" last="2027-01-03" />);
+  const year = [...document.querySelectorAll('svg text')].find((t) => t.textContent === '2027')!;
+  expect(year).toBeDefined();
+  // Four characters of 8 px end at the chart's 320 px.
+  expect(Number(year.getAttribute('x'))).toBe(320 - 4 * 8);
+  expect(document.querySelectorAll('[data-part="grid"]')).toHaveLength(3);
+});
+
 test('no points says so', () => {
   render(<SbPointChart {...props} points={[]} />);
   expect(screen.getByText('No data in this range')).toBeInTheDocument();

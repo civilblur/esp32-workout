@@ -17,6 +17,7 @@
 
 #include "lvgl.h"
 #include "sim_display.h"
+#include "sim_glyph_store.h"
 #include "sim_layout_check.h"
 #include "sim_text_check.h"
 #include "sim_scenarios.h"
@@ -105,6 +106,7 @@ int main(int argc, char** argv) {
     ui_kit::set_appearance(ui_kit::Appearance::light);
   }
   lv_init();
+  sim::start_sim_cjk_font();
   if (options->is_headless) {
     sim::start_sim_headless();
   } else {

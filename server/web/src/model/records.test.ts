@@ -82,7 +82,11 @@ test('the protocol fixtures parse', () => {
     haRestAlarm: 'speaker',
     mediaControl: null,
     mediaVolume: { entityId: 'media_player.living_room_amp', name: 'Living room amp' },
-    restAlarmSpeaker: { entityId: 'media_player.kitchen', name: 'Kitchen' },
+    // The list wins over the single key a board from before reads.
+    restAlarmSpeakers: [
+      { entityId: 'media_player.kitchen', name: 'Kitchen' },
+      { entityId: 'media_player.bedroom', name: 'Bedroom' },
+    ],
     // The voice the Speaker spoke with until 2026-12-28: ignored, kept as it was.
     extra: { ha_rest_alarm_voice: { entity_id: 'tts.piper', name: 'Piper' } },
   });

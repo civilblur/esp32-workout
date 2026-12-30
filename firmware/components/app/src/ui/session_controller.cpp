@@ -80,11 +80,15 @@ bool SessionController::open() {
 
 void SessionController::add_media_bar() {
   media::ui::MediaActions actions = make_media_actions(ports_.media);
-  actions.on_workout_music = [this, alive = std::weak_ptr<bool>(alive_)] {
-    if (!alive.expired()) tap_workout_music();
+  // Posted, as MUSIC's: the button is the one tapped, by id (a store change before the job may move the others).
+  actions.on_bar_trigger = [this, alive = std::weak_ptr<bool>(alive_)](size_t index) {
+    if (alive.expired() || index >= bar_buttons_.size()) return;
+    ports_.scheduler.post_job([this, alive, id = bar_buttons_[index].id] {
+      if (!alive.expired()) tap_bar_trigger(id);
+    });
   };
   media_bar_ = media::ui::make_media_bar(session::ui::get_media_slot(screen_), make_media_view(),
-                                         make_workout_music_view(), std::move(actions));
+                                         make_bar_triggers_view(), std::move(actions));
   const std::weak_ptr<bool> alive = alive_;
   media_hold_.take(
       [this, alive] {
@@ -105,24 +109,30 @@ media::ui::MediaView SessionController::make_media_view() const {
                                     home_assistant::to_media_off(ports_.home_assistant.get_status(), has_player));
 }
 
-media::ui::WorkoutMusicView SessionController::make_workout_music_view() const {
+media::ui::BarTriggersView SessionController::make_bar_triggers_view() {
   const std::optional<trigger::TriggerButton> workout_music = trigger::find_workout_music(ports_.training.get_state());
-  return trigger::ui::make_workout_music_view(
-      workout_music, workout_music ? taps_.get_state(workout_music->id) : trigger::ui::TriggerTapState{},
-      ports_.home_assistant.get_status());
+  const std::optional<journal::RecordId> workout_music_id =
+      workout_music ? std::optional(workout_music->id) : std::nullopt;
+  bar_buttons_ = trigger::ui::get_bar_buttons(ha_settings_.get_triggers(), workout_music_id);
+  return trigger::ui::make_bar_triggers_view(bar_buttons_, workout_music_id, taps_.get_states(),
+                                             ports_.home_assistant.get_status());
 }
 
-void SessionController::tap_workout_music() {
+void SessionController::tap_bar_trigger(const journal::RecordId& id) {
+  if (screen_ == nullptr) return;
+  const auto button = std::ranges::find_if(bar_buttons_, [&id](const trigger::TriggerButton& shown) {
+    return shown.id == id;
+  });
+  if (button == bar_buttons_.end()) return;  // gone meanwhile
   const std::optional<trigger::TriggerButton> workout_music = trigger::find_workout_music(ports_.training.get_state());
-  if (!workout_music) return;
-  log("session: workout music tapped");
-  taps_.tap(*workout_music);
+  log(workout_music && workout_music->id == id ? "session: workout music tapped" : "session: trigger tapped");
+  taps_.tap(*button);
 }
 
 void SessionController::update_media() {
   // The bar goes with the screen.
   if (screen_ == nullptr) return;
-  media::ui::update_media_bar(media_bar_, make_media_view(), make_workout_music_view());
+  media::ui::update_media_bar(media_bar_, make_media_view(), make_bar_triggers_view());
 }
 
 SessionController::Now SessionController::read() const {

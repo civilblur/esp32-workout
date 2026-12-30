@@ -46,6 +46,11 @@ void fill_column(lv_obj_t* column, const RestAlarmView& view) {
   lv_obj_t* choices = ui_kit::make_segmented(column, items, view.selected, view.on_choice);
   if (lv_obj_get_index(choices) > 0) ui_kit::set_gap_before(choices, Gap::under_header);
 
+  if (view.has_notify_row) {
+    lv_obj_t* list = ui_kit::make_grouped_list(column);
+    ui_kit::set_gap_before(list, Gap::under_header);
+    ui_kit::add_list_row(list, {view.notify_label, {}}, view.notify_value, true, view.on_notify);
+  }
   if (view.has_speaker_row) {
     lv_obj_t* list = ui_kit::make_grouped_list(column);
     ui_kit::set_gap_before(list, Gap::under_header);
@@ -64,7 +69,11 @@ void fill_column(lv_obj_t* column, const RestAlarmView& view) {
     lv_obj_add_flag(ui_kit::paragraph(message, Role::body, view.message, Tone::quiet), ui_kit::kSlTextFlag);
   }
   if (view.has_test) {
-    lv_obj_t* test = add_word_button(column, view.test_action, ui_kit::ButtonStyle::plain, view.on_test);
+    // STOP TEST in the accent: something plays now (RestAlarm.dc.html). The page is drawn again for each state, so the
+    // finger on STOP TEST never presses the SEND TEST that comes back.
+    lv_obj_t* test = add_word_button(column, view.test_action,
+                                     view.is_test_stop ? ui_kit::ButtonStyle::filled : ui_kit::ButtonStyle::plain,
+                                     view.on_test);
     ui_kit::set_gap_before(test, Gap::under_header);
     if (view.is_test_busy) ui_kit::set_button_enabled(test, false);
     if (!view.test_result.empty()) add_line(column, view.test_result, view.is_test_result_warn ? Tone::warn : Tone::quiet);

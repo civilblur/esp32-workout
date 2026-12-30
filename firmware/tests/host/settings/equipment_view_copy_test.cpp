@@ -49,7 +49,8 @@ TEST_CASE("equipment_view.handle") {
   REQUIRE(view.rows.size() == 4);
   CHECK(view.rows[0].label == "Name");
   CHECK(view.rows[0].value == "Dumbbell handle");
-  CHECK(view.rows[1].value == "0 kg");
+  CHECK(view.rows[1].label == "Weight (kg)");  // the unit in the label (owner 2026-12-29)
+  CHECK(view.rows[1].value == "0");
   CHECK_FALSE(view.rows[1].can_less);
   CHECK(view.rows[2].label == "Count");
   CHECK_FALSE(view.rows[2].can_more);

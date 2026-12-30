@@ -1,9 +1,10 @@
 /**
  * The dashboard (`WebDashboard.dc.html`), composed as the device's HOME: this week as the one big number, the last
  * session beside it, the training days across, the next routine as one split bar at the foot. The routine and the
- * session come from the replica; the counts from the server's stats.
+ * session come from the replica; the counts from the server's stats, or the replica's own while they can't be read
+ * (F04).
  */
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 
 import type { TrainingDaysReply } from '../../api/types';
 import {
@@ -21,6 +22,7 @@ import {
 } from '../../ds';
 import { addDays, localDay, weekday, weekStart } from '../../model/days';
 import type { Routine } from '../../model/records';
+import { localTrainingDays } from '../../model/localStats';
 import { useOutboxState, useReplica, useSnapshot } from '../../model/ReplicaProvider';
 import { isStartable, suggestNext, variantName, type SuggestionReason } from '../../model/suggestion';
 import { fulfilledThisYear, lastSession, thisWeek, type LastSession } from '../../model/summary';
@@ -53,19 +55,27 @@ function useTrainingDays() {
 
   useEffect(() => {
     let asked = 0;
+    let failed = false;
     const read = () => {
       const turn = ++asked;
       void api.trainingDays({ range: 'all', today: localDay(now()) }).then(
         (reply) => {
-          if (turn === asked) setState({ reply, failed: false });
+          if (turn !== asked) return;
+          failed = false;
+          setState({ reply, failed: false });
         },
         () => {
-          if (turn === asked) setState((held) => ({ reply: held.reply, failed: true }));
+          if (turn !== asked) return;
+          failed = true;
+          setState((held) => (held.failed ? held : { reply: held.reply, failed: true }));
         },
       );
     };
     read();
-    const stop = replica.subscribeExchanges(read);
+    // Failed with the replica offline: asked again once the server answers it, not on every probe (review M7).
+    const stop = replica.subscribeExchanges(() => {
+      if (!(failed && replica.offline())) read();
+    });
     return () => {
       // No answer lands after this.
       asked = Infinity;
@@ -341,8 +351,16 @@ export function DashboardPage() {
   const width = useSbWidth();
   const offline = useServerOffline();
   const replica = useReplica();
-  const { reply, failed } = useTrainingDays();
+  const { reply: served, failed } = useTrainingDays();
+  const snapshot = useSnapshot();
   const today = localDay(now());
+  // While the stats can't be read: the replica's own, its pending sets too (F04).
+  const loaded = replica.loaded();
+  const local = useMemo(
+    () => (failed && loaded ? localTrainingDays(snapshot, { range: 'all', today }) : null),
+    [failed, loaded, snapshot, today],
+  );
+  const reply = local ?? served;
 
   // Phone: THIS WEEK's line wraps under the number, so LAST SESSION keeps its room.
   const phone = width === 'phone';
@@ -360,7 +378,7 @@ export function DashboardPage() {
         <SbHeading level={2}>{words.trainingDays}</SbHeading>
         {reply && <TrainingMap reply={reply} today={today} />}
         {/* A server that is gone has the banner; this is for the stats failing on their own. */}
-        {!reply && failed && !offline && <OfflineNotice onRetry={() => void replica.refresh().catch(() => {})} />}
+        {failed && !offline && <OfflineNotice onRetry={() => void replica.refresh().catch(() => {})} />}
       </SbBox>
       <NextBar width={width} />
     </SbPage>

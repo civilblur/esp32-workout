@@ -7,6 +7,7 @@ import { StaleError } from '../../../model/replica';
 import { copy } from '../../copy';
 import { Warning } from '../../ServerBanner';
 import { useLeaveGuard } from '../../useLeaveGuard';
+import { isOfflineError, useSaveWhenBack } from '../../useSaveWhenBack';
 import { rotationWrites } from './routineDraft';
 
 const words = copy.routines;
@@ -43,9 +44,11 @@ export function RotationLayer({ onClose }: { onClose: () => void }) {
       const stale = error instanceof StaleError;
       // On top of the newer record now: the next SAVE replaces it.
       if (stale) setTaken(replica.snapshot().rotation);
-      setProblem(stale ? copy.stale : copy.saveFailed);
+      setProblem(stale ? copy.stale : isOfflineError(error) ? copy.saveOffline : copy.saveFailed);
     });
   };
+  // Not saved for want of the server: saved once it answers again (F08).
+  useSaveWhenBack(problem === copy.saveOffline, save);
 
   return (
     <>

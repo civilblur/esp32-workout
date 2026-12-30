@@ -7,6 +7,7 @@ import type { ChangesPage, WebWrite } from '../api/types';
 import { memoryStore } from './localStore';
 import { Replica } from './replica';
 import {
+  OFFLINE_PROBE_MS,
   QUICK_REFRESH_MS,
   ReplicaProvider,
   useOutbox,
@@ -296,9 +297,80 @@ test('no 15 s refresh while the stream is open; the 60 s and visibility ones sta
   await act(async () => showPage('visible'));
   expect(changes).toHaveBeenCalledTimes(2);
 
+  // The drop asks at once (F18), then every 15 s.
   await act(async () => FakeSocket.last().drop());
-  await act(() => vi.advanceTimersByTimeAsync(QUICK_REFRESH_MS));
   expect(changes).toHaveBeenCalledTimes(3);
+  await act(() => vi.advanceTimersByTimeAsync(QUICK_REFRESH_MS));
+  expect(changes).toHaveBeenCalledTimes(4);
+});
+
+test('a server that never answers gets one pull at a time, and one pull when it is back, not a backlog (I1)', async () => {
+  vi.useFakeTimers();
+  vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+  const { changes, replica, at } = await withStream();
+  await act(async () => FakeSocket.last().open());
+  changes.mockRejectedValueOnce(new ApiError(0, 'offline', 'no answer'));
+  await act(async () => FakeSocket.last().drop());
+  expect(replica.offline()).toBe(true);
+  // Now every request hangs.
+  let answer: (page: ChangesPage) => void = () => {};
+  changes.mockImplementation(() => new Promise<ChangesPage>((resolve) => (answer = resolve)));
+  await act(() => vi.advanceTimersByTimeAsync(10 * OFFLINE_PROBE_MS));
+  expect(changes).toHaveBeenCalledTimes(2);
+  // Other asks meanwhile (a visible tab, the 60 s refresh) join the one queued: at most one more after it.
+  await act(async () => showPage('visible'));
+  await act(async () => showPage('visible'));
+  await act(() => vi.advanceTimersByTimeAsync(60_000));
+  changes.mockResolvedValue(at(10));
+  await act(async () => answer(at(10)));
+  await act(() => vi.advanceTimersByTimeAsync(0));
+  expect(changes.mock.calls.length).toBeLessThanOrEqual(3);
+  expect(replica.offline()).toBe(false);
+});
+
+describe('offline is said within 2 s and taken back within 2 s (F18)', () => {
+  const offline = () => new ApiError(0, 'offline', 'no answer');
+
+  test('a stream that ends asks the server at once: no answer puts the replica offline', async () => {
+    vi.useFakeTimers();
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+    const { changes, replica } = await withStream();
+    await act(async () => FakeSocket.last().open());
+    changes.mockRejectedValue(offline());
+    await act(async () => FakeSocket.last().drop());
+    expect(changes).toHaveBeenCalledTimes(1);
+    expect(replica.offline()).toBe(true);
+  });
+
+  test('while offline it asks every 2 s while visible, never while hidden; back, the stream opens at once', async () => {
+    vi.useFakeTimers();
+    let visibility: DocumentVisibilityState = 'visible';
+    vi.spyOn(document, 'visibilityState', 'get').mockImplementation(() => visibility);
+    const { changes, replica, at } = await withStream();
+    await act(async () => FakeSocket.last().open());
+    changes.mockRejectedValue(offline());
+    await act(async () => FakeSocket.last().drop());
+    expect(replica.offline()).toBe(true);
+    const made = FakeSocket.made.length;
+
+    visibility = 'hidden';
+    await act(() => vi.advanceTimersByTimeAsync(10 * OFFLINE_PROBE_MS));
+    // The stream's own tries go on; nothing is pulled while hidden.
+    expect(changes).toHaveBeenCalledTimes(1);
+
+    visibility = 'visible';
+    await act(() => vi.advanceTimersByTimeAsync(OFFLINE_PROBE_MS));
+    expect(changes).toHaveBeenCalledTimes(2);
+    changes.mockResolvedValue(at(10));
+    await act(() => vi.advanceTimersByTimeAsync(OFFLINE_PROBE_MS));
+    expect(changes).toHaveBeenCalledTimes(3);
+    expect(replica.offline()).toBe(false);
+    expect(FakeSocket.made.length).toBeGreaterThan(made);
+    expect(FakeSocket.last().closed).toBe(false);
+    // Answered: no more probing.
+    await act(() => vi.advanceTimersByTimeAsync(10 * OFFLINE_PROBE_MS));
+    expect(changes).toHaveBeenCalledTimes(3);
+  });
 });
 
 test.each([

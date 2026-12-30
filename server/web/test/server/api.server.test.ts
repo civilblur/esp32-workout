@@ -2,6 +2,8 @@
 import { randomBytes } from 'node:crypto';
 import { ApiError, createApiClient, type ApiClient } from '../../src/api/client';
 import type { StatsQuery, WebWrite } from '../../src/api/types';
+import { localExerciseList, localExerciseSeries, localMuscleGroups, localTrainingDays } from '../../src/model/localStats';
+import { buildSnapshot } from '../../src/model/replica';
 import { BASE_URL, jarFetch, SETUP_TOKEN } from './harness';
 
 const OWNER = { username: 'owner', password: 'secret1' };
@@ -145,4 +147,55 @@ test('the other stats routes answer for a logged set', async () => {
     { day: '2026-12-24', weight_g: 40_000, reps: 5, volume_g: 200_000, best: false, session_id: sessionId },
   ]);
   await expect(api.exerciseSeries(newId(), TODAY)).rejects.toMatchObject({ status: 404, code: 'not_found' });
+});
+
+test("the stats worked out from the replica are the server's own (F04)", async () => {
+  const dumbbellId = newId();
+  const squatId = newId();
+  const row = (id: string, kind: string, data: Record<string, unknown>, hidden = false): WebWrite => ({
+    id,
+    kind,
+    hidden,
+    data,
+    base_change_no: 0,
+  });
+  const writes: WebWrite[] = [
+    row(dumbbellId, 'exercise', { name: 'Arnold press', primary: 'shoulders', secondary: ['triceps', 'traps'], equipment: 'dumbbell' }),
+    exercise(squatId, 'Box squat'),
+  ];
+  // Sessions over five months, some days with two, one set hidden, one session hidden.
+  for (let week = 0; week < 22; week += 1) {
+    const day = new Date(Date.parse('2026-07-20T00:00:00Z') + week * 7 * 86_400_000 + (week % 3) * 86_400_000);
+    const dayText = day.toISOString().slice(0, 10);
+    const sessionId = newId();
+    writes.push(row(sessionId, 'session', { routine_id: null, variant: null, started_at_ms: day.getTime(), day: dayText }, week === 5));
+    for (let n = 0; n < 3; n += 1) {
+      const logged_at_ms = day.getTime() + 36_000_000 + n * 60_000;
+      const set = (exerciseId: string, weight_g: number, reps: number, hidden = false) =>
+        row(newId(), 'set', { session_id: sessionId, exercise_id: exerciseId, set_no: n + 1, weight_g, reps, logged_at_ms }, hidden);
+      writes.push(set(squatId, 60_000 + ((week * 7 + n * 3) % 11) * 2_500, 5 + n));
+      if (week % 2 === 0) writes.push(set(dumbbellId, 12_500 + (week % 5) * 1_250, 8, n === 2 && week === 4));
+    }
+  }
+  // At most 100 records a batch.
+  for (let at = 0; at < writes.length; at += 100) await api.writeRecords(writes.slice(at, at + 100));
+  const records = [];
+  for (let since = 0; ; ) {
+    const page = await api.changes(since, 500);
+    records.push(...page.records);
+    if (!page.more) break;
+    since = page.next;
+  }
+  const snapshot = buildSnapshot(records);
+  for (const range of ['4w', '12w', '6m', '1y', 'all'] as const) {
+    const query = { range, today: '2026-12-30' };
+    expect(localTrainingDays(snapshot, query), `training days ${range}`).toEqual(await api.trainingDays(query));
+    expect(localMuscleGroups(snapshot, query), `muscle groups ${range}`).toEqual(await api.muscleGroups(query));
+    const list = await api.exerciseList(query);
+    expect(localExerciseList(snapshot, query), `exercise list ${range}`).toEqual(list);
+    for (const entry of list.exercises) {
+      const series = await api.exerciseSeries(entry.exercise_id, query);
+      expect(localExerciseSeries(snapshot, entry.exercise_id, query), `${entry.name} ${range}`).toEqual(series);
+    }
+  }
 });

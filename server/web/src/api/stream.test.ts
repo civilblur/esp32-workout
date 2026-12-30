@@ -46,7 +46,18 @@ test('says when it is open and when it is not', () => {
   expect(onLive).not.toHaveBeenCalled();
   FakeSocket.last().open();
   expect(onLive).toHaveBeenLastCalledWith(true);
+  // Ended by itself: the app asks the server at once (F18).
   FakeSocket.last().drop();
+  expect(onLive).toHaveBeenLastCalledWith(false, true);
+});
+
+test('reopen opens it anew at once, saying it is down without calling that an end', () => {
+  const { onLive, close } = open();
+  const first = FakeSocket.last();
+  first.open();
+  close.reopen();
+  expect(first.closed).toBe(true);
+  expect(FakeSocket.made).toHaveLength(2);
   expect(onLive).toHaveBeenLastCalledWith(false);
 });
 
@@ -73,7 +84,7 @@ test('a session the server ended (4401) is reported, and not reconnected', () =>
   FakeSocket.last().drop(4401);
   vi.advanceTimersByTime(120_000);
   expect(onSessionEnded).toHaveBeenCalledTimes(1);
-  expect(onLive).toHaveBeenLastCalledWith(false);
+  expect(onLive).toHaveBeenLastCalledWith(false, false);
   expect(FakeSocket.made).toHaveLength(1);
 });
 

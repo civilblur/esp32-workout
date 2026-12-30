@@ -258,11 +258,36 @@ media::ui::TriggersView make_triggers_view(const std::vector<TriggerButton>& but
   return view;
 }
 
-media::ui::WorkoutMusicView make_workout_music_view(const std::optional<TriggerButton>& workout_music,
-                                                    const TriggerTapState& tap, HaStatus status) {
-  if (!workout_music) return {};
-  media::ui::WorkoutMusicView view{.is_shown = true, .button = make_button_view(*workout_music, true, tap, status)};
-  if (is_same_id(tap.id, workout_music->id)) view.said = make_tap_words(tap);
+std::vector<TriggerButton> get_bar_buttons(const std::vector<TriggerButton>& buttons,
+                                           const std::optional<journal::RecordId>& workout_music_id) {
+  std::vector<TriggerButton> shown;
+  for (const TriggerButton& button : buttons) {
+    if (is_same_id(workout_music_id, button.id)) shown.push_back(button);
+  }
+  for (const TriggerButton& button : buttons) {
+    if (shown.size() >= media::ui::kMaxBarTriggers) break;
+    if (!is_same_id(workout_music_id, button.id)) shown.push_back(button);
+  }
+  if (shown.size() > media::ui::kMaxBarTriggers) shown.resize(media::ui::kMaxBarTriggers);
+  return shown;
+}
+
+media::ui::BarTriggersView make_bar_triggers_view(const std::vector<TriggerButton>& bar_buttons,
+                                                  const std::optional<journal::RecordId>& workout_music_id,
+                                                  const std::vector<TriggerTapState>& taps, HaStatus status) {
+  const media::ui::TriggersView row = make_triggers_view(bar_buttons, workout_music_id, taps, status);
+  media::ui::BarTriggersView view{.buttons = row.buttons, .said = row.said};
+  if (view.said.text.empty()) return view;
+  // The label of the button the words are about: the latest tap of one shown.
+  for (auto tap = taps.rbegin(); tap != taps.rend(); ++tap) {
+    const auto found = std::ranges::find_if(bar_buttons, [&tap](const TriggerButton& button) {
+      return is_same_id(tap->id, button.id);
+    });
+    if (found != bar_buttons.end()) {
+      view.said_label = found->label;
+      break;
+    }
+  }
   return view;
 }
 

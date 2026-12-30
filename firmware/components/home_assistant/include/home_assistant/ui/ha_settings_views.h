@@ -1,12 +1,13 @@
 #pragma once
-// What Settings → HOME ASSISTANT's Notify action, Media player, Playback control and Volume control rows and their
-// pickers show (Settings.dc.html, NotifyPicker.dc.html; GLOSSARY "Notify action", "Media entities"), and why MUSIC has no player, as plain data with
+// What the Notify action row (the Rest alarm on Home Assistant page), Settings → Media's Media player, Playback
+// control, Volume control and Volume level rows and their pickers show (Settings.dc.html, NotifyPicker.dc.html; GLOSSARY "Notify action", "Media entities"), and why MUSIC has no player, as plain data with
 // every word from the copy table (no LVGL; src/ui/ha_settings_view_copy.cpp).
 #include <optional>
 #include <string>
 #include <string_view>
 
 #include "home_assistant/model/entity_options.h"
+#include "home_assistant/model/ha_settings_record.h"
 #include "home_assistant/port/ha_connection.h"
 #include "home_assistant/service/entity_picker_source.h"
 #include "media/ui/media_view.h"
@@ -29,7 +30,7 @@ std::string make_music_player_row_text(const std::optional<EntityOption>& player
 PickerSpec make_music_player_picker_spec();
 
 // Which of the two rows after the Media player.
-enum class MediaEntityRow { control, volume };
+enum class MediaEntityRow { control, volume, level };
 // The Playback control or Volume control row's value: with no Media player None, whatever is stored (no music
 // controls without one; the choice is kept for when one is picked); else the entity's name, or Same as media player.
 std::string make_media_entity_row_text(const std::optional<EntityOption>& entity, bool has_player);
@@ -38,6 +39,13 @@ std::string make_media_entity_row_text(const std::optional<EntityOption>& entity
 void set_same_as_player_row(PickerSpec& spec, const std::optional<EntityOption>& player);
 // Its picker: as the Media player's, titled by the row, set_same_as_player_row in place of None.
 PickerSpec make_media_entity_picker_spec(MediaEntityRow row, const std::optional<EntityOption>& player);
+
+// The Volume level row (GLOSSARY "Volume level"): None with no Media player; else the entity's name, or Same as volume
+// control.
+std::string make_volume_level_row_text(const HaSettings& settings);
+// Its picker: the media players, Same as volume control pinned first over the entity it stands for now (the Volume
+// control's name, else the Media player's; None over None set with no Media player).
+PickerSpec make_volume_level_picker_spec(const HaSettings& settings);
 
 // Why MUSIC and the media bar have no player: none chosen (whatever Home Assistant does: the controls come with it),
 // else Home Assistant's status (connected: the player itself is unavailable or not reported yet).

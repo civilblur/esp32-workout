@@ -1,4 +1,12 @@
-import { getAudioContext, playRestAlarm, REST_ALARMS, ringPeriodS, scheduleRestAlarm, type AudioLike } from './sounds';
+import {
+  getAudioContext,
+  playRestAlarm,
+  REST_ALARMS,
+  ringPeriodS,
+  scheduleRestAlarm,
+  testRingS,
+  type AudioLike,
+} from './sounds';
 import { fakeAudio } from './fakeAudio.test-helper';
 
 /** What one oscillator does, times counted from the context's `currentTime`. */
@@ -115,4 +123,8 @@ describe('the shared context', () => {
     expect(made).toHaveLength(1);
     expect(resume).toHaveBeenCalled();
   });
+});
+
+test('SEND TEST rings 3 s, never longer than ALARM STOPS AFTER', () => {
+  expect([1, 2, 3, 5, 10, 30].map(testRingS)).toEqual([1, 2, 3, 3, 3, 3]);
 });

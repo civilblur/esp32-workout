@@ -2,7 +2,7 @@ import { seedRecords, snapshotOf } from '../../test/snapshot';
 import type { PulledRecord } from '../api/types';
 import {
   addTrigger,
-  alarmSpeaker,
+  alarmSpeakers,
   isMediaPlayerId,
   mediaEntities,
   defaultLabel,
@@ -122,7 +122,9 @@ test('a write changes only what was changed and keeps the keys this page does no
       ha_rest_alarm: 'off',
       media_control: null,
       media_volume: null,
+      media_volume_level: null,
       rest_alarm_speaker: null,
+      rest_alarm_speakers: [],
     },
   });
 });
@@ -131,10 +133,10 @@ test('the media entities and the Alarm speaker default to the media player; with
   const player = { entity_id: 'media_player.lr', name: 'Living room' };
   // An older record: none of the new keys.
   let settings = readHaSettings(withRecords(haRecord({ media_player: player })));
-  expect(settings).toMatchObject({ mediaControl: null, mediaVolume: null, restAlarmSpeaker: null });
+  expect(settings).toMatchObject({ mediaControl: null, mediaVolume: null, mediaVolumeLevel: null, restAlarmSpeakers: [] });
   const lr = { entityId: 'media_player.lr', name: 'Living room' };
-  expect(mediaEntities(settings)).toEqual({ player: lr, control: lr, volume: lr });
-  expect(alarmSpeaker(settings)).toEqual(lr);
+  expect(mediaEntities(settings)).toEqual({ player: lr, control: lr, volume: lr, level: lr });
+  expect(alarmSpeakers(settings)).toEqual([lr]);
   settings = readHaSettings(
     withRecords(
       haRecord({
@@ -149,12 +151,19 @@ test('the media entities and the Alarm speaker default to the media player; with
     player: lr,
     control: { entityId: 'media_player.group', name: 'Group' },
     volume: { entityId: 'media_player.amp', name: 'Amp' },
+    // No Volume level: the volume control's (GLOSSARY "Same as volume control").
+    level: { entityId: 'media_player.amp', name: 'Amp' },
   });
-  expect(alarmSpeaker(settings)).toEqual({ entityId: 'media_player.kitchen', name: 'Kitchen' });
+  // A Volume level of its own: shown from it, the slide still to the volume control (owner 2026-12-30).
+  expect(
+    mediaEntities({ ...settings, mediaVolumeLevel: { entityId: 'media_player.receiver', name: 'Receiver' } })?.level,
+  ).toEqual({ entityId: 'media_player.receiver', name: 'Receiver' });
+  // An older record's single speaker: a list of one.
+  expect(alarmSpeakers(settings)).toEqual([{ entityId: 'media_player.kitchen', name: 'Kitchen' }]);
   // No media player: no music controls, the Alarm speaker still its own.
   expect(mediaEntities({ ...settings, mediaPlayer: null })).toBeNull();
-  expect(alarmSpeaker({ ...settings, mediaPlayer: null })).toEqual({ entityId: 'media_player.kitchen', name: 'Kitchen' });
-  expect(alarmSpeaker({ ...settings, mediaPlayer: null, restAlarmSpeaker: null })).toBeNull();
+  expect(alarmSpeakers({ ...settings, mediaPlayer: null })).toEqual([{ entityId: 'media_player.kitchen', name: 'Kitchen' }]);
+  expect(alarmSpeakers({ ...settings, mediaPlayer: null, restAlarmSpeakers: [] })).toEqual([]);
 });
 
 test('an id that is not a media player\'s counts as not set ("all" would be every player)', () => {
@@ -169,10 +178,10 @@ test('an id that is not a media player\'s counts as not set ("all" would be ever
     ),
   );
   const lr = { entityId: 'media_player.lr', name: 'Living room' };
-  expect(mediaEntities(settings)).toEqual({ player: lr, control: lr, volume: lr });
-  expect(alarmSpeaker(settings)).toEqual(lr);
+  expect(mediaEntities(settings)).toEqual({ player: lr, control: lr, volume: lr, level: lr });
+  expect(alarmSpeakers(settings)).toEqual([lr]);
   expect(mediaEntities({ ...settings, mediaPlayer: { entityId: 'all', name: 'All' } })).toBeNull();
-  expect(alarmSpeaker({ ...settings, mediaPlayer: { entityId: 'all', name: 'All' } })).toBeNull();
+  expect(alarmSpeakers({ ...settings, mediaPlayer: { entityId: 'all', name: 'All' } })).toEqual([]);
   expect(isMediaPlayerId(`media_player.${'a'.repeat(242)}`)).toBe(true);
   expect(isMediaPlayerId(`media_player.${'a'.repeat(243)}`)).toBe(false);
   expect(isMediaPlayerId('media_player.Kitchen')).toBe(false);
@@ -324,4 +333,38 @@ test('an empty label is never written: the stored one, or the entity id cut to f
   edit = updateTrigger(s, edit, 'n'.repeat(32), { label: '' });
   const labels = triggerWrites(s, edit).map((w) => w.data.label);
   expect(labels).toEqual(['Shuffle', 'script.a_very_lo']);
+});
+
+// Several Alarm speakers (owner 2026-12-29): the list wins over the single key; what can't be one, an id again and
+// those past the most are left out; written as the list and its first as the single, for a board from before.
+test('several Alarm speakers: read, cleaned and written with the single key', () => {
+  const many = Array.from({ length: 10 }, (_, n) => ({ entity_id: `media_player.s${n}`, name: `S${n}` }));
+  let settings = readHaSettings(
+    withRecords(
+      haRecord({
+        rest_alarm_speaker: { entity_id: 'media_player.old', name: 'Old' },
+        rest_alarm_speakers: [{ entity_id: 'media_player.a', name: 'A' }, { name: 'No id' }, 7, { entity_id: 'media_player.a', name: 'Again' }],
+      }),
+    ),
+  );
+  expect(settings.restAlarmSpeakers).toEqual([{ entityId: 'media_player.a', name: 'A' }]);
+  expect(settings.extra).not.toHaveProperty('rest_alarm_speaker');
+  settings = readHaSettings(withRecords(haRecord({ rest_alarm_speakers: many })));
+  expect(settings.restAlarmSpeakers).toHaveLength(8);
+  settings = readHaSettings(withRecords(haRecord({ rest_alarm_speaker: { entity_id: 'media_player.old', name: 'Old' }, rest_alarm_speakers: [] })));
+  expect(settings.restAlarmSpeakers).toEqual([]);
+  const two = [
+    { entityId: 'media_player.k', name: 'K' },
+    { entityId: 'media_player.b', name: 'B' },
+  ];
+  const write = writeHaSettings(withRecords(haRecord({})), { restAlarmSpeakers: two });
+  expect(write.data).toMatchObject({
+    rest_alarm_speaker: { entity_id: 'media_player.k', name: 'K' },
+    rest_alarm_speakers: [
+      { entity_id: 'media_player.k', name: 'K' },
+      { entity_id: 'media_player.b', name: 'B' },
+    ],
+  });
+  expect(haChanged(settings, { restAlarmSpeakers: [] })).toBe(false);
+  expect(haChanged(settings, { restAlarmSpeakers: two })).toBe(true);
 });

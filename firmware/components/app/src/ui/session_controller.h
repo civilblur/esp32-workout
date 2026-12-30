@@ -84,8 +84,9 @@ class SessionController {
   void add_media_bar();
   void update_media();
   media::ui::MediaView make_media_view() const;
-  media::ui::WorkoutMusicView make_workout_music_view() const;
-  void tap_workout_music();
+  // The media bar's trigger buttons (GLOSSARY "Media bar"): bar_buttons_ read again, and their view.
+  media::ui::BarTriggersView make_bar_triggers_view();
+  void tap_bar_trigger(const journal::RecordId& id);
   void post_tick(const Now& now, bool has_rest);
   void hold_off(int64_t ms);
 
@@ -117,7 +118,8 @@ class SessionController {
   lv_obj_t* screen_ = nullptr;  // until it is deleted
   lv_obj_t* media_bar_ = nullptr;  // on screen_, and gone with it
   MediaSlotHold media_hold_;
-  TriggerTaps taps_;  // the WORKOUT MUSIC button's
+  TriggerTaps taps_;  // the media bar's trigger buttons'
+  std::vector<trigger::TriggerButton> bar_buttons_;  // as the media bar shows them
   RestMinute rest_minute_;  // +1 MIN, kept while another write is in flight
   std::optional<journal::RecordId> selected_;  // the exercise
   std::map<journal::RecordId, Values> values_;  // what the form was set to, per exercise, until logged

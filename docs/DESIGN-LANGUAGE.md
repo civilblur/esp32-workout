@@ -42,8 +42,9 @@ Hex values are a first proposal; contrast is checked on the board (the panel sho
 - Primary colours are black and white; the accent marks only what matters now (the suggestion, the active set, the
   sync state).
 - Thin outlines (1–2 px), cut corners, corner brackets; filled panels only at low opacity.
-- One display font, thin and geometric, with tabular digits for numbers; Unifont as fallback (as in the sibling
-  projects). Japanese tags are a small fixed set of glyphs pre-rendered, not a full CJK font.
+- One display font, thin and geometric, with tabular digits for numbers. Japanese tags are a small fixed set of
+  glyphs pre-rendered, not a full CJK font. The media metadata (song title and artist) also draws CJK, from GNU
+  Unifont (GLOSSARY "CJK fallback"; the type rule under "Type scale and spacing").
 - Big numbers for what you read from across the room: days since the last session, the current set's weight and reps.
 - Motion: fades and line draws, 150–300 ms; nothing loops while idle (saves redraws, see
   `docs/foundations/rendering.md`). The boot screen's rings are the one exception (below). One named exception for
@@ -168,15 +169,28 @@ mockups used 16 sizes from 9 to 96 px. From now on only these:
 
 Units sit on the number's baseline in `body` size, `c.dim` (`8 KG`, `2 DAYS AGO`).
 
+CJK in the media metadata (owner 2026-12-29: "the music metadata needs to support displaying CJK too"; GLOSSARY "CJK
+fallback"): Chinese, Japanese and Korean characters draw from GNU Unifont's 16 px glyphs, in the line's colour,
+centred between the Latin line's accented capitals and its descenders on the same baseline. Sizes: beside `body`
+16 px (Unifont's own grid, crisp), beside `title` 24 px (1.5×, each Unifont pixel 2 × 2 px, so every stroke has one
+even weight; UX review 2026-12-29: a box filter drew strokes half full, half grey). The title's upper-casing leaves
+them as they are. An emoji draws nothing; any other character in no font (rare Han, anything beyond Unicode's first
+plane) shows U+FFFD as a dotted square in a full-width cell (a solid one reads as the kanji 口), never LVGL's box. Only the song's title and artist have the fallback (`ui_kit::use_cjk_fallback`); every
+other text is the copy table's English.
+
 ### Web app
 
 `label` 12, `body` 15, `item` 18, `button` 14, `title` 32, `readout` 40, `hero` 72; same weights and cases.
 
-A web stepper's unit stands in its label, not beside its number (owner 2026-12-27: "you can move the kg out to
+A stepper's unit stands in its label, not beside its number (owner 2026-12-27: "you can move the kg out to
 'weight (kg)' instead, and you won't have to change the font size of the inner number"): `WEIGHT (KG)`,
 `ENTERED (KG)`, `WEEKLY TARGET (DAYS)`; the value shows only the number, at one size, and is read out with its unit
 ("8.25 kg"). Readouts keep their unit on the number's baseline, except a readout right under a stepper of the same
 quantity, which follows it (DUMBBELL LOAD's `LOADED (KG)` under `ENTERED (KG)`).
+On the board too for weight (owner 2026-12-29: "The adjustment for placing "kg" in "weight (kg)" label should also
+reach the board"): the session's `WEIGHT (KG)`, a handle's `Weight (kg)` (Settings → Equipment) and the dumbbell
+layer's `ENTERED (KG)` and `LOADED (KG)` (UX review 2026-12-29), showing the numbers only. Beside the session's stepper the label has 88 px, so it wraps at its space onto a second line
+(`WEIGHT` / `(KG)`, the dumbbell glyph after it).
 
 ### Spacing
 
@@ -276,7 +290,11 @@ has `‹ HOME`; leaving never ends the session (it ends 2 h after the last logge
 
 ## Settings rows (owner, 2026-12-24: tiles were "forced to focus on aesthetic instead of function")
 
-- Settings are one list, read top to bottom: setting name left (body 16), current value right. No tiles.
+- Settings are short lists, read top to bottom: setting name left (body 16), current value right. No tiles. The
+  board's tab is a list of groups (owner 2026-12-29: "using drill downs instead of having everything flat"; GLOSSARY
+  "Settings group"): each row names a group and sums it up in words that say what each part is (`Rings 10 s ·
+  Speaker`, `75 % · Off after 10 min`), and opens the group's page. A group with two or more kinds of setting puts
+  them under section labels (esp32-music-display's "Sub-menu sections"); a section of one row needs no label.
 - A small number or a two-way choice changes in the row: `− 2 days +` on the 44 px button grid, or a segmented
   `DARK | LIGHT`. Anything that needs a list or a page ends with `›` and opens it.
 - No hint lines that only point elsewhere ("Full editor in the web app": owner, bloat).
@@ -389,13 +407,20 @@ played once when a part appears; nothing loops while idle, nothing flashes, no g
 
 ## Close or back (owner asked, 2026-12-24)
 
-- **‹ Back** leaves a page for the page it was opened from, in a chain of pages (Settings → Light follow). Top left.
+- **‹ Back** leaves a page for the page it was opened from, in a chain of pages (Settings → Screen → Relative brightness). Top left.
 - **Layers** (owner asked to check every case, 2026-12-24). Three kinds, chosen by what closing would lose:
   - **Look or quick choice** (dumbbell load, variant or handle picker, Home Assistant entity list): one frame for all,
     12 px from every screen edge, so the × is always at the same spot. A fixed 56 px header bar: title left, × right
     in a 56×56 square (glyph only, no box, clear of the cut corner). Only the area under the header scrolls. Tapping
     a row picks it and closes. No tap outside: the 12 px strip round the frame is not a real target. A layer covers
     the status and session bars, so its × is its only exit.
+    **Several of a list** (the Alarm speakers, owner 2026-12-29: "multi-select checkbox in the dropdown"): the same
+    layer with search but no segments (a segment could hide a ticked row), and a checkbox at each row's right (20 px
+    square, 1 px separator line; ticked: the accent box with its check, the row in `accent_fill`, its name in
+    `accent_text`). A tap ticks or unticks the row at once; the layer stays open, and its × closes it and saves the
+    ticks once, if they changed (one record for one choice, code review 2026-12-29; also when the screen takes it). A pinned row that means "none of them" (Same as media player) is ticked while nothing else is,
+    and a tap on it unticks all. At the most a list holds, the rows not ticked are dim and take no tick, and a line
+    under the pinned row says why; the pinned row stays at full strength.
   - **Edit** (keyboard for the Wi-Fi password or server token, number entry): a full page with `‹ BACK` and a button
     that says its effect (`JOIN`, `SAVE`). No ×, so typed input is never thrown away by accident.
   - **Confirm** (end session, unpair, reset): a small box with `CANCEL` and the action named (`UNPAIR`). No ×.
@@ -414,6 +439,11 @@ played once when a part appears; nothing loops while idle, nothing flashes, no g
   `accent_fill`; past eight rows it scrolls. A press outside, Escape or Tab closes it. On a phone it is a look or
   quick choice layer (above): a frame 12 px from every edge with the field's name and ×, 56 px rows; a tap on a row
   picks it and closes.
+- **Several of a select (web)** (the ALARM SPEAKERS): the field reads as the board's row (the one name, else `2
+  speakers`, read out with every name); its list has SbCheckbox's 18 px box before each row's name in place of the
+  check, search but no segments, and a press, Enter or Space ticks or unticks the row with the list left open;
+  Escape, a press outside or Tab closes it (phone: the sheet's ×). The pinned "none of them" row unticks all. At the
+  most, the rows not ticked are off and a line at the list's top says why.
 - **Menus** (the split log button's menu): small, opened from a button, they leave the page visible; tapping outside
   or the button again closes them.
 - **Split button**: the main part does the main action (`LOG SET 3`); the narrow part (chevron) opens a menu of the
