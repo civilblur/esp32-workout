@@ -1,6 +1,7 @@
 # Server feature slices with owners, then a read-write MCP endpoint
 
-Status: plan 1 (server slices) built on branch `server-slices`, awaiting the merge check; plan 2 (MCP) not started.
+Status: plan 1 (server slices) merged (54539a2f). Plan 2 (MCP) built on branch `mcp-endpoint` (ledger
+`.superpowers/plan2-progress.md`), checked with Claude Code 2.1.357, awaiting the full merge check.
 Design revised after the expert review and its re-review (`.superpowers/reviews/2026-12-29-expert-review.md`; every
 finding is answered in "Review findings" at the end). Plans:
 `docs/superpowers/plans/2026-12-29-server-slices.md` (first, on its own), then
@@ -136,7 +137,7 @@ returns the slice's own error enum; adapters map it (HTTP: `ApiError`; MCP: a to
 | `home_assistant` | `ha_options`, `<data>/home-assistant.json` | what `ha/` offers today (status, **login**, **code**, **logout**, retry, options, action, rest-alarm test, the connection task), plus **`put_device_options(value)`**, `device_options()`; its web-session checks take `&WebSession` |
 | `sounds` | nothing | `prepare()`, `sound(name, file)` |
 | `streams` | nothing (memory) | `open(owner, &dyn Credential) -> Place`, `close_session(hash)`, `close_device(id)`, `open_streams()` |
-| `mcp_access` (plan 2) | `mcp_tokens` | **`create(&WebSession, name)`**, `list()`, **`revoke(&WebSession, id)`**, `authenticate(bearer) -> McpAuth` (touches `last_used_ms`) |
+| `mcp_access` (plan 2) | `mcp_tokens` | **`create(&WebSession, name)`**, `list()`, **`revoke(&WebSession, id)`**, `authenticate(bearer) -> McpAuth` (touches `last_used_ms`); a token lives while its account and that account's password do (`accounts::account_stamp`) |
 | `training` (plan 2) | nothing | views `exercises`, `routines`, `sessions`, `session`, `settings`; commands **`log_set`**, **`correct_set`**, **`set_hidden`**, **`save_exercise`**, **`save_routine`**, **`save_rotation`**, every one writing only through `records.edit` |
 
 ### Credentials
@@ -157,7 +158,7 @@ items only:
 
 ```
 adapters:  api ──► every slice          mcp (plan 2) ──► mcp_access, training, stats
-slices:    training ──► records, stats  stats ──► records, db
+slices:    training ──► records, stats, db   stats ──► records, db
            home_assistant ──► records, accounts, sounds, db
            devices ──► accounts, streams, db
            accounts ──► streams, db
@@ -167,7 +168,8 @@ slices:    training ──► records, stats  stats ──► records, db
 kernel:    names no slice and no adapter
 ```
 
-`stats ──► db`: its entry points answer `StoreError`, the shared error type. `home_assistant ──► sounds`: SEND TEST
+`stats ──► db` and `training ──► db`: their entry points answer `StoreError`, the shared error type (and
+`training`'s commands take a `&dyn Credential`). `home_assistant ──► sounds`: SEND TEST
 checks the sound's name with `sounds::sound_name`, a pure check. Both point down (plan 1's ledger, accepted by the
 code review).
 
@@ -187,8 +189,8 @@ own 64 KiB body limit), and `api::router` mounts it with `.route_service("/mcp",
    `super::slices::` and `super::super::slices::` count as `crate::slices::`; in a slice's `mod.rs`,
    `super::<slice>` does);
 2. a grouped slice import (`crate::slices::{…}`, `crate::slices::*`, `crate::{…slices…}`), an alias
-   (`crate::slices as`, `crate::slices::<x> as`, `use crate as`, `extern crate self as`), a bare
-   `use crate::slices;`, a `pub use crate::slices::` inside a slice (no laundering an edge), or a `super::super`
+   (`crate::slices as`, `crate::slices::<x> as`, `use crate as`, `use crate::{self as …}`, `extern crate self as`),
+   a bare `use crate::slices;`, a `pub use crate::slices::` inside a slice (no laundering an edge), or a `super::super`
    inside `slices/`;
 3. a table name inside a string literal (raw strings included, whitespace normalised) after `FROM`, `INTO`,
    `UPDATE`, `JOIN`, `TABLE`, `EXISTS` in any file but its owner's `store.rs` (`meta` → `slices/db/`; `records` →
@@ -199,16 +201,20 @@ own 64 KiB body limit), and `api::router` mounts it with `.route_service("/mcp",
    bookkeeping columns into `BOOKKEEPING_COLUMNS` in the same task (plan 2: `mcp_tokens.last_used_ms`). The downgrade
    (plan 2) names no table in Rust: it runs `migrations/0003_mcp_tokens.down.sql` through `include_str!`. The keywords
    and table names match in any case, as SQLite reads them (the keyword followed by whitespace, the table name by a
-   non-identifier character), so `"select x from devices"` fails while `"updated_at_ms"` or `"create_entry"` is not
-   SQL;
+   non-identifier character; one leading quote `"`, `` ` `` or `[` and a `main.` or `temp.` schema are skipped), so
+   `"select x from devices"` and `FROM "devices"` fail while `"updated_at_ms"` or `"create_entry"` is not SQL. A keyword
+   in lower or mixed case counts only in a literal that is SQL by rule 4, so `"sets come from records"` stays prose;
 4. SQL in a string literal outside `slices/db/**` and `slices/*/store.rs`: a literal that starts (after whitespace)
    with an upper-case statement keyword (`SELECT`, `INSERT`, `UPDATE`, `DELETE`, `REPLACE`, `WITH`, `CREATE`, `DROP`,
    `ALTER`, `PRAGMA`, `VACUUM`, `BEGIN`, `COMMIT`, `ROLLBACK`, `SAVEPOINT`, `RELEASE`) followed by whitespace or the
    literal's end, or with a statement's shape in any case (`select … from`, `insert into`, `insert or`,
    `replace into`, `update <x> set`, `delete from`, `create|drop|alter table|index|trigger|view`, `with <x> as (…`
-   then a statement, and `begin`, `commit`, `end`, `rollback`, `savepoint`, `release`, `vacuum`, `pragma` as the
-   first word), so `"Update the list"` stays prose; and `rusqlite` named outside those files (so `lock().execute(…)`
-   in a slice's `mod.rs` fails too);
+   then a statement, and with SQL around it: `begin [deferred|immediate|exclusive] [transaction]`, `commit`/`end
+   [transaction]`, `rollback [transaction] [to [savepoint] <name>]`, `savepoint <name>`, `release [savepoint] <name>`
+   each alone, `pragma <name>` then the end, `=` or `(`, `vacuum` alone or `vacuum into`; a `select` list of one item
+   or with `*`, `,` or `(`; `update <x> set` with an `=`), so `"Update the list"`, `"update a set by hiding it"`,
+   `"Select an exercise from the list"`, `"End of the list"` and `"Begin a session"` stay prose; and `rusqlite`
+   named outside those files (so `lock().execute(…)` in a slice's `mod.rs` fails too);
 5. `pub mod store` or `pub mod model` in a slice's `mod.rs`, or a `pub use store::<function>` there (a type such as
    `pub use store::DeviceRow` is fine);
 6. `seams` named anywhere in `server/src/` outside the slice that defines it;
@@ -275,8 +281,11 @@ checked, as today: the web and the board may leave any key out.
   block.
 - `rotation`: `routine_ids` ≤ 20 distinct 32-hex ids.
 - Faults: 422 `invalid_record` with `detail` `bad_text` (a control character) or `bad_value` (a field outside its
-  rule), its `index`, and a new key `field` naming the top-level key. Checked after `bad_set` and before `bad_base`
-  in the fault order. The limits are the web editors' (`exerciseDraft.ts`, `routineDraft.ts`), confirmed against the
+  rule), its `index`, and a new key `field` naming the top-level key. Checked under the records lock against the
+  stored version, after every shape check of the batch and before `stale` (plan 2 Task 4 ruling: the rules need the
+  stored version, the shape checks run before the lock). In a two-key rule the fault names the key that changed
+  (`primary`, `items` first when both did). Item `sets`, `reps`, `rest_s` are checked when present; a variant block
+  with no variants passes (the board and web write none, the board reads it). The limits are the web editors' (`exerciseDraft.ts`, `routineDraft.ts`), confirmed against the
   board's codecs in the task; every seed record passes them (a test).
 
 ## MCP endpoint (plan 2)
@@ -291,8 +300,11 @@ open with `initialize`. `POST /mcp` serves both, decided per request (the spec's
   - Headers: `MCP-Protocol-Version` equal to that version, `Mcp-Method` equal to `method`, and for `tools/call`
     `Mcp-Name` equal to `params.name` (after decoding the `=?base64?…?=` form, with a small decoder in `rpc.rs`; no
     crate). Missing or different: `400`, JSON-RPC `-32020` (HeaderMismatch).
-  - `_meta` lacks another key the 2026-07-28 schema requires (`io.modelcontextprotocol/clientCapabilities`; plan 2
-    Task 1 reads the schema's list and its error code): `400` with that error.
+  - `_meta` lacks another key the 2026-07-28 revision requires (read 2026-12-29, "Per-request protocol fields": the
+    required keys are `io.modelcontextprotocol/protocolVersion` and `io.modelcontextprotocol/clientCapabilities`;
+    `clientInfo` and `logLevel` are optional), or one of them is not of its type (a string, an object): `400`,
+    JSON-RPC `-32602` (Invalid params), as the revision says for a malformed request. A header value with a control
+    character or a broken `=?base64?…?=` form is a mismatch (`-32020`).
   - A version other than `2026-07-28`: `400`, `-32022`, `data: {"supported": ["2026-07-28", "2025-11-25",
     "2025-06-18"], "requested": <v>}`.
   - Methods `server/discover`, `tools/list`, `tools/call`; anything else (`ping`, `initialize`, `resources/list` …):
@@ -340,17 +352,31 @@ requests are ever needed.
 - Format `sibyl_mcp_` + 64 lowercase hex (32 random bytes). Device and "either" routes accept only 64 hex
   (`is_token`), so an MCP token sent there is `401`; `/mcp` accepts only this form. Stored as SHA-256 of the whole
   string, looked up through a UNIQUE index (no constant-time compare needed); shown once.
-- Table `mcp_tokens (id INTEGER PRIMARY KEY, name TEXT NOT NULL, token_hash TEXT NOT NULL UNIQUE, created_at_ms
-  INTEGER NOT NULL, last_used_ms INTEGER, revoked_at_ms INTEGER)`, migration `0003_mcp_tokens.sql`,
-  `SCHEMA_VERSION` 3. Removed tokens keep their row; the list shows only live ones.
-- Name: 1–64 characters after trimming, no control characters; else `422 bad_name`. At most 20 live: `409
-  too_many_tokens`.
+- Table `mcp_tokens (id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, account_id INTEGER NOT NULL REFERENCES
+  accounts(id) ON DELETE CASCADE, account_stamp TEXT NOT NULL, token_hash TEXT NOT NULL UNIQUE, created_at_ms INTEGER
+  NOT NULL, last_used_ms INTEGER, revoked_at_ms INTEGER)`, migration `0003_mcp_tokens.sql`, `SCHEMA_VERSION` 3.
+  Removed tokens keep their row; the list shows only live ones.
+- **A token belongs to the account that made it** (security review, 2026-12-29): `account_id` is that account and
+  `account_stamp` its password stamp then (`accounts::account_stamp`: the first 32 hex of the SHA-256 of the stored
+  password hash). A token is live only while it is not removed, its account exists and the stamp still matches, checked
+  in `authenticate`, `is_live` and the list, so it holds with foreign keys off (the server turns them on) or an account
+  id given again. Removing the account removes its tokens (cascade); a password change ends them, as it ends the
+  account's other web sessions. An ended token does not count against the 20. The list shows `created_by` (the user
+  name); any web session may remove any token, as with devices. The remove-account confirm in Settings says the
+  account's MCP tokens stop working.
+- **A credential is its exact token** (security review, 2026-12-29): `McpAuth` holds the token's id and hash, and
+  `is_live` looks the row up by hash and needs the same id, so a row that goes (with its account) and an id given to
+  another token never make an old credential live. `AUTOINCREMENT` keeps ids, and so `mcp:<id>` scopes and the record
+  ids derived from them, from ever repeating. The down file also clears the table's `sqlite_sequence` row.
+- Name: 1–64 characters after trimming, no control characters; else `422 bad_name`. Not the name of a live token
+  (exactly, after trimming; UX review 2026-12-29: two rows of one name can't be told apart): `409 name_taken`. At most
+  20 live: `409 too_many_tokens`.
 - Routes (web session only; a device or MCP token is `401`); documented as rows of `protocol/README.md` "Endpoints":
 
   | Endpoint | Request → reply | Errors |
   | --- | --- | --- |
-  | `GET /api/v1/mcp-tokens` | → `{"tokens":[{"id","name","created_at_ms","last_used_ms"}]}` (live, oldest first) | |
-  | `POST /api/v1/mcp-tokens` | `{"name"}`, body ≤ 4 KiB → 201 `{"id","name","token","created_at_ms"}`, `Cache-Control: no-store` | 422 `bad_name`; 409 `too_many_tokens` |
+  | `GET /api/v1/mcp-tokens` | → `{"tokens":[{"id","name","created_by","created_at_ms","last_used_ms"}]}` (live, oldest first) | |
+  | `POST /api/v1/mcp-tokens` | `{"name"}`, body ≤ 4 KiB → 201 `{"id","name","token","created_at_ms"}`, `Cache-Control: no-store` | 422 `bad_name`; 409 `name_taken`; 409 `too_many_tokens` |
   | `DELETE /api/v1/mcp-tokens/{id}` | → 204 (also when already removed) | 404 `not_found` |
 
 - `/mcp` itself is documented in its own section "MCP endpoint" of `protocol/README.md`, not as Endpoints rows (its
@@ -447,7 +473,7 @@ caw-ux-review before it is built; new words go into `docs/GLOSSARY.md` ("MCP end
   backup's, so `prune` never removes it and the daily skip never compares against it.
 - Rollback without losing anything: `workoutd --downgrade-to 2` on the stopped container. It refuses unless the
   database is at version 3, then in one transaction runs `migrations/0003_mcp_tokens.down.sql` (`DROP TABLE
-  mcp_tokens;`, read with `include_str!`) and `PRAGMA user_version = 2`. Migration 3 only adds that table, so every
+  mcp_tokens;` and its `sqlite_sequence` row, read with `include_str!`) and `PRAGMA user_version = 2`. Migration 3 only adds that table, so every
   record, set and account stays. The order, since compose runs one tag (`sibyl-workoutd:local`): stop;
   `docker compose -f server/compose.yaml run --rm --no-deps workoutd --downgrade-to 2` with the current image;
   `server/tools/docker-build.sh` at the older commit; `docker compose -f server/compose.yaml up -d`. Restoring a
@@ -477,7 +503,8 @@ mockup and its review; the Settings card; e2e; a real `claude mcp add` against a
 - **The content rules refuse a web save that used to pass.** Only changed keys are checked; the limits are the web
   editors'; the seed passes; the web e2e saves every page once.
 - **MCP spec drift.** Both eras are served; plan 2's first task reads the spec again and records any change.
-- **Which clients connect** (Q1). Plan 2 ends with a real `claude mcp add` against a test server.
+- **Which clients connect** (Q1). Plan 2 ends with a real Claude Code run against a test server (a one-off
+  `claude -p --strict-mcp-config`, so no `claude mcp add` into the owner's config; `docs/features/mcp.md`).
 
 ## Review findings (2026-12-29 expert review) and what was done
 

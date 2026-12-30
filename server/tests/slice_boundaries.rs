@@ -485,6 +485,118 @@ fn rule8_refuses_appstate_api_mcp_and_config_in_slices_and_slices_in_the_kernel(
     );
 }
 
+/// Rule 4 in lower or mixed case takes a bare keyword only with SQL around it, so prose stays prose (expert
+/// re-review R1). Upper case keeps the keyword rule.
+#[test]
+fn rule4_lets_prose_that_starts_with_a_keyword_pass() {
+    for text in [
+        "update a set by hiding it",
+        "Select an exercise from the list",
+        "sets come from records",
+        "End of the list",
+        "Begin a session",
+        "end of stream",
+        "release the slot",
+        "commit failed",
+        "vacuum cleaner",
+        "pulled into devices on sync",
+        "rollback the change by hand",
+        "savepoint reached twice",
+        "pragma is a word",
+    ] {
+        passes(
+            "src/slices/records/mod.rs",
+            &format!("const P: &str = \"{text}\";"),
+        );
+    }
+    for text in [
+        "begin",
+        "Begin Immediate",
+        "begin exclusive transaction",
+        "begin transaction;",
+        "commit",
+        "end transaction",
+        "End",
+        "rollback",
+        "rollback to savepoint s1",
+        "savepoint s1",
+        "release savepoint s1",
+        "release s1",
+        "pragma user_version",
+        "pragma user_version = 3",
+        "pragma table_info(records)",
+        "vacuum",
+        "vacuum into ?1",
+        "Update records Set hidden = 1",
+        "update or replace records set hidden = 1",
+        "select token_hash from devices",
+        "select a, b from x",
+        "Select * From devices",
+    ] {
+        fails(
+            "src/slices/records/mod.rs",
+            &format!("const Q: &str = \"{text}\";"),
+            "(rule 4)",
+            text,
+        );
+    }
+    // Upper case: today's rule (the keyword and whitespace or the end).
+    fails(
+        "src/slices/records/mod.rs",
+        r#"const Q: &str = "BEGIN a session";"#,
+        "(rule 4)",
+        "",
+    );
+}
+
+/// Rule 3 reads a quoted table name and a schema prefix; rule 2 refuses `crate::{self as c}` (expert re-review R2).
+#[test]
+fn quoted_tables_schema_prefixes_and_a_grouped_crate_alias_are_caught() {
+    for q in [
+        r#"SELECT x FROM \"devices\""#,
+        "SELECT x FROM `devices`",
+        "SELECT x FROM [devices]",
+        "SELECT x FROM main.devices",
+        "SELECT x FROM temp.devices",
+        r#"SELECT x FROM main.\"devices\""#,
+        "select x from Main.Devices",
+    ] {
+        fails(
+            "src/slices/records/store.rs",
+            &format!("const Q: &str = \"{q}\";"),
+            "(rule 3)",
+            "names table devices",
+        );
+        passes(
+            "src/slices/devices/store.rs",
+            &format!("const Q: &str = \"{q}\";"),
+        );
+    }
+    fails(
+        "src/slices/records/store.rs",
+        "const Q: &str = r#\"INSERT INTO \"devices\" (x) VALUES (1)\"#;",
+        "(rule 3)",
+        "names table devices",
+    );
+    fails(
+        "src/slices/records/mod.rs",
+        "use crate::{self as c}; fn f() { c::slices::accounts::x(); }",
+        "(rule 2)",
+        "an alias of crate",
+    );
+    fails(
+        "src/mcp/tools.rs",
+        "use crate::{clock, self as c};",
+        "(rule 2)",
+        "an alias of crate",
+    );
+    passes("src/mcp/tools.rs", "use crate::{clock, ids};");
+    passes(
+        "src/slices/devices/store.rs",
+        r#"const Q: &str = "SELECT x FROM main.devices_old";"#,
+    );
+}
+
 #[test]
 fn string_literals_reads_normal_and_raw_strings_and_skips_chars_and_comments() {
     let text = "let a = \"one\\\"  two\"; // \"not\"\nlet b = r#\"x \"y\"\n   z\"#; let c = '\"'; let d: &'static str = b\"q\"; /* \"no\" */";

@@ -81,6 +81,26 @@ impl Credential for SessionHash {
     }
 }
 
+/// An account as another slice's credential sees it inside the store lock (an MCP token is made by one): its user
+/// name, and a stamp of its password (the first 32 hex of the SHA-256 of the stored hash), which a password change
+/// replaces. A credential that saved the stamp ends with the password, as the account's other web sessions do.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AccountStamp {
+    pub username: String,
+    pub stamp: String,
+}
+
+/// The account's stamp, or none when the account is gone. Only a slice can call it (a `Reader` is made only inside
+/// `crate::slices`).
+pub fn account_stamp(r: &Reader<'_>, account_id: i64) -> Result<Option<AccountStamp>, StoreError> {
+    Ok(
+        store::name_and_hash(r.conn(), account_id)?.map(|(username, hash)| AccountStamp {
+            username,
+            stamp: sha256_hex(hash)[..32].to_string(),
+        }),
+    )
+}
+
 /// A new web session: the cookie's token (shown once), who, and when it ends.
 #[derive(Debug, Clone)]
 pub struct Opened {

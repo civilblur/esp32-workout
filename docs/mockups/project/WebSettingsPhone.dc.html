@@ -14,11 +14,11 @@ body{margin:0}
 </helmet>
 <div style="width: 390px; height: {{h}}px; overflow: hidden">
 <div style="margin-top: {{shift}}px">
-<dc-import name="WebSettings" viewport="phone" theme="{{theme}}" pairing="{{pairing}}" ha="{{ha}}" hint-size="390px,{{pageH}}px"></dc-import>
+<dc-import name="WebSettings" viewport="phone" theme="{{theme}}" pairing="{{pairing}}" ha="{{ha}}" mcp="{{mcp}}" hint-size="390px,{{pageH}}px"></dc-import>
 </div>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"pairing":{"editor":"boolean","default":false},"ha":{"editor":"enum","options":["connected","connecting","unreachable","log out","picker","logged out","logging in","wrong login","cant reach","two-factor","wrong code","env login","env refused"],"default":"connected"},"$preview":{"width":390,"height":2560}}'>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"pairing":{"editor":"boolean","default":false},"ha":{"editor":"enum","options":["connected","connecting","unreachable","log out","picker","logged out","logging in","wrong login","cant reach","two-factor","wrong code","env login","env refused"],"default":"connected"},"mcp":{"editor":"enum","options":["list","empty","failed","new","bad name","too many","made","copied","remove","twenty"],"default":"list"},"$preview":{"width":390,"height":2560}}'>
 class Component extends DCLogic {
   renderVals() {
     // the whole phone page per Home Assistant state (WebSettings.dc.html's ha tweak), measured at 390 px; a layer (the
@@ -26,7 +26,12 @@ class Component extends DCLogic {
     const heights = { connected: 2560, connecting: 2560, unreachable: 2572, 'log out': 2560, picker: 2560, 'logged out': 2790, 'logging in': 2790, 'wrong login': 2820, 'cant reach': 2838, 'two-factor': 2656, 'wrong code': 2656, 'env login': 2682, 'env refused': 2616 };
     const ha = heights[this.props.ha] ? this.props.ha : 'connected';
     const layer = ha === 'log out' || ha === 'picker';
-    return { theme: (this.props.theme ?? 'dark') === 'light' ? 'light' : 'dark', pairing: this.props.pairing ?? false, ha, pageH: heights[ha], h: layer ? 844 : heights[ha], shift: layer ? -480 : 0 };
+    // MCP TOKENS (plan 2 Task 10) adds its card to the page (about 330 px; 20 tokens about 1700 px more); its layers
+    // show on one 844 px screen scrolled to the card (WebSettings P.mcpTop, 2100 px).
+    const mcp = this.props.mcp ?? 'list';
+    const mcpLayer = ['new', 'bad name', 'too many', 'made', 'copied', 'remove'].includes(mcp);
+    const pageH = heights[ha] + (mcp === 'twenty' || mcp === 'too many' ? 2030 : 330);
+    return { theme: (this.props.theme ?? 'dark') === 'light' ? 'light' : 'dark', pairing: this.props.pairing ?? false, ha, mcp, pageH, h: layer || mcpLayer ? 844 : pageH, shift: layer ? -480 : mcpLayer ? -2100 : 0 };
   }
 }
 </script>

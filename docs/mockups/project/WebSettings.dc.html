@@ -508,6 +508,57 @@ button{cursor:pointer}
             </div>
           </section>
 
+          <!-- MCP TOKENS (plan 2 Task 10; GLOSSARY "MCP token", "MCP endpoint"): the named secrets an AI assistant sends
+               to the server's MCP endpoint. One row per live token: its name, who made it and when, when it was last
+               used; REMOVE asks first. NEW TOKEN opens a form layer (a name, MAKE TOKEN), then shows the token once
+               with COPY and the address to give the assistant. The mcp tweak draws each state.
+               caw-ux-review 2026-12-29 (10 findings, all applied): ADD TO CLAUDE CODE with the ready command and COPY
+               COMMAND, ADDRESS with COPY ADDRESS; DONE last at the bottom; one-line "Copy it now: it can't be shown
+               again."; 8 px row padding; NAME hint "Which assistant, such as Claude Code on the laptop"; "by you" on
+               the user's own tokens; the confirm's "The training data stays." as ACCOUNTS says it; a refused
+               too_many_tokens reloads the list (the 20 rows behind, NEW TOKEN off). Outside this card: CHANGE
+               PASSWORD says before SAVE that it removes your MCP tokens; ACCOUNTS' remove confirm and the
+               password-changed line say the tokens "are removed".
+               Built-screen review (caw-ux-review 2026-12-29, 7 findings; the built card is the reference where it
+               differs from this drawing): one "Copy it now" line at the top; ADD TO CLAUDE CODE first with COPY COMMAND
+               the primary; then "For another assistant: the token and the address." with TOKEN and ADDRESS; the command
+               breaks at its spaces; once the token is shown ×, Escape, back or a press outside ask "Close without the
+               token?" (DONE closes at once); COPIED goes back after 2 s; a name in use is refused ("Another token has
+               this name"); an empty one says "Type a name"; a made day of another year shows its year. -->
+          <section aria-labelledby="h-mcp" style="display: flex; flex-direction: column; background: {{c.line}}; padding: 1px; clip-path: polygon(0 0, calc(100% - 16px) 0, 100% 16px, 100% 100%, 0 100%)">
+            <div style="flex: 1; display: flex; flex-direction: column; gap: 16px; background: {{c.bg}}; clip-path: polygon(0 0, calc(100% - 15px) 0, 100% 15px, 100% 100%, 0 100%); padding: {{L.panelPad}}">
+              <h2 id="h-mcp" style="margin: 0; font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}">MCP TOKENS</h2>
+              <p style="margin: 0; color: {{c.dim}}">For an AI assistant that reads and changes your training. A token opens nothing else.</p>
+              <sc-if value="{{mcp.failed}}" hint-placeholder-val="{{ false }}">
+                <div style="display: flex; align-items: center; justify-content: space-between; gap: 16px">
+                  <span style="color: {{c.warn}}">Can't load your data.</span>
+                  <button type="button" style="flex-shrink: 0; min-height: 44px; padding: 0 16px; border: 1px solid {{c.line}}; background: none; color: {{c.fg}}; font-size: 14px; font-weight: 500; letter-spacing: 0.12em">RETRY</button>
+                </div>
+              </sc-if>
+              <sc-if value="{{mcp.empty}}" hint-placeholder-val="{{ false }}">
+                <span style="color: {{c.dim}}">No tokens yet</span>
+              </sc-if>
+              <sc-if value="{{mcp.listed}}" hint-placeholder-val="{{ true }}">
+                <ul aria-label="MCP TOKENS" style="margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column">
+                  <sc-for list="{{mcp.rows}}" as="t" hint-placeholder-count="2">
+                    <li style="display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 56px; box-sizing: border-box; padding: 8px 0; border-top: 1px solid {{c.line}}; border-bottom: {{t.bottom}}">
+                      <div style="min-width: 0; display: flex; flex-direction: column; overflow-wrap: anywhere">
+                        <span style="font-size: 18px; line-height: 24px">{{t.name}}</span>
+                        <span style="color: {{c.dim}}; font-variant-numeric: tabular-nums">{{t.made}}</span>
+                        <span style="color: {{c.dim}}; font-variant-numeric: tabular-nums">{{t.used}}</span>
+                      </div>
+                      <button type="button" aria-label="{{t.removeAria}}" style="flex-shrink: 0; min-height: 44px; padding: 0 12px; border: none; background: none; color: {{c.dim}}; font-size: 14px; font-weight: 500; letter-spacing: 0.12em">REMOVE</button>
+                    </li>
+                  </sc-for>
+                </ul>
+              </sc-if>
+              <sc-if value="{{mcp.full}}" hint-placeholder-val="{{ false }}">
+                <span style="color: {{c.dim}}">20 tokens at most: remove one to make another.</span>
+              </sc-if>
+              <button type="button" aria-disabled="{{mcp.newOff}}" style="align-self: flex-start; min-height: 44px; padding: 0 16px; display: flex; align-items: center; gap: 8px; border: 1px solid {{c.line}}; background: none; color: {{mcp.newColor}}; font-size: 14px; font-weight: 500; letter-spacing: 0.12em"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M12 4v16M4 12h16"></path></svg>NEW TOKEN</button>
+            </div>
+          </section>
+
           <section aria-labelledby="h-accounts" style="display: flex; flex-direction: column; background: {{c.line}}; padding: 1px; clip-path: polygon(0 0, calc(100% - 16px) 0, 100% 16px, 100% 100%, 0 100%)">
             <div style="flex: 1; display: flex; flex-direction: column; gap: 16px; background: {{c.bg}}; clip-path: polygon(0 0, calc(100% - 15px) 0, 100% 15px, 100% 100%, 0 100%); padding: {{L.panelPad}}">
               <h2 id="h-accounts" style="margin: 0; font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}">ACCOUNTS</h2>
@@ -553,6 +604,77 @@ button{cursor:pointer}
             <span style="font-size: 40px; font-weight: 300; line-height: 48px; letter-spacing: 0.08em; font-variant-numeric: tabular-nums; color: {{c.accentText}}">417 902</span>
             <span>Type this code on the device</span>
             <span style="color: {{c.dim}}; font-variant-numeric: tabular-nums">Expires in 9:41</span>
+          </div>
+        </div>
+      </div>
+    </div>
+  </sc-if>
+
+  <!-- NEW TOKEN's form layer (the look kind of PAIR A DEVICE, with ADD USER's form): a name, MAKE TOKEN. Refused: the
+       field says why (bad_name), or the form does (too_many_tokens). Then the same layer shows the token once: COPY
+       puts it on the clipboard (the button says COPIED), the line says it is shown only now, ADDRESS is what the
+       assistant connects to; DONE closes it and the list has the new row. × closes too (the token is gone then). -->
+  <sc-if value="{{mcp.layer}}" hint-placeholder-val="{{ false }}">
+    <div style="position: absolute; left: 0; right: 0; {{P.mcpRegion}}; z-index: 1; box-sizing: border-box; background: {{P.backdrop}}; display: flex; justify-content: center; align-items: {{P.align}}; padding: {{P.pad}}">
+      <div role="dialog" aria-modal="true" aria-labelledby="h-newtoken" style="width: 100%; max-width: {{P.max}}; box-sizing: border-box; display: flex; flex-direction: column; background: {{P.frame}}; padding: {{P.border}}; clip-path: {{P.clipOuter}}">
+        <div style="flex: 1; display: flex; flex-direction: column; background: {{c.bg}}; clip-path: {{P.clipInner}}">
+          <div style="height: 56px; flex-shrink: 0; box-sizing: border-box; padding-left: {{P.side}}; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid {{c.line}}">
+            <h2 id="h-newtoken" style="margin: 0; font-size: 20px; font-weight: 400; line-height: 24px; letter-spacing: 0.04em">NEW TOKEN</h2>
+            <button type="button" aria-label="Close" style="width: 56px; height: 56px; flex-shrink: 0; border: none; background: none; color: {{c.fg}}; display: flex; align-items: center; justify-content: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"></path></svg></button>
+          </div>
+          <sc-if value="{{mcp.form}}" hint-placeholder-val="{{ true }}">
+            <form method="post" style="box-sizing: border-box; padding: 24px {{P.side}} 32px; display: flex; flex-direction: column; gap: 16px">
+              <label style="display: flex; flex-direction: column; gap: 4px">
+                <span style="font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}">NAME</span>
+                <input type="text" value="{{mcp.name}}" aria-invalid="{{mcp.nameInvalid}}" aria-describedby="d-tokenname" autocomplete="off" style="height: 44px; box-sizing: border-box; padding: 0 12px; border: 1px solid {{mcp.nameBorder}}; background: none; color: {{c.fg}}; font-size: 15px">
+                <span id="d-tokenname" style="color: {{mcp.nameLine.color}}">{{mcp.nameLine.text}}</span>
+              </label>
+              <sc-if value="{{mcp.tooMany}}" hint-placeholder-val="{{ false }}">
+                <span style="color: {{c.warn}}">20 tokens at most: remove one to make another.</span>
+              </sc-if>
+              <div>
+                <button type="submit" style="min-height: 44px; padding: 0 16px; border: 1px solid {{c.accent}}; background: {{c.accentFade}}; color: {{c.accentText}}; font-size: 14px; font-weight: 500; letter-spacing: 0.12em">MAKE TOKEN</button>
+              </div>
+            </form>
+          </sc-if>
+          <sc-if value="{{mcp.made}}" hint-placeholder-val="{{ false }}">
+            <div style="box-sizing: border-box; padding: 24px {{P.side}} 32px; display: flex; flex-direction: column; gap: 16px">
+              <div style="display: flex; flex-direction: column; gap: 4px">
+                <span style="font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}">TOKEN FOR CLAUDE CODE</span>
+                <code style="display: block; padding: 12px; border: 1px solid {{c.line}}; font-family: inherit; font-size: 15px; line-height: 22px; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; color: {{c.accentText}}">sibyl_mcp_3f9c2a7e1b8d4c06a5e2f17b9d3c8e4a0b6f2d9c71e5a3b8c4d0f6e2a9b7c1d5e3</code>
+                <span style="color: {{c.fg}}">Copy it now: it can't be shown again.</span>
+                <div><button type="button" style="min-height: 44px; padding: 0 16px; border: 1px solid {{c.accent}}; background: {{c.accentFade}}; color: {{c.accentText}}; font-size: 14px; font-weight: 500; letter-spacing: 0.12em">{{mcp.copyText}}</button></div>
+              </div>
+              <div style="display: flex; flex-direction: column; gap: 4px; border-top: 1px solid {{c.line}}; padding-top: 16px">
+                <span style="font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}">ADD TO CLAUDE CODE</span>
+                <code style="display: block; padding: 12px; border: 1px solid {{c.line}}; font-family: inherit; font-size: 15px; line-height: 22px; overflow-wrap: anywhere">claude mcp add --transport http workout http://192.168.1.20:8787/mcp --header "Authorization: Bearer sibyl_mcp_3f9c…d5e3"</code>
+                <div><button type="button" style="min-height: 44px; padding: 0 16px; border: 1px solid {{c.line}}; background: none; color: {{c.fg}}; font-size: 14px; font-weight: 500; letter-spacing: 0.12em">COPY COMMAND</button></div>
+              </div>
+              <div style="display: flex; flex-direction: column; gap: 4px; border-top: 1px solid {{c.line}}; padding-top: 16px">
+                <span style="font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}">ADDRESS</span>
+                <span style="overflow-wrap: anywhere">http://192.168.1.20:8787/mcp</span>
+                <div><button type="button" style="min-height: 44px; padding: 0 16px; border: 1px solid {{c.line}}; background: none; color: {{c.fg}}; font-size: 14px; font-weight: 500; letter-spacing: 0.12em">COPY ADDRESS</button></div>
+              </div>
+              <div style="display: flex; justify-content: flex-end; border-top: 1px solid {{c.line}}; padding-top: 16px">
+                <button type="button" style="min-height: 44px; padding: 0 16px; border: 1px solid {{c.line}}; background: none; color: {{c.fg}}; font-size: 14px; font-weight: 500; letter-spacing: 0.12em">DONE</button>
+              </div>
+            </div>
+          </sc-if>
+        </div>
+      </div>
+    </div>
+  </sc-if>
+
+  <!-- REMOVE's confirm (the confirm kind: CANCEL and the action named). -->
+  <sc-if value="{{mcp.confirm}}" hint-placeholder-val="{{ false }}">
+    <div style="position: absolute; left: 0; right: 0; {{P.mcpRegion}}; z-index: 2; box-sizing: border-box; background: {{P.scrim}}; display: flex; justify-content: center; align-items: {{P.confirmAlign}}; padding: {{P.confirmPad}}">
+      <div role="alertdialog" aria-modal="true" aria-labelledby="h-mcpremove" aria-describedby="d-mcpremove" style="width: 28rem; max-width: 100%; background: {{c.line}}; padding: 1px; clip-path: polygon(0 0, calc(100% - 16px) 0, 100% 16px, 100% 100%, 0 100%)">
+        <div style="background: {{c.bg}}; clip-path: polygon(0 0, calc(100% - 15px) 0, 100% 15px, 100% 100%, 0 100%); padding: 24px; display: flex; flex-direction: column; gap: 16px">
+          <h2 id="h-mcpremove" style="margin: 0; font-size: 20px; font-weight: 400; line-height: 28px">Remove Claude Code?</h2>
+          <p id="d-mcpremove" style="margin: 0; line-height: 22px">The assistant using it can no longer read or change your training. The training data stays.</p>
+          <div style="display: flex; justify-content: flex-end; gap: 8px">
+            <button type="button" style="min-height: 44px; padding: 0 16px; border: 1px solid {{c.line}}; background: none; color: {{c.fg}}; font-size: 14px; font-weight: 500; letter-spacing: 0.12em">CANCEL</button>
+            <button type="button" style="min-height: 44px; padding: 0 16px; border: 1px solid {{c.accent}}; background: {{c.accentFade}}; color: {{c.accentText}}; font-size: 14px; font-weight: 500; letter-spacing: 0.12em">REMOVE</button>
           </div>
         </div>
       </div>
@@ -616,7 +738,7 @@ button{cursor:pointer}
   </sc-if>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"viewport":{"editor":"enum","options":["wide","phone"],"default":"wide"},"pairing":{"editor":"boolean","default":false},"ha":{"editor":"enum","options":["connected","connecting","unreachable","log out","picker","logged out","logging in","wrong login","cant reach","two-factor","wrong code","env login","env refused","web over env"],"default":"connected"},"$preview":{"width":1280,"height":1256}}'>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"viewport":{"editor":"enum","options":["wide","phone"],"default":"wide"},"pairing":{"editor":"boolean","default":false},"ha":{"editor":"enum","options":["connected","connecting","unreachable","log out","picker","logged out","logging in","wrong login","cant reach","two-factor","wrong code","env login","env refused","web over env"],"default":"connected"},"mcp":{"editor":"enum","options":["list","empty","failed","new","bad name","too many","made","copied","remove","twenty"],"default":"list"},"$preview":{"width":1280,"height":1256}}'>
 class Component extends DCLogic {
   renderVals() {
     const dark = (this.props.theme ?? 'dark') === 'dark';
@@ -703,6 +825,8 @@ class Component extends DCLogic {
     // ASSISTANT section is in view (WebSettingsPhone shows that screen for the log out and picker states).
     P.viewTop = 480;
     P.region = wide ? 'top: 0; bottom: 0' : 'top: ' + P.viewTop + 'px; height: 844px';
+    // the phone page scrolled so MCP TOKENS is in view (below HOME ASSISTANT and DEVICES)
+    P.mcpTop = 2100;
     const shadow = dark ? 'rgba(0,0,0,0.5)' : 'rgba(10,10,10,0.12)';
 
     const pairing = this.props.pairing ?? false;
@@ -770,7 +894,30 @@ class Component extends DCLogic {
       title: p.label, popover: picking && wide && p.id === 'p-media',
       expanded: picking && p.id === 'p-media' ? 'true' : 'false', border: picking && p.id === 'p-media' ? c.accent : c.line
     });
-    return { c, wide, phone, L, P, menu, tabs, training, alarms, pickersM: pickers.slice(1, 4).map(withOpen), pickersA: [pickers[0], pickers[4]].map(withOpen), pickersB: pickers.slice(5).map(withOpen), triggers, pairing, ha, haAlarm, pk, shadow };
+    // MCP TOKENS (plan 2 Task 10): the mcp tweak. Rows: name; "Made <day> by <user>"; "Last used <time>" or
+    // "Never used" (times in the browser's zone; today a clock time, else the day, as the devices' "Synced").
+    const ms = ['list', 'empty', 'failed', 'new', 'bad name', 'too many', 'made', 'copied', 'remove', 'twenty'];
+    const m = ms.includes(this.props.mcp) ? this.props.mcp : 'list';
+    const tokenRows = m === 'twenty' || m === 'too many'
+      ? Array.from({ length: 20 }, (_, i) => ['Assistant ' + (i + 1), 'Made 2 Dec by you', i < 3 ? 'Last used 28 Dec' : 'Never used'])
+      : [['Claude Code', 'Made 29 Dec by you', 'Last used 10:42'], ['Laptop assistant', 'Made 12 Dec by sam', 'Never used']];
+    const rows = tokenRows.map(([name, made, used], i, all) => ({ name, made, used, removeAria: 'Remove ' + name, bottom: i === all.length - 1 ? '1px solid ' + c.line : 'none' }));
+    const badName = m === 'bad name';
+    const mcp = {
+      failed: m === 'failed', empty: m === 'empty', listed: !['empty', 'failed'].includes(m), rows,
+      full: m === 'twenty' || m === 'too many', newOff: m === 'twenty' || m === 'too many' ? 'true' : 'false', newColor: m === 'twenty' || m === 'too many' ? c.dim : c.fg,
+      layer: ['new', 'bad name', 'too many', 'made', 'copied'].includes(m),
+      form: ['new', 'bad name', 'too many'].includes(m), made: m === 'made' || m === 'copied',
+      name: m === 'new' ? '' : badName ? '' : 'Claude Code',
+      nameInvalid: badName ? 'true' : 'false', nameBorder: badName ? c.warn : c.line,
+      nameLine: badName ? { text: 'Name: 1 to 64 characters', color: c.warn } : { text: 'Which assistant, such as Claude Code on the laptop', color: c.dim },
+      tooMany: m === 'too many',
+      copyText: m === 'copied' ? 'COPIED' : 'COPY TOKEN',
+      confirm: m === 'remove'
+    };
+    // A layer over the page: wide over all of it; phone over one 844 px screen scrolled to MCP TOKENS (WebSettingsPhone).
+    P.mcpRegion = wide ? 'top: 0; bottom: 0' : 'top: ' + P.mcpTop + 'px; height: 844px';
+    return { c, wide, phone, L, P, mcp, menu, tabs, training, alarms, pickersM: pickers.slice(1, 4).map(withOpen), pickersA: [pickers[0], pickers[4]].map(withOpen), pickersB: pickers.slice(5).map(withOpen), triggers, pairing, ha, haAlarm, pk, shadow };
   }
 }
 </script>

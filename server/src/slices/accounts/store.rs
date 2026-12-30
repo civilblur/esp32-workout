@@ -106,6 +106,18 @@ pub(super) fn password_hash(c: &Connection, account_id: i64) -> Result<Option<St
     .optional()?)
 }
 
+pub(super) fn name_and_hash(
+    c: &Connection,
+    account_id: i64,
+) -> Result<Option<(String, String)>, StoreError> {
+    Ok(c.query_row(
+        "SELECT username, password_hash FROM accounts WHERE id = ?1",
+        [account_id],
+        |r| Ok((r.get(0)?, r.get(1)?)),
+    )
+    .optional()?)
+}
+
 pub(super) fn set_password(c: &Connection, account_id: i64, phc: &str) -> Result<(), StoreError> {
     c.execute(
         "UPDATE accounts SET password_hash = ?1 WHERE id = ?2",

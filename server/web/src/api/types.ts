@@ -49,6 +49,24 @@ export interface DeviceRow {
   revoked: boolean;
 }
 
+/** A live MCP token as Settings lists it (`GET /api/v1/mcp-tokens`); never the token itself. */
+export interface McpTokenRow {
+  id: number;
+  name: string;
+  /** The user name of the account that made it. */
+  created_by: string;
+  created_at_ms: number;
+  last_used_ms: number | null;
+}
+
+/** A token just made (`POST /api/v1/mcp-tokens`): the only time its text is known. */
+export interface NewMcpToken {
+  id: number;
+  name: string;
+  token: string;
+  created_at_ms: number;
+}
+
 export type StatsRange = '4w' | '12w' | '6m' | '1y' | 'all';
 
 export interface StatsQuery {

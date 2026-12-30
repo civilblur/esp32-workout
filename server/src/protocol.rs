@@ -102,4 +102,6 @@ pub struct Invalid {
     pub code: &'static str,
     pub index: Option<usize>,
     pub detail: String,
+    /// The top-level data key of a content fault (`bad_text`, `bad_value`); sent as `field`.
+    pub field: Option<String>,
 }

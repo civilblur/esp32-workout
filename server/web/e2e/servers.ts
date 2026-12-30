@@ -1,6 +1,6 @@
 /**
- * The end-to-end walk's `globalSetup`: one `workoutd` per window size, one for the stream spec and one for the Home
- * Assistant screens spec, each with an empty data folder, so each starts at FIRST ACCOUNT. Never the owner's server (port 8787, the compose volume). The setup
+ * The end-to-end walk's `globalSetup`: one `workoutd` per window size, one for the stream spec, one for the Home
+ * Assistant screens spec and one for the MCP token walk, each with an empty data folder, so each starts at FIRST ACCOUNT. Never the owner's server (port 8787, the compose volume). The setup
  * token is read from each server's log and handed to the tests through the environment, as is the account's password;
  * neither is printed.
  */
@@ -13,7 +13,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { HA, SIZES, STREAM } from './sizes';
+import { HA, MCP, SIZES, STREAM } from './sizes';
 
 const SERVER_DIR = fileURLToPath(new URL('../../', import.meta.url));
 const START_TIMEOUT_MS = 10_000;
@@ -100,7 +100,7 @@ export default async function setup(): Promise<() => Promise<void>> {
     await Promise.all(stops.map((stop) => stop()));
   };
   try {
-    for (const size of [...SIZES, STREAM, HA]) {
+    for (const size of [...SIZES, STREAM, HA, MCP]) {
       const { token, stop } = await startServer(size.port, env);
       stops.push(stop);
       process.env[size.tokenVar] = token;

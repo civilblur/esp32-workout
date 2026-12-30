@@ -4,14 +4,14 @@ use std::sync::Arc;
 use std::time::Duration;
 use tokio::signal::unix::{SignalKind, signal};
 use workoutd::api::{AppState, router};
-use workoutd::clock::SystemClock;
+use workoutd::clock::{Clock, SystemClock};
 use workoutd::config::Config;
 use workoutd::day::Day;
-use workoutd::slices::db::Store;
 use workoutd::slices::db::StoreError;
 use workoutd::slices::db::backup::{
     Backup, backup_if_changed, private_files, private_or_safe_dir, prune,
 };
+use workoutd::slices::db::{Store, downgrade};
 use workoutd::slices::{HaConfig, Slices};
 
 const BACKUP_EVERY: Duration = Duration::from_secs(24 * 60 * 60);
@@ -32,6 +32,21 @@ async fn main() -> Result<(), Box<dyn Error>> {
     // Every file the server makes (database, journal, backups) is for its own user only.
     umask(0o077);
     let config = Config::from_env()?;
+    // `workoutd --downgrade-to 2` on the stopped server: the way back to an older server without losing a set
+    // (server/README.md "Restore"). It does that and exits, serving nothing.
+    if let Some(to) = downgrade_arg(std::env::args().skip(1))? {
+        let path = config.db_path();
+        match downgrade(&path, to) {
+            Ok(()) => {
+                println!("database {} is now version {to}", path.display());
+                std::process::exit(0);
+            }
+            Err(e) => {
+                eprintln!("downgrade of {} refused: {e}", path.display());
+                std::process::exit(1);
+            }
+        }
+    }
     if let Some(line) = &config.ha_login_incomplete {
         workoutd::slices::home_assistant::log::line(line);
     }
@@ -40,8 +55,9 @@ async fn main() -> Result<(), Box<dyn Error>> {
     }
     private_or_safe_dir(&config.data_dir)?;
     private_files(&config.db_path(), &config.backup_dir())?;
-    let store = Store::open(&config.db_path())?;
     let clock = Arc::new(SystemClock);
+    let today = Day::from_ms_utc(clock.now_ms()).to_string();
+    let store = Store::open_for_server(&config.db_path(), &config.backup_dir(), &today)?;
 
     let ha = HaConfig {
         data_dir: Some(config.data_dir.clone()),
@@ -87,6 +103,26 @@ async fn main() -> Result<(), Box<dyn Error>> {
         })
         .await?;
     Ok(())
+}
+
+/// The target of `--downgrade-to <n>`, if given; any other argument is refused.
+fn downgrade_arg(mut args: impl Iterator<Item = String>) -> Result<Option<i64>, String> {
+    match args.next().as_deref() {
+        None => Ok(None),
+        Some("--downgrade-to") => {
+            let to = args
+                .next()
+                .and_then(|n| n.parse().ok())
+                .ok_or("--downgrade-to needs a version number")?;
+            match args.next() {
+                None => Ok(Some(to)),
+                Some(extra) => Err(format!("unknown argument {extra}")),
+            }
+        }
+        Some(other) => Err(format!(
+            "unknown argument {other} (only --downgrade-to <n>)"
+        )),
+    }
 }
 
 /// One backup now and one every 24 h, each only when something changed since the newest. A failure is logged and the server keeps running.

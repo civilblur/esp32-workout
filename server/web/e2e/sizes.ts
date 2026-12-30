@@ -18,3 +18,13 @@ export const HA = {
     { width: 1280, height: 900, mobile: false },
   ],
 } as const;
+
+/** The MCP token walk's own server (plan 2 Task 12), and the two widths it is walked at. */
+export const MCP = {
+  port: 18794,
+  tokenVar: 'E2E_SETUP_TOKEN_MCP',
+  sizes: [
+    { width: 1280, height: 900, mobile: false },
+    { width: 390, height: 844, mobile: true },
+  ],
+} as const;

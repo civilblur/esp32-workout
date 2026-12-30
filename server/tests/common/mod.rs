@@ -143,6 +143,23 @@ impl TestApp {
         r.json["token"].as_str().unwrap().to_string()
     }
 
+    /// A new MCP token named `name`, made with `cookie` through `POST /api/v1/mcp-tokens`: `(id, token)`.
+    pub async fn mcp_token(&self, cookie: &str, name: &str) -> (i64, String) {
+        let r = self
+            .call(
+                "POST",
+                "/api/v1/mcp-tokens",
+                Some(serde_json::json!({ "name": name })),
+                &Auth::Cookie(cookie.to_string()),
+            )
+            .await;
+        assert_eq!(r.status, 201, "{}", r.text);
+        (
+            r.json["id"].as_i64().unwrap(),
+            r.json["token"].as_str().unwrap().to_string(),
+        )
+    }
+
     pub async fn call(&self, method: &str, path: &str, body: Option<Value>, auth: &Auth) -> Resp {
         match body {
             Some(v) => {
@@ -185,7 +202,7 @@ impl TestApp {
             .await
     }
 
-    async fn call_raw_with(
+    pub async fn call_raw_with(
         &self,
         method: &str,
         path: &str,
@@ -353,7 +370,7 @@ impl Drop for Frozen {
 }
 
 /// Every row of `protocol/README.md` "Endpoints" as `(method, path)`, the path's parameters filled with values the
-/// router accepts (`{username}` → `nobody`; `{id}` → `1` under `/devices/`, else 32 × `a`; the sound → `chime/1.wav`)
+/// router accepts (`{username}` → `nobody`; `{id}` → `1` under `/devices/` and `/mcp-tokens/`, else 32 × `a`; the sound → `chime/1.wav`)
 /// and the query dropped.
 pub fn documented_endpoints() -> Vec<(axum::http::Method, String)> {
     let path = concat!(env!("CARGO_MANIFEST_DIR"), "/../protocol/README.md");
@@ -383,11 +400,12 @@ pub fn documented_endpoints() -> Vec<(axum::http::Method, String)> {
         let path = path
             .replace("{sound}/{seconds}.wav", "chime/1.wav")
             .replace("{username}", "nobody");
-        let path = if path.starts_with("/api/v1/devices/") {
-            path.replace("{id}", "1")
-        } else {
-            path.replace("{id}", &"a".repeat(32))
-        };
+        let path =
+            if path.starts_with("/api/v1/devices/") || path.starts_with("/api/v1/mcp-tokens/") {
+                path.replace("{id}", "1")
+            } else {
+                path.replace("{id}", &"a".repeat(32))
+            };
         out.push((method.parse().unwrap(), path));
     }
     out

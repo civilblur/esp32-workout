@@ -103,3 +103,25 @@ async fn api_paths_never_fall_back_to_the_page() {
     assert_eq!(r.headers["content-type"], "text/html");
     assert_eq!(r.headers["content-security-policy"], CSP);
 }
+
+#[tokio::test]
+async fn well_known_paths_are_json_404() {
+    let app = TestApp::new();
+    for path in [
+        "/.well-known/oauth-protected-resource",
+        "/.well-known/oauth-protected-resource/mcp",
+        "/.well-known/oauth-authorization-server",
+        "/.well-known/openid-configuration",
+    ] {
+        let r = app.call("GET", path, None, &Auth::None).await;
+        assert_eq!(r.status, 404, "{path}: {}", r.text);
+        assert!(
+            r.headers["content-type"]
+                .to_str()
+                .unwrap()
+                .starts_with("application/json"),
+            "{path}"
+        );
+        assert_eq!(r.json["error"], "not_found", "{path}");
+    }
+}

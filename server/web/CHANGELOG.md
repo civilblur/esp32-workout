@@ -24,6 +24,13 @@
 
 ### Added
 
+- Settings → MCP TOKENS (`WebSettings.dc.html`, the mcp tweak; GLOSSARY "MCP token"): the tokens an AI assistant sends
+  to the server's MCP endpoint, each with who made it and when it was last used; REMOVE asks first; NEW TOKEN makes
+  one from a name and shows it once, with COPY TOKEN, the ready `claude mcp add` command (COPY COMMAND) and the address
+  (COPY ADDRESS). Without a browser clipboard (plain HTTP) a COPY selects the text instead. The API client gains
+  `mcpTokens`, `createMcpToken`, `removeMcpToken` and the types `McpTokenRow`, `NewMcpToken`. ACCOUNTS says that a
+  password change and a removed account remove MCP tokens, and MCP TOKENS reads its list again after either.
+
 - Settings → HOME ASSISTANT: PLAYBACK CONTROL and VOLUME CONTROL on a row of their own with MEDIA PLAYER, and ALARM
   SPEAKER beside REST ALARM ON HOME ASSISTANT's SPEAKER (owner 2026-12-29; GLOSSARY "Media entities", "Alarm
   speaker"). Each empty reads "Same as media player" (None with no media player), the first item of its list, which
