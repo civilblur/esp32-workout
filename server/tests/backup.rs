@@ -229,7 +229,7 @@ fn a_symlink_named_like_a_backup_is_skipped() {
     }
     std::os::unix::fs::symlink(&outside, backups.join("workout-2026-12-02.db")).unwrap();
 
-    private_files(&dir.join("workout.db"), &backups).unwrap();
+    private_files(&dir.join("workout.db"), &backups, &dir.join("changes")).unwrap();
 
     assert_eq!((mode(&outside), mode(&other)), (0o644, 0o644));
 }
@@ -573,4 +573,54 @@ fn a_new_token_makes_a_new_backup() {
     written(backup_if_changed(&store, &backups, "2026-12-24").unwrap());
     with_connection(&store, |c| mcp_tokens::create(c, "Claude", "mcp-hash", T0));
     written(backup_if_changed(&store, &backups, "2026-12-25").unwrap());
+}
+
+#[test]
+fn a_copy_carries_its_place_in_the_log() {
+    use workoutd::slices::db::change_log::{LogReader, Place, place_of_copy};
+    let dir = temp_dir();
+    let store = Store::open_for_server(
+        &dir.join("workout.db"),
+        &dir.join("backup"),
+        &dir.join("changes"),
+        "2026-12-30",
+    )
+    .unwrap();
+    let (id, n): (String, i64) = with_connection(&store, |c| {
+        c.query_row("SELECT log_id, n FROM change_log_state", [], |r| {
+            Ok((r.get(0)?, r.get(1)?))
+        })
+        .unwrap()
+    });
+    let copy = backup_once(&store, &dir.join("backup"), "2026-12-30").unwrap();
+    let reader = LogReader::open_current(&dir.join("changes"), &id).unwrap();
+    assert_eq!(
+        place_of_copy(&copy, &reader).unwrap(),
+        Some(Place { log_id: id, n })
+    );
+}
+
+#[test]
+fn the_state_table_does_not_count_as_a_change() {
+    let dir = temp_dir();
+    let backups = dir.join("backup");
+    let store = Store::open_for_server(
+        &dir.join("workout.db"),
+        &backups,
+        &dir.join("changes"),
+        "2026-12-30",
+    )
+    .unwrap();
+    assert!(matches!(
+        backup_if_changed(&store, &backups, "2026-12-30").unwrap(),
+        Backup::Written(_)
+    ));
+    with_connection(&store, |c| {
+        c.execute("UPDATE change_log_state SET n = n + 5", [])
+    })
+    .unwrap();
+    assert!(matches!(
+        backup_if_changed(&store, &backups, "2026-12-31").unwrap(),
+        Backup::Skipped { .. }
+    ));
 }

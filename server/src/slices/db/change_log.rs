@@ -386,6 +386,197 @@ pub(in crate::slices) fn read_dir_entries(dir: &Path) -> Result<Vec<LoggedChange
     Ok(out)
 }
 
+/// A copy's place in a change log: the log and the number of the last entry it holds.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Place {
+    pub log_id: String,
+    pub n: i64,
+}
+
+/// Whether the current log can bring back what was written after a copy.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Coverage {
+    /// Every entry after the copy's place is in the log; `entries` of them are owners' changes.
+    Covered { entries: usize },
+    /// The copy has no place, or one in another log.
+    OtherLog,
+}
+
+/// A log read whole, read-only (also while the server appends to it): entries sorted by `n`, checked for duplicates
+/// and for gaps no `void` explains (spec "Reading").
+#[derive(Debug)]
+pub struct LogReader {
+    dir: PathBuf,
+    log_id: String,
+    server_writer: String,
+    covers_copy: Option<String>,
+    entries: Vec<LoggedChange>,
+    voided: Vec<(i64, i64)>,
+    last_n: i64,
+    last_at_ms: i64,
+    last_day: Option<Day>,
+}
+
+impl LogReader {
+    /// The log `log_id` in `changes_dir` (the one the live database names).
+    pub fn open_current(changes_dir: &Path, log_id: &str) -> Result<LogReader, StoreError> {
+        LogReader::open_dir(&changes_dir.join(log_id), log_id)
+    }
+
+    pub(in crate::slices) fn open_dir(dir: &Path, log_id: &str) -> Result<LogReader, StoreError> {
+        let mut entries = read_dir_entries(dir)?;
+        entries.sort_by_key(|e| e.n);
+        let damaged =
+            |n: i64| StoreError::Internal(format!("change log {log_id} is damaged at {n}"));
+        for pair in entries.windows(2) {
+            if pair[0].n == pair[1].n {
+                return Err(damaged(pair[1].n));
+            }
+        }
+        let voided: Vec<(i64, i64)> = entries
+            .iter()
+            .filter(|e| e.owner == Owner::Log && e.kind == "void")
+            .filter_map(|e| Some((e.body["from"].as_i64()?, e.body["to"].as_i64()?)))
+            .collect();
+        let is_voided = |n: i64| voided.iter().any(|(a, b)| *a <= n && n <= *b);
+        let last_n = entries.last().map_or(0, |e| e.n);
+        let present: std::collections::HashSet<i64> = entries.iter().map(|e| e.n).collect();
+        if let Some(missing) = (1..=last_n).find(|n| !present.contains(n) && !is_voided(*n)) {
+            return Err(damaged(missing));
+        }
+        let started = entries
+            .iter()
+            .find(|e| e.owner == Owner::Log && e.kind == "started")
+            .ok_or_else(|| damaged(1))?;
+        let server_writer = started.body["server_writer"]
+            .as_str()
+            .unwrap_or_default()
+            .to_string();
+        let covers_copy = started.body["covers_copy"].as_str().map(str::to_string);
+        let last_at_ms = entries.iter().map(|e| e.at_ms).max().unwrap_or(0);
+        let last_day = newest_day_file(dir);
+        Ok(LogReader {
+            dir: dir.to_path_buf(),
+            log_id: log_id.to_string(),
+            server_writer,
+            covers_copy,
+            entries,
+            voided,
+            last_n,
+            last_at_ms,
+            last_day,
+        })
+    }
+
+    pub fn log_id(&self) -> &str {
+        &self.log_id
+    }
+
+    /// The server writer the log started with (`log/started`).
+    pub fn server_writer(&self) -> &str {
+        &self.server_writer
+    }
+
+    /// The copy a new log covers from 0 (`log/started.covers_copy`), if any.
+    pub fn covers_copy(&self) -> Option<&str> {
+        self.covers_copy.as_deref()
+    }
+
+    pub fn last_n(&self) -> i64 {
+        self.last_n
+    }
+
+    /// The entries after `n`, in order, without the voided ones and without the `void` lines.
+    pub fn after(&self, n: i64) -> Vec<LoggedChange> {
+        self.entries
+            .iter()
+            .filter(|e| e.n > n)
+            .filter(|e| !(e.owner == Owner::Log && e.kind == "void"))
+            .filter(|e| !self.voided.iter().any(|(a, b)| *a <= e.n && e.n <= *b))
+            .cloned()
+            .collect()
+    }
+
+    pub fn covers(&self, place: &Place) -> Coverage {
+        if place.log_id != self.log_id {
+            return Coverage::OtherLog;
+        }
+        let entries = self
+            .after(place.n)
+            .iter()
+            .filter(|e| e.owner != Owner::Log)
+            .count();
+        Coverage::Covered { entries }
+    }
+}
+
+impl ChangeLog {
+    /// The log a reader read, to append to from its end on.
+    pub(in crate::slices) fn from_reader(r: &LogReader) -> ChangeLog {
+        ChangeLog::resume(
+            &r.dir,
+            &r.log_id,
+            &r.server_writer,
+            r.last_n,
+            r.last_at_ms,
+            r.last_day,
+        )
+    }
+}
+
+/// The day of the newest `<YYYY-MM-DD>.jsonl` in `dir`.
+fn newest_day_file(dir: &Path) -> Option<Day> {
+    std::fs::read_dir(dir)
+        .ok()?
+        .filter_map(|e| e.ok()?.file_name().into_string().ok())
+        .filter_map(|name| Day::parse(name.strip_suffix(".jsonl")?))
+        .max()
+}
+
+/// Cuts the newest day file of `dir` back to its last `\n` (a torn tail from a power cut). Only the start check does
+/// this; a reader never cuts.
+pub(in crate::slices) fn cut_torn_tail(dir: &Path) -> std::io::Result<()> {
+    let Some(day) = newest_day_file(dir) else {
+        return Ok(());
+    };
+    let mut file = OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(dir.join(format!("{day}.jsonl")))?;
+    cut_to_last_newline(&mut file)?;
+    Ok(())
+}
+
+/// A copy's place: its `change_log_state` row, or `n` 0 of the log whose `log/started` names it in `covers_copy`.
+pub fn place_of_copy(copy: &Path, reader: &LogReader) -> Result<Option<Place>, StoreError> {
+    let c = super::backup::open_immutable(copy)?;
+    let has_state: i64 = c.query_row(
+        "SELECT count(*) FROM sqlite_schema WHERE type = 'table' AND name = 'change_log_state'",
+        [],
+        |r| r.get(0),
+    )?;
+    if has_state > 0 {
+        let row: Option<(String, i64)> = c
+            .query_row(
+                "SELECT log_id, n FROM change_log_state WHERE id = 1",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .ok();
+        if let Some((log_id, n)) = row {
+            return Ok(Some(Place { log_id, n }));
+        }
+    }
+    let name = copy.file_name().and_then(|n| n.to_str());
+    if name.is_some() && name == reader.covers_copy() {
+        return Ok(Some(Place {
+            log_id: reader.log_id().to_string(),
+            n: 0,
+        }));
+    }
+    Ok(None)
+}
+
 #[cfg(test)]
 mod tests {
     use super::super::Store;
@@ -796,5 +987,249 @@ mod tests {
             super::super::meta_get(&s.lock(), "r").unwrap(),
             Some("1".into())
         );
+    }
+}
+
+#[cfg(test)]
+mod start_tests {
+    use super::super::seams::with_connection;
+    use super::super::{Store, StoreError};
+    use super::*;
+
+    fn temp_dir(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "workoutd-start-{name}-{}-{}",
+            std::process::id(),
+            crate::ids::random_hex(4)
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    fn open(dir: &Path) -> Store {
+        Store::open_for_server(
+            &dir.join("workout.db"),
+            &dir.join("backup"),
+            &dir.join("changes"),
+            "2026-12-30",
+        )
+        .unwrap()
+    }
+
+    fn state(s: &Store) -> (String, i64) {
+        with_connection(s, |c| {
+            c.query_row(
+                "SELECT log_id, n FROM change_log_state WHERE id = 1",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .unwrap()
+        })
+    }
+
+    fn newest_file(log_dir: &Path) -> PathBuf {
+        let mut files: Vec<PathBuf> = std::fs::read_dir(log_dir)
+            .unwrap()
+            .map(|e| e.unwrap().path())
+            .collect();
+        files.sort();
+        files.pop().unwrap()
+    }
+
+    fn line(n: i64, kind: &str, body: Value) -> String {
+        let e = LoggedChange {
+            n,
+            at_ms: 1,
+            by: "test".into(),
+            owner: if kind == "void" || kind == "started" {
+                Owner::Log
+            } else {
+                Owner::Records
+            },
+            kind: kind.into(),
+            body,
+        };
+        format!("{}\n", serde_json::to_string(&e).unwrap())
+    }
+
+    fn append_raw(path: &Path, text: &str) {
+        let mut f = OpenOptions::new().append(true).open(path).unwrap();
+        f.write_all(text.as_bytes()).unwrap();
+    }
+
+    fn folders(dir: &Path) -> usize {
+        std::fs::read_dir(dir.join("changes")).unwrap().count()
+    }
+
+    #[test]
+    fn an_entry_ahead_of_the_database_is_void_at_start() {
+        let dir = temp_dir("ahead");
+        let (id, n) = state(&open(&dir));
+        let log = dir.join("changes").join(&id);
+        append_raw(&newest_file(&log), &line(n + 1, "versions", json!({})));
+        let s = open(&dir);
+        let entries = read_dir_entries(&log).unwrap();
+        let last = entries.last().unwrap();
+        assert_eq!(last.kind, "void");
+        assert_eq!(last.body, json!({"from": n + 1, "to": n + 1}));
+        assert_eq!(state(&s), (id, last.n));
+        // A second start finds nothing more to void.
+        drop(s);
+        let s = open(&dir);
+        assert_eq!(read_dir_entries(&log).unwrap().len(), entries.len());
+        drop(s);
+    }
+
+    #[test]
+    fn a_torn_tail_is_cut_at_start() {
+        let dir = temp_dir("torn");
+        let (id, _) = state(&open(&dir));
+        let file = newest_file(&dir.join("changes").join(&id));
+        append_raw(&file, "{\"n\": 2, \"at_");
+        drop(open(&dir));
+        let text = std::fs::read_to_string(&file).unwrap();
+        assert!(text.ends_with('\n'));
+        assert_eq!(text.lines().count(), 1);
+    }
+
+    #[test]
+    fn a_database_without_state_starts_a_new_log() {
+        let dir = temp_dir("nostate");
+        let s = open(&dir);
+        let (first, _) = state(&s);
+        with_connection(&s, |c| c.execute("DELETE FROM change_log_state", [])).unwrap();
+        drop(s);
+        let s = open(&dir);
+        let (second, n) = state(&s);
+        assert_ne!(first, second);
+        assert_eq!(n, 1);
+        assert_eq!(folders(&dir), 2);
+        let e = read_dir_entries(&dir.join("changes").join(&second)).unwrap();
+        assert_eq!(e[0].kind, "started");
+    }
+
+    #[test]
+    fn a_log_behind_the_database_starts_a_new_log() {
+        let dir = temp_dir("behind");
+        let s = open(&dir);
+        let (first, _) = state(&s);
+        with_connection(&s, |c| c.execute("UPDATE change_log_state SET n = 99", [])).unwrap();
+        drop(s);
+        let (second, _) = state(&open(&dir));
+        assert_ne!(first, second);
+        let e = read_dir_entries(&dir.join("changes").join(&second)).unwrap();
+        assert_eq!(e[0].body["reason"], json!("log behind the database"));
+    }
+
+    #[test]
+    fn the_first_start_on_4_covers_the_pre_v4_copy() {
+        let dir = temp_dir("prev4");
+        let db = dir.join("workout.db");
+        {
+            let c = rusqlite::Connection::open(&db).unwrap();
+            c.execute_batch(concat!(
+                include_str!("../../../migrations/0001_init.sql"),
+                ";",
+                include_str!("../../../migrations/0002_pictures.sql"),
+                ";",
+                include_str!("../../../migrations/0003_mcp_tokens.sql"),
+                ";PRAGMA user_version = 3"
+            ))
+            .unwrap();
+        }
+        let s = open(&dir);
+        let (id, _) = state(&s);
+        let reader = LogReader::open_current(&dir.join("changes"), &id).unwrap();
+        assert_eq!(reader.covers_copy(), Some("workout-pre-v4-2026-12-30.db"));
+        let copy = dir.join("backup").join("workout-pre-v4-2026-12-30.db");
+        let place = place_of_copy(&copy, &reader).unwrap().unwrap();
+        assert_eq!(place, Place { log_id: id, n: 0 });
+        assert!(matches!(
+            reader.covers(&place),
+            Coverage::Covered { entries: 0 }
+        ));
+    }
+
+    /// A log folder written by hand.
+    fn hand_log(name: &str, files: &[(&str, &str)]) -> (PathBuf, String) {
+        let changes = temp_dir(name).join("changes");
+        let id = "ab".repeat(16);
+        let log = changes.join(&id);
+        std::fs::create_dir_all(&log).unwrap();
+        for (file, text) in files {
+            std::fs::write(log.join(file), text).unwrap();
+        }
+        (changes, id)
+    }
+
+    fn started() -> String {
+        line(
+            1,
+            "started",
+            json!({"server_writer": "w", "covers_copy": null, "reason": "new database"}),
+        )
+    }
+
+    #[test]
+    fn the_reader_skips_a_partial_last_line_without_cutting_it() {
+        let text = format!("{}{}{{\"n\": 3", started(), line(2, "versions", json!({})));
+        let (changes, id) = hand_log("partial", &[("2026-12-30.jsonl", &text)]);
+        let file = changes.join(&id).join("2026-12-30.jsonl");
+        let before = std::fs::metadata(&file).unwrap().len();
+        let reader = LogReader::open_current(&changes, &id).unwrap();
+        assert_eq!(reader.last_n(), 2);
+        assert_eq!(std::fs::metadata(&file).unwrap().len(), before);
+    }
+
+    #[test]
+    fn the_reader_sorts_by_n_and_refuses_a_duplicate() {
+        // A later number in an earlier-named file: sorted by n all the same.
+        let early = format!("{}{}", started(), line(3, "versions", json!({"x": 3})));
+        let late = line(2, "versions", json!({"x": 2}));
+        let (changes, id) = hand_log(
+            "sorted",
+            &[("2026-12-29.jsonl", &early), ("2026-12-30.jsonl", &late)],
+        );
+        let reader = LogReader::open_current(&changes, &id).unwrap();
+        let ns: Vec<i64> = reader.after(0).iter().map(|e| e.n).collect();
+        assert_eq!(ns, [1, 2, 3]);
+        let twice = format!(
+            "{}{}{}",
+            started(),
+            line(2, "versions", json!({})),
+            line(2, "versions", json!({}))
+        );
+        let (changes, id) = hand_log("duplicate", &[("2026-12-30.jsonl", &twice)]);
+        assert!(matches!(
+            LogReader::open_current(&changes, &id),
+            Err(StoreError::Internal(m)) if m.contains("damaged at 2")
+        ));
+    }
+
+    #[test]
+    fn the_reader_refuses_a_gap_no_void_explains() {
+        let text = format!("{}{}", started(), line(3, "versions", json!({})));
+        let (changes, id) = hand_log("gap", &[("2026-12-30.jsonl", &text)]);
+        assert!(matches!(
+            LogReader::open_current(&changes, &id),
+            Err(StoreError::Internal(m)) if m.contains("damaged at 2")
+        ));
+    }
+
+    #[test]
+    fn the_reader_leaves_out_void_ranges() {
+        let text = format!(
+            "{}{}{}{}",
+            started(),
+            line(2, "versions", json!({"x": 2})),
+            line(4, "void", json!({"from": 2, "to": 3})),
+            line(5, "versions", json!({"x": 5}))
+        );
+        let (changes, id) = hand_log("voided", &[("2026-12-30.jsonl", &text)]);
+        let reader = LogReader::open_current(&changes, &id).unwrap();
+        let ns: Vec<i64> = reader.after(0).iter().map(|e| e.n).collect();
+        assert_eq!(ns, [1, 5]);
+        assert_eq!(reader.last_n(), 5);
+        assert_eq!(reader.server_writer(), "w");
     }
 }

@@ -63,7 +63,7 @@ fn only_owner_writes(_dir: &Path) -> bool {
 
 /// Makes the database (with its `-wal`, `-shm` and `-journal`) and every backup that is already there 0600. An error
 /// means one of them may be readable by others: the server must not start. A missing file is fine.
-pub fn private_files(db: &Path, backups: &Path) -> Result<(), String> {
+pub fn private_files(db: &Path, backups: &Path, changes: &Path) -> Result<(), String> {
     let mut files = Vec::new();
     for suffix in ["", "-wal", "-shm", "-journal"] {
         let mut name = db.as_os_str().to_owned();
@@ -83,6 +83,22 @@ pub fn private_files(db: &Path, backups: &Path) -> Result<(), String> {
         }
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
         Err(e) => return Err(unreadable(e)),
+    }
+    // The change log: its folders 0700, its files 0600.
+    if let Ok(logs) = std::fs::read_dir(changes) {
+        private_dir(changes)
+            .map_err(|e| format!("cannot make {} private: {e}", changes.display()))?;
+        for log in logs.flatten() {
+            let path = log.path();
+            if !path.is_dir() {
+                continue;
+            }
+            private_dir(&path)
+                .map_err(|e| format!("cannot make {} private: {e}", path.display()))?;
+            if let Ok(entries) = std::fs::read_dir(&path) {
+                files.extend(entries.flatten().map(|e| e.path()));
+            }
+        }
     }
     for file in &files {
         private_file(file)
@@ -192,8 +208,8 @@ fn newest_backup(dir: &Path) -> Option<String> {
         .max()
 }
 
-/// The digest of a backup file, opened read-only and immutable: nothing is written beside it (no `-wal`, `-shm`).
-fn backup_digest(path: &Path) -> Result<[u8; 32], StoreError> {
+/// A copy opened read-only and immutable: nothing is written beside it (no `-wal`, `-shm`).
+pub(in crate::slices) fn open_immutable(path: &Path) -> Result<Connection, StoreError> {
     let path = path.to_str().ok_or_else(|| {
         StoreError::Io(std::io::Error::new(
             std::io::ErrorKind::InvalidInput,
@@ -205,12 +221,17 @@ fn backup_digest(path: &Path) -> Result<[u8; 32], StoreError> {
         .replace('%', "%25")
         .replace('?', "%3f")
         .replace('#', "%23");
-    let c = Connection::open_with_flags(
+    Ok(Connection::open_with_flags(
         format!("file:{path}?immutable=1"),
         OpenFlags::SQLITE_OPEN_READ_ONLY
             | OpenFlags::SQLITE_OPEN_URI
             | OpenFlags::SQLITE_OPEN_NO_MUTEX,
-    )?;
+    )?)
+}
+
+/// The digest of a backup file, opened read-only and immutable: nothing is written beside it (no `-wal`, `-shm`).
+fn backup_digest(path: &Path) -> Result<[u8; 32], StoreError> {
+    let c = open_immutable(path)?;
     content_digest(&c)
 }
 

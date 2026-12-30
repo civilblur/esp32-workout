@@ -201,7 +201,7 @@ fn a_version_3_database_opens_as_4_with_a_copy_before() {
     let p = dir.join("workout.db");
     let backups = dir.join("backup");
     version_3_file(&p);
-    let s = Store::open_for_server(&p, &backups, "2026-12-30").unwrap();
+    let s = Store::open_for_server(&p, &backups, &dir.join("changes"), "2026-12-30").unwrap();
     assert_eq!(schema_version(&s).unwrap(), 4);
     let copy = backups.join("workout-pre-v4-2026-12-30.db");
     assert_eq!(file_version(&copy), 3);
@@ -301,7 +301,7 @@ fn a_migration_is_preceded_by_a_copy() {
     let backups = dir.join("backup");
     version_2_file(&p);
     let before = dump(&rusqlite::Connection::open(&p).unwrap(), "");
-    let s = Store::open_for_server(&p, &backups, "2026-12-29").unwrap();
+    let s = Store::open_for_server(&p, &backups, &dir.join("changes"), "2026-12-29").unwrap();
     assert_eq!(schema_version(&s).unwrap(), 4);
     let copy = backups.join("workout-pre-v4-2026-12-29.db");
     assert!(copy.exists());
@@ -334,7 +334,7 @@ fn a_migration_is_preceded_by_a_copy() {
     assert!(copy.exists());
     drop(s);
     // Opened again at version 4: no new copy.
-    drop(Store::open_for_server(&p, &backups, "2026-12-30").unwrap());
+    drop(Store::open_for_server(&p, &backups, &dir.join("changes"), "2026-12-30").unwrap());
     assert!(!backups.join("workout-pre-v4-2026-12-30.db").exists());
 
     // A new, empty database makes no copy.
@@ -343,6 +343,7 @@ fn a_migration_is_preceded_by_a_copy() {
         Store::open_for_server(
             &fresh.join("workout.db"),
             &fresh.join("backup"),
+            &fresh.join("changes"),
             "2026-12-29",
         )
         .unwrap(),
@@ -361,11 +362,11 @@ fn a_second_upgrade_on_one_day_replaces_the_copy() {
     let p = dir.join("workout.db");
     let backups = dir.join("backup");
     version_2_file(&p);
-    drop(Store::open_for_server(&p, &backups, "2026-12-29").unwrap());
+    drop(Store::open_for_server(&p, &backups, &dir.join("changes"), "2026-12-29").unwrap());
     downgrade(&p, 2, &lock_of(&p)).unwrap();
     // A stale `.tmp` from a crash is no obstacle either.
     std::fs::write(backups.join("workout-pre-v4-2026-12-29.db.tmp"), b"junk").unwrap();
-    let s = Store::open_for_server(&p, &backups, "2026-12-29").unwrap();
+    let s = Store::open_for_server(&p, &backups, &dir.join("changes"), "2026-12-29").unwrap();
     assert_eq!(schema_version(&s).unwrap(), 4);
     let names: Vec<String> = std::fs::read_dir(&backups)
         .unwrap()

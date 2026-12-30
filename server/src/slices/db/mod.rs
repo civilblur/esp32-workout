@@ -21,6 +21,7 @@ pub use credential::{Credential, Reader};
 pub use error::StoreError;
 pub use lock::{LOCK_FILE, LockError, ServerLock};
 
+use crate::clock::Clock;
 use crate::ids::random_hex;
 use change_log::ChangeLog;
 use rusqlite::hooks::{AuthAction, AuthContext, Authorization};
@@ -314,6 +315,18 @@ impl Locked<'_> {
         f(&b)
     }
 
+    /// Sets `change_log_state.n` to the attached log's last entry (after a replay that left out voided entries).
+    pub(in crate::slices) fn advance_to_log_end(&mut self) -> Result<i64, StoreError> {
+        let Some(last) = self.inner.log.as_ref().map(|l| l.last_n()) else {
+            return Err(StoreError::Internal("no change log attached".into()));
+        };
+        let _w = Writable::on(&self.inner.conn)?;
+        self.inner
+            .conn
+            .execute("UPDATE change_log_state SET n = ?1 WHERE id = 1", [last])?;
+        Ok(last)
+    }
+
     /// The folder of the attached change log.
     pub(in crate::slices) fn log_dir(&self) -> Option<PathBuf> {
         self.inner.log.as_ref().map(|l| l.dir().to_path_buf())
@@ -406,9 +419,19 @@ impl Store {
     /// (`0 < user_version < SCHEMA_VERSION`), a whole copy goes to `<backup_dir>/workout-pre-v<SCHEMA_VERSION>-<day>.db`
     /// (0600, through a `.tmp` and a rename as the daily backup, so a second upgrade on one day replaces it). That
     /// name is not a daily backup's: `prune` never removes it and the daily skip never compares against it.
-    pub fn open_for_server(path: &Path, backup_dir: &Path, day: &str) -> Result<Store, StoreError> {
+    ///
+    /// Then the change log in `changes_dir` (spec "Starting"): a new one when the database names none (its entry 1
+    /// says which copy it covers from 0: the copy just made before the migration), the named one when it holds every
+    /// committed entry (entries above the database's place were never committed: they get a `void`), else a new one.
+    pub fn open_for_server(
+        path: &Path,
+        backup_dir: &Path,
+        changes_dir: &Path,
+        day: &str,
+    ) -> Result<Store, StoreError> {
         let conn = Connection::open(path)?;
         let current = schema_version(&conn)?;
+        let mut covers_copy = None;
         if 0 < current && current < SCHEMA_VERSION {
             let name = format!("workout-pre-v{SCHEMA_VERSION}-{day}.db");
             let copy = backup::copy_named(&conn, backup_dir, &name)?;
@@ -416,8 +439,107 @@ impl Store {
                 "database is version {current}: copied to {} before the migration to {SCHEMA_VERSION}",
                 copy.display()
             );
+            covers_copy = Some(name);
         }
-        Store::init(conn, ENFORCE_QUERY_ONLY)
+        let store = Store::init(conn, ENFORCE_QUERY_ONLY)?;
+        let now_ms = crate::clock::SystemClock.now_ms();
+        store.attach_log_at_start(changes_dir, covers_copy.as_deref(), now_ms)?;
+        Ok(store)
+    }
+
+    /// The start check of the change log (spec "Starting").
+    fn attach_log_at_start(
+        &self,
+        changes_dir: &Path,
+        covers_copy: Option<&str>,
+        now_ms: i64,
+    ) -> Result<(), StoreError> {
+        let state: Option<(String, i64)> = self
+            .lock()
+            .query_row(
+                "SELECT log_id, n FROM change_log_state WHERE id = 1",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .optional()?;
+        let Some((log_id, n)) = state else {
+            let reason = if covers_copy.is_some() {
+                "upgrade"
+            } else {
+                "new database"
+            };
+            return self.start_log(changes_dir, covers_copy, reason, now_ms);
+        };
+        let dir = changes_dir.join(&log_id);
+        if !dir.is_dir() {
+            eprintln!(
+                "change log {log_id} is missing but the database is at {n}: a new change log starts; older copies restore as they were"
+            );
+            return self.start_log(changes_dir, None, "log behind the database", now_ms);
+        }
+        change_log::cut_torn_tail(&dir).map_err(StoreError::Io)?;
+        let reader = match change_log::LogReader::open_dir(&dir, &log_id) {
+            Ok(reader) => reader,
+            Err(e) => {
+                eprintln!("{e}: a new change log starts; older copies restore as they were");
+                return self.start_log(changes_dir, None, "log damaged", now_ms);
+            }
+        };
+        if reader.last_n() < n {
+            eprintln!(
+                "change log {log_id} ends at {} but the database is at {n}: a new change log starts; older copies restore as they were",
+                reader.last_n()
+            );
+            return self.start_log(changes_dir, None, "log behind the database", now_ms);
+        }
+        let mut log = ChangeLog::from_reader(&reader);
+        let mut l = self.lock();
+        if reader.last_n() > n {
+            // Written ahead, never committed.
+            log.void_later(n + 1, reader.last_n());
+            log.write_pending_void(now_ms)?;
+            let _w = Writable::on(&l)?;
+            l.execute(
+                "UPDATE change_log_state SET n = ?1 WHERE id = 1",
+                [log.last_n()],
+            )?;
+        }
+        l.inner.log = Some(log);
+        Ok(())
+    }
+
+    /// Opens a restored copy beside the live database for a restore's replay (spec "Restore" step 3): migrations run
+    /// with no copy before them; `server_writer` is set from the log when the copy has none; `synchronous = OFF` (a
+    /// scratch file, `fsync`ed once before the swap), set after `init`; `log`, when given, is attached without the
+    /// start check, so the entries after the copy are replayed, not voided.
+    pub fn open_for_restore(
+        path: &Path,
+        log: Option<&change_log::LogReader>,
+        server_writer: &str,
+    ) -> Result<Store, StoreError> {
+        let conn = Connection::open(path)?;
+        let had_writer = conn
+            .query_row(
+                "SELECT value FROM meta WHERE key = 'server_writer'",
+                [],
+                |r| r.get::<_, String>(0),
+            )
+            .optional()
+            .unwrap_or(None)
+            .is_some();
+        let store = Store::init(conn, ENFORCE_QUERY_ONLY)?;
+        {
+            let mut l = store.lock();
+            {
+                let _w = Writable::on(&l)?;
+                if !had_writer {
+                    meta_set(&l, "server_writer", server_writer)?;
+                }
+                l.execute_batch("PRAGMA synchronous = OFF")?;
+            }
+            l.inner.log = log.map(ChangeLog::from_reader);
+        }
+        Ok(store)
     }
 
     fn init(mut conn: Connection, enforce: bool) -> Result<Store, StoreError> {
@@ -660,8 +782,13 @@ mod tests {
                 .unwrap()
         };
         assert_eq!(sync(&Store::open(&dir.join("a.db")).unwrap()), 2);
-        let s =
-            Store::open_for_server(&dir.join("b.db"), &dir.join("backup"), "2026-12-30").unwrap();
+        let s = Store::open_for_server(
+            &dir.join("b.db"),
+            &dir.join("backup"),
+            &dir.join("changes"),
+            "2026-12-30",
+        )
+        .unwrap();
         assert_eq!(sync(&s), 2);
         std::fs::remove_dir_all(&dir).unwrap();
     }

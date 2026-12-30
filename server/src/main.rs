@@ -69,10 +69,19 @@ async fn main() -> Result<(), Box<dyn Error>> {
         }
         Err(e) => return Err(e.into()),
     };
-    private_files(&config.db_path(), &config.backup_dir())?;
+    private_files(
+        &config.db_path(),
+        &config.backup_dir(),
+        &config.changes_dir(),
+    )?;
     let clock = Arc::new(SystemClock);
     let today = Day::from_ms_utc(clock.now_ms()).to_string();
-    let store = Store::open_for_server(&config.db_path(), &config.backup_dir(), &today)?;
+    let store = Store::open_for_server(
+        &config.db_path(),
+        &config.backup_dir(),
+        &config.changes_dir(),
+        &today,
+    )?;
 
     let ha = HaConfig {
         data_dir: Some(config.data_dir.clone()),
