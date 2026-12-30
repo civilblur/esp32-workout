@@ -88,8 +88,15 @@ to a remote place already); a local tool is enough; plain HTTP is the normal cas
 ```
 <data>/changes/                            0700, owned by the db slice
 <data>/changes/<log id>/                   one folder per log (32 hex, random, made when the log starts)
+<data>/changes/<log id>/GENERATION         0600, the log's generation, written once and fsynced with the folder
 <data>/changes/<log id>/2026-12-30.jsonl   0600, entries appended while that file is the current day file
 ```
+
+**The order of logs is explicit, never the clock** (the Pi has no clock of its own and can step back): a new log's
+generation is one more than the highest in `changes/` (1 for the first). Pruning never removes `GENERATION`. Where the
+newest log is needed (a restore whose live database cannot be read), it is the highest generation; a folder that
+cannot be listed, one without a readable generation, two logs with the same generation, or a log with no readable
+entry is an error, and the copy then counts as not covered (`--no-replay` only, every MCP token revoked).
 
 Each line is one entry, JSON, ended by `\n`:
 
@@ -235,9 +242,9 @@ user (in Docker: `docker compose run --rm --no-deps workoutd --restore …`, uid
    skip, listed with its size, removed with `--remove-copy`. When the live database cannot be read, its files
    (`workout.db`, `-wal`, `-shm`, `-journal`) are copied as they are into `backup/damaged-<stamp>/`, the whole tail of
    the log is replayed (it favours keeping a set, P1) and the summary says "the live database could not be read: every
-   change after the copy was replayed, also any that may not have been committed". The log replayed is then the one
-   the copy's place names, or, when the copy has none or that folder is missing, the folder whose `started` entry is the
-   newest; the summary says which (re-review R6).
+   change after the copy was replayed, also any that may not have been committed". The log replayed is then the
+   newest log, the one with the highest generation ("Files"); a copy of an older log is not covered, and a log folder
+   that cannot be read makes the copy not covered too; the summary says which log was replayed (re-review R6).
 3. **Build the restored database beside the live one**: copy the chosen copy to `<data>/workout.db.restore` (0600) and
    open it with `Store::open_for_restore` (migrations run, no copy before them: the chosen copy is that; `db_id` made;
    `server_writer` set from the log's `started` entry when the copy has none; `synchronous = OFF`, since it is a
@@ -471,6 +478,6 @@ corrected to point here.
 | R3 | Authorizer and `query_only` handling | Fixed: authorizer installed and removed per `bookkeeping` call; `query_only` restored by a guard on every exit ("Writing"). Plan 1 Task 2, tests `a_cached_records_update_is_refused_in_bookkeeping`, `query_only_is_back_on_after_a_failed_write` |
 | R4 | Tasks 2–6 leave the server red | Fixed: `query_only` enforcement sits behind `db::ENFORCE_QUERY_ONLY` (false until Task 6, which turns it on once the last writer moved); the guard tests turn it on for their own store |
 | R5 | No covered copy of a new log for up to a day | Fixed: `workout-after-restore-<stamp>.db` made from the build ("Restore" step 3). It carries its own place in the new log, so it is covered without `covers_copy`; the new log's `started.covers_copy` names it as well, for `--list-backups` |
-| R6 | Which log with an unreadable live database | Fixed: the copy's log, else the folder whose `started` is newest; printed ("Restore" step 2) |
+| R6 | Which log with an unreadable live database | Fixed: the newest log by generation (never the clock); a copy of an older log is not covered; any unreadable log folder fails closed; printed ("Restore" step 2, "Files") |
 | R7 | `Locked::replay` wording | Fixed: no guard in `replay` ("Replay") |
 | M8 conditions | `OFF` after `init`; the `FULL` pin on `open`/`open_for_server` only | Written in "Restore" step 3; plan 1 Tasks 2, 3 |

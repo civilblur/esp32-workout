@@ -230,6 +230,9 @@ fn break_entry(dir: &Path, n: i64) {
     for log in std::fs::read_dir(dir.join(CHANGES_DIR)).unwrap() {
         for f in std::fs::read_dir(log.unwrap().path()).unwrap() {
             let path = f.unwrap().path();
+            if path.extension().is_none_or(|x| x != "jsonl") {
+                continue;
+            }
             let text = std::fs::read_to_string(&path).unwrap();
             let out: Vec<String> = text
                 .lines()
@@ -421,6 +424,7 @@ fn truncate_log(dir: &Path, k: usize) {
         let mut files: Vec<PathBuf> = std::fs::read_dir(log.unwrap().path())
             .unwrap()
             .map(|f| f.unwrap().path())
+            .filter(|p| p.extension().is_some_and(|x| x == "jsonl"))
             .collect();
         files.sort();
         let newest = files.last().unwrap();
@@ -493,6 +497,9 @@ fn no_replay_takes_the_writer_from_the_copy_when_the_log_has_none() {
     for log in std::fs::read_dir(dir.join(CHANGES_DIR)).unwrap() {
         for f in std::fs::read_dir(log.unwrap().path()).unwrap() {
             let path = f.unwrap().path();
+            if path.extension().is_none_or(|x| x != "jsonl") {
+                continue;
+            }
             let text = std::fs::read_to_string(&path).unwrap();
             let kept: Vec<&str> = text
                 .lines()
@@ -521,6 +528,9 @@ fn no_replay_without_any_writer_is_refused() {
     for log in std::fs::read_dir(dir.join(CHANGES_DIR)).unwrap() {
         for f in std::fs::read_dir(log.unwrap().path()).unwrap() {
             let path = f.unwrap().path();
+            if path.extension().is_none_or(|x| x != "jsonl") {
+                continue;
+            }
             let text = std::fs::read_to_string(&path).unwrap();
             let kept: Vec<&str> = text
                 .lines()
@@ -539,6 +549,9 @@ fn no_replay_without_any_writer_is_refused() {
 fn drop_started(dir: &Path, log_id: &str) {
     for f in std::fs::read_dir(dir.join(CHANGES_DIR).join(log_id)).unwrap() {
         let path = f.unwrap().path();
+        if path.extension().is_none_or(|x| x != "jsonl") {
+            continue;
+        }
         let text = std::fs::read_to_string(&path).unwrap();
         let kept: Vec<&str> = text
             .lines()

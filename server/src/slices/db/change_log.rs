@@ -85,7 +85,10 @@ impl ChangeLog {
         private_dir_synced(changes_dir).map_err(io)?;
         let log_id = crate::ids::random_hex(16);
         let dir = changes_dir.join(&log_id);
+        // The log's place in the order of logs: never the clock (it can step back), and never pruned.
+        let generation = highest_generation(changes_dir).map_err(io)? + 1;
         private_dir_synced(&dir).map_err(io)?;
+        write_generation(&dir, generation).map_err(io)?;
         let mut log = ChangeLog::resume(&dir, &log_id, 0, 0, None);
         log.append(
             now_ms,
@@ -373,16 +376,64 @@ pub(in crate::slices) fn stored_place(copy: &Path) -> Result<Option<Place>, Stor
     .optional()?)
 }
 
-/// The newest log in `changes_dir` (a restore whose live database cannot be read, re-review R6): the folder whose
-/// entries reach the greatest `at_ms` (its `started` entry may be pruned). Fails closed: any folder that cannot be
-/// read is an error, so no newer log is ever skipped.
+/// The file in a log's folder that holds its generation: 1 for the first log in `changes/`, then one more than the
+/// highest there each time a log starts. Written once, `fsync`ed with the folder; pruning never removes it.
+pub(in crate::slices) const GENERATION_FILE: &str = "GENERATION";
+
+/// A log's generation, read from its folder.
+pub(in crate::slices) fn generation_of(dir: &Path) -> std::io::Result<u64> {
+    std::fs::read_to_string(dir.join(GENERATION_FILE))?
+        .trim()
+        .parse()
+        .map_err(|_| std::io::Error::other(format!("{} has no generation", dir.display())))
+}
+
+fn write_generation(dir: &Path, generation: u64) -> std::io::Result<()> {
+    let path = dir.join(GENERATION_FILE);
+    let mut f = OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&path)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        f.set_permissions(std::fs::Permissions::from_mode(0o600))?;
+    }
+    f.write_all(format!("{generation}\n").as_bytes())?;
+    f.sync_all()?;
+    sync_dir(dir)
+}
+
+/// The highest generation among the log folders in `changes_dir` (0 when there is none). A folder whose generation
+/// cannot be read is left out here: a new log then may share a generation with it, which `newest_log` refuses.
+fn highest_generation(changes_dir: &Path) -> std::io::Result<u64> {
+    let entries = match std::fs::read_dir(changes_dir) {
+        Ok(e) => e,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(0),
+        Err(e) => return Err(e),
+    };
+    let mut highest = 0;
+    for entry in entries {
+        let entry = entry?;
+        if entry.file_type()?.is_dir()
+            && let Ok(g) = generation_of(&entry.path())
+        {
+            highest = highest.max(g);
+        }
+    }
+    Ok(highest)
+}
+
+/// The newest log in `changes_dir` (a restore whose live database cannot be read): the highest generation. Fails
+/// closed: a folder that cannot be listed, one without a readable generation, two with the same one, or a log with no
+/// readable entries is an error, so the copy then counts as not covered.
 pub(in crate::slices) fn newest_log(changes_dir: &Path) -> Result<Option<String>, StoreError> {
     let folders = match std::fs::read_dir(changes_dir) {
         Ok(f) => f,
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
         Err(e) => return Err(StoreError::Io(e)),
     };
-    let mut best: Option<(i64, String)> = None;
+    let mut logs: Vec<(u64, String)> = Vec::new();
     for entry in folders {
         let entry = entry.map_err(StoreError::Io)?;
         if !entry.file_type().map_err(StoreError::Io)?.is_dir() {
@@ -392,16 +443,21 @@ pub(in crate::slices) fn newest_log(changes_dir: &Path) -> Result<Option<String>
             .file_name()
             .into_string()
             .map_err(|_| StoreError::Internal("a change log folder name is not UTF-8".into()))?;
-        let newest = read_dir_entries(&entry.path())?
-            .iter()
-            .map(|e| e.at_ms)
-            .max()
-            .unwrap_or(i64::MIN);
-        if best.as_ref().is_none_or(|(at, _)| newest > *at) {
-            best = Some((newest, name));
+        let generation = generation_of(&entry.path()).map_err(StoreError::Io)?;
+        if read_dir_entries(&entry.path())?.is_empty() {
+            return Err(StoreError::Internal(format!(
+                "change log {name} holds no entry"
+            )));
         }
+        logs.push((generation, name));
     }
-    Ok(best.map(|(_, name)| name))
+    logs.sort();
+    if logs.windows(2).any(|w| w[0].0 == w[1].0) {
+        return Err(StoreError::Internal(
+            "two change logs have the same generation".into(),
+        ));
+    }
+    Ok(logs.pop().map(|(_, name)| name))
 }
 
 /// Prunes the change log with the backups (spec "Keeping and pruning"), after `backup::prune`: a day file of the
@@ -450,7 +506,9 @@ pub fn prune(
     // The current log's day files.
     let dir = changes_dir.join(current_log);
     let mut files: Vec<(Day, PathBuf)> = std::fs::read_dir(&dir)?
-        .filter_map(|e| e.ok().map(|e| e.path()))
+        .map(|e| e.map(|e| e.path()))
+        .collect::<std::io::Result<Vec<_>>>()?
+        .into_iter()
         .filter_map(|p| {
             let day = Day::parse(p.file_stem()?.to_str()?)?;
             (p.extension()? == "jsonl").then_some((day, p))
@@ -506,7 +564,10 @@ fn max_n_in(path: &Path) -> std::io::Result<Option<i64>> {
 pub(in crate::slices) fn read_dir_entries(dir: &Path) -> Result<Vec<LoggedChange>, StoreError> {
     let mut files: Vec<PathBuf> = std::fs::read_dir(dir)
         .map_err(StoreError::Io)?
-        .filter_map(|e| e.ok().map(|e| e.path()))
+        .map(|e| e.map(|e| e.path()))
+        .collect::<std::io::Result<Vec<_>>>()
+        .map_err(StoreError::Io)?
+        .into_iter()
         .filter(|p| p.extension().is_some_and(|x| x == "jsonl"))
         .collect();
     files.sort();
@@ -1039,7 +1100,11 @@ mod tests {
         // Every line of the file parses (no half line from the failed append).
         let dir = s.lock().log_dir().unwrap();
         for f in std::fs::read_dir(&dir).unwrap() {
-            let text = std::fs::read_to_string(f.unwrap().path()).unwrap();
+            let path = f.unwrap().path();
+            if path.extension().is_none_or(|x| x != "jsonl") {
+                continue;
+            }
+            let text = std::fs::read_to_string(path).unwrap();
             assert!(text.ends_with('\n'));
             for line in text.lines() {
                 serde_json::from_str::<LoggedChange>(line).unwrap();
@@ -1058,6 +1123,7 @@ mod tests {
         let mut names: Vec<String> = std::fs::read_dir(&dir)
             .unwrap()
             .map(|f| f.unwrap().file_name().into_string().unwrap())
+            .filter(|n| n.ends_with(".jsonl"))
             .collect();
         names.sort();
         assert_eq!(
@@ -1161,6 +1227,7 @@ mod start_tests {
         let mut files: Vec<PathBuf> = std::fs::read_dir(log_dir)
             .unwrap()
             .map(|e| e.unwrap().path())
+            .filter(|p| p.extension().is_some_and(|x| x == "jsonl"))
             .collect();
         files.sort();
         files.pop().unwrap()
@@ -1410,6 +1477,60 @@ mod start_tests {
             n: 11,
         };
         assert_eq!(r.covers(&beyond), Coverage::OtherLog);
+    }
+
+    #[test]
+    fn the_newest_log_is_the_highest_generation_even_when_the_clock_stepped_back() {
+        let dir = temp_dir("generation");
+        let changes = dir.join("changes");
+        let first =
+            ChangeLog::start_new(&changes, "w", None, "new database", T0 + 1_000_000).unwrap();
+        // The clock stepped back an hour before the second log started.
+        let second = ChangeLog::start_new(&changes, "w", None, "partial restore", T0).unwrap();
+        assert_eq!(generation_of(&changes.join(&first.log_id)).unwrap(), 1);
+        assert_eq!(generation_of(&changes.join(&second.log_id)).unwrap(), 2);
+        assert_eq!(
+            newest_log(&changes).unwrap().as_deref(),
+            Some(second.log_id.as_str())
+        );
+    }
+
+    #[test]
+    fn an_empty_log_folder_makes_the_newest_log_unknown() {
+        let dir = temp_dir("emptylog");
+        let changes = dir.join("changes");
+        ChangeLog::start_new(&changes, "w", None, "new database", T0).unwrap();
+        let empty = changes.join("2222222222222222");
+        std::fs::create_dir_all(&empty).unwrap();
+        std::fs::write(empty.join(GENERATION_FILE), "9\n").unwrap();
+        assert!(newest_log(&changes).is_err());
+    }
+
+    #[test]
+    fn an_unreadable_entry_makes_the_newest_log_unknown() {
+        let dir = temp_dir("badentry");
+        let changes = dir.join("changes");
+        let log = ChangeLog::start_new(&changes, "w", None, "new database", T0).unwrap();
+        let path = changes.join(&log.log_id).join("2026-12-24.jsonl");
+        let mut f = std::fs::OpenOptions::new()
+            .append(true)
+            .open(&path)
+            .unwrap();
+        std::io::Write::write_all(&mut f, b"not json\n").unwrap();
+        std::io::Write::write_all(&mut f, b"{}\n").unwrap();
+        assert!(newest_log(&changes).is_err());
+    }
+
+    #[test]
+    fn duplicate_or_missing_generations_make_the_newest_log_unknown() {
+        let dir = temp_dir("dupgen");
+        let changes = dir.join("changes");
+        let a = ChangeLog::start_new(&changes, "w", None, "new database", T0).unwrap();
+        let b = ChangeLog::start_new(&changes, "w", None, "partial restore", T0).unwrap();
+        std::fs::write(changes.join(&b.log_id).join(GENERATION_FILE), "1\n").unwrap();
+        assert!(newest_log(&changes).is_err());
+        std::fs::remove_file(changes.join(&a.log_id).join(GENERATION_FILE)).unwrap();
+        assert!(newest_log(&changes).is_err());
     }
 
     #[test]
