@@ -8,7 +8,7 @@ import { useId, useMemo } from 'react';
 
 import { SbBox, SbButton, SbIcon, SbLayer, SbStepper, SbText } from '../../../ds';
 import { findNextLoad, planDumbbell } from '../../../model/dumbbell';
-import { formatKg } from '../../../model/kg';
+import { formatKg, parseKg } from '../../../model/kg';
 import type { Exercise } from '../../../model/records';
 import { useSnapshot } from '../../../model/ReplicaProvider';
 import { MAX_WEIGHT_G } from '../../../model/session';
@@ -93,6 +93,7 @@ function Load({ exercise, weightG, onClose, onUse, onStep }: Omit<DumbbellLayerP
             fromG === weightG ? (direction < 0 ? lighter : heavier) : nextLoad(fromG, direction)
           }
           format={formatKg}
+          parse={parseKg}
           unit={words.unit}
           lessLabel={copy.session.lowerWeight}
           moreLabel={copy.session.raiseWeight}

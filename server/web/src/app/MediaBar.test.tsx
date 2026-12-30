@@ -199,11 +199,33 @@ describe('where it shows', () => {
     expect(tabs()).toBeInTheDocument();
   });
 
-  test("phone: another routine's session page, not started, keeps its tab bar while a session runs", async () => {
+  // Owner 2026-12-29: "display when you're inside a routine like how you already show it even before a logged set on
+  // the board version".
+  test("phone: a routine open, not started, the bar takes the tab bar's place", async () => {
+    const routine = seedRecords.find((r) => r.kind === 'routine' && r.data.name === 'Routine A')!;
+    await open(`/session?routine=${routine.id}&variant=1`, { width: 390 });
+    expect(bar()).toBeInTheDocument();
+    expect(tabs()).toBeNull();
+  });
+
+  test("phone: another routine's session page, not started, has the bar too while a session runs", async () => {
     const other = seedRecords.find((r) => r.kind === 'routine' && r.data.name === 'Routine A')!;
     await open(`/session?routine=${other.id}&variant=1`, { width: 390, session: true });
-    expect(bar()).toBeNull();
+    expect(bar()).toBeInTheDocument();
+    expect(tabs()).toBeNull();
+  });
+
+  test('tablet (768): a routine open, not started, the bar above the tab bar', async () => {
+    const routine = seedRecords.find((r) => r.kind === 'routine' && r.data.name === 'Routine A')!;
+    await open(`/session?routine=${routine.id}&variant=1`, { width: 768 });
+    expect(bar()).toBeInTheDocument();
     expect(tabs()).toBeInTheDocument();
+  });
+
+  test('tablet (768): nothing stored, no bar on a routine either', async () => {
+    const routine = seedRecords.find((r) => r.kind === 'routine' && r.data.name === 'Routine A')!;
+    await open(`/session?routine=${routine.id}&variant=1`, { width: 768, player: null, withTriggers: false });
+    expect(bar()).toBeNull();
   });
 
   test.each([
@@ -358,7 +380,8 @@ describe('the changes channel lost', () => {
     send(midnightCity);
     expect(within(bar()!).getByRole('button', { name: words.next })).toBeEnabled();
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-    act(() => FakeSocket.last().drop());
+    // The drop asks the server at once (F18): its answer lands within the act.
+    await act(async () => FakeSocket.last().drop());
     // A second's grace first: a channel that opens again at once keeps the bar.
     expect(within(bar()!).getByText('Midnight City')).toBeInTheDocument();
     act(() => vi.advanceTimersByTime(1000));

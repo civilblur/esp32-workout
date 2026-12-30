@@ -18,7 +18,19 @@ Design: `docs/superpowers/specs/2026-12-29-server-slices-and-mcp-design.md` ("MC
 - **Retries store once:** a call that makes something carries a request id; the same call again within 15 minutes
   (after a lost reply) answers with what it made, and a request id used for something else is refused.
 - **Never:** accounts, devices, pairing, Home Assistant, pictures, equipment, the training settings' changes, or the
-  tokens. No session start or end: a session starts with its first set and ends two hours after its last.
+  tokens. No session start or end: a session starts with its first set and ends when no set was logged for the
+  session gap (the training settings' `session_gap_min`, 120 minutes by default).
+
+## Deliberate limits
+
+- **No MCP 2025-03-26.** A legacy request (2025-11-25, 2025-06-18) other than `initialize` and notifications must
+  carry `MCP-Protocol-Version`. Those revisions say a server SHOULD assume 2025-03-26 when the header is missing;
+  this server does not serve 2025-03-26, so it answers 400 with JSON-RPC `-32022` and the versions it serves
+  (`supported`, `requested`) instead of a fallback (plan 2 review finding 8). Claude Code 2.1.357 uses the modern
+  era, which this does not touch.
+- **Idempotent hints.** Only `set_hidden` and `save_rotation` say `idempotentHint: true`; `log_set`,
+  `correct_set` and the creates repeat only with the same `request_id` within 15 minutes.
+- **Last use to the minute.** A token's last use is written at most once a minute, so a call is not a write.
 
 ## Where it lives
 

@@ -7,4 +7,5 @@ file(GLOB_RECURSE sources "${CMAKE_CURRENT_LIST_DIR}/src/*.cpp" "${CMAKE_CURRENT
 idf_component_register(
   SRCS ${sources}
   INCLUDE_DIRS "include"
-  REQUIRES copy lvgl)
+  REQUIRES copy lvgl esp_partition
+  PRIV_REQUIRES log)

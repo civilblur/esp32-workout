@@ -159,10 +159,10 @@ void check_pairing_layout(const char* message) {
 void open_server_row() {
   open_settings({.sync = {.is_paired = true}});  // the first cycle is still sending the demo journal
   expect_no_text("Synced 09:41");
-  // CONNECTIONS is the fifth section; the list holds, per section, its header, its rows' block and its notice.
+  // CONNECTIONS is the third section (TRAINING, DEVICE before it); per section: header, rows' block, notice.
   const auto check_rows = [] {
     lv_obj_t* list = get_child(get_child(lv_screen_active(), 1), 0);
-    lv_obj_t* block = get_child(list, 4 * 3 + 1);
+    lv_obj_t* block = get_child(list, 2 * 3 + 1);
     expect(lv_obj_get_child_count(block) == 3, "CONNECTIONS has no three rows");
     if (lv_obj_get_child_count(block) != 3) return;
     lv_obj_t* wifi = get_child(block, 0);

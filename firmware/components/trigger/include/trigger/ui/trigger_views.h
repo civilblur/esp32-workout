@@ -170,8 +170,15 @@ media::ui::TriggersView make_triggers_view(const std::vector<TriggerButton>& but
                                            const std::optional<journal::RecordId>& workout_music_id,
                                            const std::vector<TriggerTapState>& taps,
                                            ::home_assistant::HaStatus status);
-// The media bar's WORKOUT MUSIC button: none marked, none shown.
-media::ui::WorkoutMusicView make_workout_music_view(const std::optional<TriggerButton>& workout_music,
-                                                    const TriggerTapState& tap, ::home_assistant::HaStatus status);
+// The media bar's trigger buttons, in the bar's order (GLOSSARY "Media bar"): the workout music one first, then the
+// others in MUSIC's order, at most media::ui::kMaxBarTriggers.
+std::vector<TriggerButton> get_bar_buttons(const std::vector<TriggerButton>& buttons,
+                                           const std::optional<journal::RecordId>& workout_music_id);
+// Their view (bar_buttons: get_bar_buttons'), as make_triggers_view's; the song's lines say the latest tap of one of
+// them.
+media::ui::BarTriggersView make_bar_triggers_view(const std::vector<TriggerButton>& bar_buttons,
+                                                  const std::optional<journal::RecordId>& workout_music_id,
+                                                  const std::vector<TriggerTapState>& taps,
+                                                  ::home_assistant::HaStatus status);
 
 }  // namespace trigger::ui

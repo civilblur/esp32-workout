@@ -15,6 +15,7 @@ import {
 import type { Snapshot } from '../../../model/replica';
 import { withoutExercise } from '../../../model/routineRules';
 import { variantName } from '../../../model/suggestion';
+import { cleanName } from '../../../model/text';
 import { copy } from '../../copy';
 
 const words = copy.exercises;
@@ -73,7 +74,7 @@ export function validateExercise(d: ExerciseDraft): {
   note?: string;
   how?: string;
 } {
-  const length = utf8Length(d.name.trim());
+  const length = utf8Length(cleanName(d.name));
   return {
     ...(length < 1 || length > NAME_BYTES ? { name: words.nameError } : {}),
     ...(d.primary === null ? { primary: words.primaryError } : {}),

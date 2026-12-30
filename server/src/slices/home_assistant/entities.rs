@@ -15,6 +15,10 @@ pub const MEDIA_PLAYER_ATTRIBUTES: [&str; 6] = [
     "volume_level",
 ];
 
+/// The light attributes the web's relative brightness reads (GLOSSARY "Web relative brightness"): its level 0–255 and
+/// whether it can be dimmed at all.
+pub const LIGHT_ATTRIBUTES: [&str; 2] = ["brightness", "supported_color_modes"];
+
 /// One entity as Home Assistant last described it (all its attributes).
 #[derive(Debug, Clone, Default, PartialEq)]
 struct Entity {
@@ -34,7 +38,8 @@ pub struct Trimmed {
 /// the watched entities are kept: anything else an event names is dropped and never sent (ruling R26).
 #[derive(Debug, Default)]
 pub struct EntityTable {
-    /// The entities kept (the media player, and the volume control when it is another; empty: none).
+    /// The entities kept (the media player, its volume control and volume level when others, the relative brightness
+    /// light; empty: none).
     watched: Vec<String>,
     entities: HashMap<String, Entity>,
     /// The trimmed state last sent per entity.
@@ -126,10 +131,12 @@ fn apply_compressed(entity: &mut Entity, compressed: &Value) {
     }
 }
 
-/// The attributes kept per domain: a media player keeps `MEDIA_PLAYER_ATTRIBUTES`; any other domain none.
+/// The attributes kept per domain: a media player keeps `MEDIA_PLAYER_ATTRIBUTES`, a light `LIGHT_ATTRIBUTES`; any
+/// other domain none.
 fn trim(entity_id: &str, entity: &Entity) -> Trimmed {
     let keep: &[&str] = match entity_id.split_once('.').map(|(d, _)| d) {
         Some("media_player") => &MEDIA_PLAYER_ATTRIBUTES,
+        Some("light") => &LIGHT_ATTRIBUTES,
         _ => &[],
     };
     let attributes: Map<String, Value> = keep
@@ -226,8 +233,24 @@ mod tests {
 
     #[test]
     fn other_domains_keep_no_attributes() {
-        let mut t = EntityTable::watching(vec!["light.desk".into()]);
-        let out = t.apply(&json!({"a": {"light.desk": {"s": "on", "a": {"brightness": 3}}}}));
+        let mut t = EntityTable::watching(vec!["binary_sensor.door".into()]);
+        let out = t.apply(
+            &json!({"a": {"binary_sensor.door": {"s": "on", "a": {"device_class": "door"}}}}),
+        );
         assert_eq!(out[0].attributes, json!({}));
+    }
+
+    /// The web's relative brightness reads a light's level and whether it dims; nothing else of it goes out.
+    #[test]
+    fn a_light_keeps_its_brightness_and_color_modes() {
+        let mut t = EntityTable::watching(vec!["light.desk".into()]);
+        let out = t.apply(
+            &json!({"a": {"light.desk": {"s": "on", "a": {"brightness": 3,
+            "supported_color_modes": ["brightness"], "friendly_name": "Desk"}}}}),
+        );
+        assert_eq!(
+            out[0].attributes,
+            json!({"brightness": 3, "supported_color_modes": ["brightness"]})
+        );
     }
 }

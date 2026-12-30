@@ -11,6 +11,7 @@ import { copy } from '../../copy';
 import { hrefOf } from '../../router';
 import { Warning } from '../../ServerBanner';
 import { useLeaveGuard } from '../../useLeaveGuard';
+import { isOfflineError, useSaveWhenBack } from '../../useSaveWhenBack';
 import { PlatesCard } from './PlatesCard';
 import {
   equipmentErrors,
@@ -30,11 +31,12 @@ interface Held {
   edit: EquipmentDraft | null;
   /** SAVE was pressed on a draft that cannot be saved: its errors show. */
   tried: boolean;
-  problem: 'stale' | 'saveFailed' | null;
+  problem: 'stale' | 'saveFailed' | 'offline' | null;
   busy: boolean;
 }
 
 const untouched: Held = { edit: null, tried: false, problem: null, busy: false };
+const problems = { stale: copy.stale, saveFailed: copy.saveFailed, offline: copy.saveOffline };
 
 export function EquipmentPage() {
   const replica = useReplica();
@@ -67,13 +69,20 @@ export function EquipmentPage() {
         const stale = error instanceof StaleError;
         setHeld((h) => {
           const edit = stale && h.edit ? rebaseEquipment(h.edit, replica.snapshot()) : h.edit;
-          // The other writer may have made the very same change: then there is nothing to say or save.
-          if (!edit || !isEquipmentDirty(edit)) return { ...untouched, problem: stale ? null : 'saveFailed' };
-          return { ...h, busy: false, edit, problem: stale ? 'stale' : 'saveFailed' };
+          // The other writer may have made the very same change, or the value was put back while the answer was out:
+          // then there is nothing to say or save (offline either: nothing waits for the server).
+          const failed = isOfflineError(error) ? 'offline' : 'saveFailed';
+          if (!edit || !isEquipmentDirty(edit)) {
+            return { ...untouched, problem: stale || failed === 'offline' ? null : failed };
+          }
+          return { ...h, busy: false, edit, problem: stale ? 'stale' : failed };
         });
       },
     );
   };
+
+  // Not saved for want of the server: saved once it answers again (F08).
+  useSaveWhenBack(held.problem === 'offline', save);
 
   return (
     <SbPage
@@ -93,7 +102,7 @@ export function EquipmentPage() {
       }
     >
       <SbBox direction="column" gap="lg">
-        {held.problem && <Warning>{held.problem === 'stale' ? copy.stale : copy.saveFailed}</Warning>}
+        {held.problem && <Warning>{problems[held.problem]}</Warning>}
         <SbBox direction="row" gap="lg" align="stretch" wrap>
           <PlatesCard draft={draft} errors={errors} onChange={change} />
           <HandlesCard draft={draft} errors={errors} onChange={change} />

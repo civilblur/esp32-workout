@@ -6,7 +6,7 @@ import { ApiError, type ApiClient } from '../../api/client';
 import { SbProvider } from '../../ds';
 import { AppServicesProvider } from '../context';
 import { copy } from '../copy';
-import { LoginPage } from './LoginPage';
+import { checkNewAccount, LoginPage } from './LoginPage';
 
 const text = copy.login;
 
@@ -152,6 +152,45 @@ test.each([
   expect(field()).toBeInvalid();
   expect(field()).toHaveFocus();
   expect(password()).toHaveValue('');
+});
+
+test('first account: every empty or wrong field is said at once, before anything is sent (walk F19)', async () => {
+  const api = fakeApi();
+  const { user } = open('setup', api);
+  // The rules show from the start, under their fields.
+  expect(username()).toHaveAccessibleDescription(text.usernameHelp);
+  expect(password()).toHaveAccessibleDescription(text.passwordHelp);
+  await user.click(screen.getByRole('button', { name: text.createAccount }));
+  const alerts = (await screen.findAllByRole('alert')).map((alert) => alert.textContent);
+  expect(alerts).toEqual(expect.arrayContaining([text.enterUsername, text.enterPassword, text.enterSetupToken]));
+  expect(username()).toBeInvalid();
+  expect(password()).toBeInvalid();
+  expect(token()).toBeInvalid();
+  expect(username()).toHaveFocus();
+  // Typed in again, a field's error goes; a short password gets the rule.
+  await user.type(username(), 'alex');
+  expect(username()).toBeValid();
+  await user.type(password(), 'abc');
+  await user.type(token(), 'test-setup-token-0001');
+  await user.click(screen.getByRole('button', { name: text.createAccount }));
+  expect(await screen.findByRole('alert')).toHaveTextContent(text.badPassword);
+  expect(password()).toHaveFocus();
+  expect(api.setup).not.toHaveBeenCalled();
+});
+
+test("the new account's checks are the server's (R24)", () => {
+  const ok = 'secret1';
+  const token = 't';
+  expect(checkNewAccount('', ok, token)).toEqual({ username: text.enterUsername });
+  expect(checkNewAccount('..', ok, token)).toEqual({ username: text.badUsername });
+  expect(checkNewAccount('a b', ok, token)).toEqual({ username: text.badUsername });
+  expect(checkNewAccount('x'.repeat(33), ok, token)).toEqual({ username: text.badUsername });
+  // Lowercased first, as the server does.
+  expect(checkNewAccount('Alex.B-2_', ok, token)).toEqual({});
+  expect(checkNewAccount('alex', '', token)).toEqual({ password: text.enterPassword });
+  expect(checkNewAccount('alex', 'x'.repeat(129), token)).toEqual({ password: text.badPassword });
+  expect(checkNewAccount('alex', 'ü'.repeat(6), token)).toEqual({});
+  expect(checkNewAccount('alex', ok, '  ')).toEqual({ token: text.enterSetupToken });
 });
 
 test('a first account made meanwhile leads to the login', async () => {

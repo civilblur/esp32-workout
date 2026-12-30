@@ -9,9 +9,11 @@ import { SbBox, SbButton, SbConfirm, SbLayer, SbPage, SbText, useSbFits, useSbWi
 import { exerciseWrite, type Exercise } from '../../../model/records';
 import { useReplica, useSnapshot } from '../../../model/ReplicaProvider';
 import { StaleError, type Snapshot } from '../../../model/replica';
+import { cleanName } from '../../../model/text';
 import { copy } from '../../copy';
 import { hrefOf, redirect, returnTo } from '../../router';
 import { useLeaveGuard } from '../../useLeaveGuard';
+import { isOfflineError, useSaveWhenBack } from '../../useSaveWhenBack';
 import { ExerciseEditor } from './ExerciseEditor';
 import { SidePanes } from '../SidePanes';
 import { ExerciseList, newExercise } from './ExerciseList';
@@ -44,7 +46,7 @@ interface Held {
   edit: ExerciseDraft | null;
   /** SAVE was pressed on a draft that cannot be saved: its errors show. */
   tried: boolean;
-  problem: 'stale' | 'saveFailed' | 'deleteFailed' | null;
+  problem: 'stale' | 'saveFailed' | 'offline' | 'deleteFailed' | null;
   asking: boolean;
   busy: boolean;
 }
@@ -59,7 +61,12 @@ const start = (at: string): Held => ({
   busy: false,
 });
 
-const problems = { stale: copy.stale, saveFailed: copy.saveFailed, deleteFailed: words.deleteFailed };
+const problems = {
+  stale: copy.stale,
+  saveFailed: copy.saveFailed,
+  offline: copy.saveOffline,
+  deleteFailed: words.deleteFailed,
+};
 
 /** The draft on top of what is stored now: the next SAVE replaces it, its unknown keys kept (W8). */
 function rebase(draft: ExerciseDraft, s: Snapshot): ExerciseDraft {
@@ -129,7 +136,7 @@ export function ExercisesPage({ id }: { id: string | undefined }) {
     if (Object.keys(validateExercise(draft)).length > 0) return patch({ tried: true });
     patch({ busy: true, problem: null });
     const sent = draft;
-    replica.save([exerciseWrite({ ...sent, name: sent.name.trim() })]).then(
+    replica.save([exerciseWrite({ ...sent, name: cleanName(sent.name) })]).then(
       () => {
         // What was typed while the answer was out is still unsaved.
         const newer = (h: Held) => (h.edit === null || h.edit === sent ? null : rebase(h.edit, replica.snapshot()));
@@ -145,11 +152,14 @@ export function ExercisesPage({ id }: { id: string | undefined }) {
         setHeld((h) => {
           if (h.at !== at) return h;
           const edit = stale && h.edit ? rebase(h.edit, replica.snapshot()) : h.edit;
-          return { ...h, busy: false, edit, problem: stale ? 'stale' : 'saveFailed' };
+          return { ...h, busy: false, edit, problem: stale ? 'stale' : isOfflineError(error) ? 'offline' : 'saveFailed' };
         });
       },
     );
   };
+
+  // Not saved for want of the server: saved once it answers again (F08).
+  useSaveWhenBack(held.problem === 'offline', save);
 
   const remove = () => {
     if (!record || held.busy) return;

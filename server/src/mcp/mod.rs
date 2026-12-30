@@ -27,7 +27,8 @@ pub const MAX_BODY_BYTES: usize = 65_536;
 pub const INSTRUCTIONS: &str = "Ids are 32 hex characters. Weights are grams. Read a record before you change it and \
 pass its change_no as base_change_no. Make a request_id that is unique for every new set, exercise or routine (for \
 example the date, the time and the exercise), and send the same one again only when you retry the same call within \
-15 minutes. A session starts with its first logged set and ends two hours after its last; there is no start or end.";
+15 minutes. A session starts with its first logged set and ends when no set was logged for the session gap \
+(get_settings, session_gap_min; 120 minutes by default); there is no start or end.";
 
 /// The server's name in `serverInfo`.
 pub const SERVER_NAME: &str = "sibyl-workoutd";

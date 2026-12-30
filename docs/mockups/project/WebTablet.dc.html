@@ -454,9 +454,9 @@ class Component extends DCLogic {
     const all = (media === 'more' ? [['Shuffle playlist', false], ['Workout music', true], ['Lights down', false]] : [['Shuffle playlist', false], ['Workout music', true]]).map(([l, w]) => Object.assign({ music: w }, trig(l, w)));
     // What fits beside the song (8rem at least), in this order: WORKOUT MUSIC, VOLUME, the other triggers in their order;
     // the rest go into "More music controls" (⋯). Measured: desktop (1280, side menu) two labelled triggers and volume;
-    // rail (1024) the workout music one and volume; medium (768) the workout music one; phone (390) the workout music
-    // one, glyph only. Shown triggers keep their order.
-    const fitN = { desktop: 2, rail: 1, medium: 1, phone: 1 }[BW];
+    // rail (1024) the workout music one and volume; medium (768) every trigger as its glyph, as fit; phone (390) the
+    // workout music one, glyph only. Shown triggers keep their order.
+    const fitN = { desktop: 2, rail: 1, medium: 3, phone: 1 }[BW];
     const ranked = all.filter((t) => t.music).concat(all.filter((t) => !t.music));
     const inBar = ranked.slice(0, fitN);
     const inMenu = all.filter((t) => !inBar.includes(t));
@@ -473,8 +473,8 @@ class Component extends DCLogic {
       first: said ? 'Workout music' : 'Midnight City', second: said ? said[0] : 'M83', secondColor: said ? said[1] : c.dim,
       secondWrap: BW === 'phone' && media === 'failed' ? 'normal' : 'nowrap',
       lineH: BW === 'phone' && media === 'failed' ? '18px' : '20px',
-      barTriggers: BW === 'phone' ? [] : all.filter((t) => inBar.includes(t)),
-      glyphOnly: BW === 'phone' ? inBar : [],
+      barTriggers: BW === 'phone' || BW === 'medium' ? [] : all.filter((t) => inBar.includes(t)),
+      glyphOnly: BW === 'phone' || BW === 'medium' ? inBar : [],
       volInBar,
       more: inMenu.length > 0 || !volInBar,
       moreOff: haOff ? 'true' : 'false', moreColor: haOff ? c.off : c.fg, moreBorder: haOff ? c.off : c.line,

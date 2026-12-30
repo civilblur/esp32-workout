@@ -44,9 +44,57 @@
     cursor: default;
   }
 
-  /* The value is focusable but not pressable: the state layer's ring, no tint. */
-  [data-component="SbStepper"] > [data-part="value"]::before {
-    content: none;
+  /* A tap on the value types a number. */
+  [data-component="SbStepper"] > [data-part="value"] {
+    cursor: text;
+  }
+
+  /* A held button repeats: no text selection, callout or double-tap zoom under the finger. */
+  [data-component="SbStepper"] > [data-component="SbIconButton"] {
+    touch-action: manipulation;
+    user-select: none;
+    -webkit-touch-callout: none;
+  }
+
+  /* The typed number takes the value's place and look. */
+  [data-component="SbStepper"] [data-part="entry"] {
+    width: 100%;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    text-align: center;
+    outline: none;
+  }
+
+  [data-component="SbStepper"] > [data-entry] {
+    /* approved-override: the focus ring's 2 px line, inside the outline */
+    outline: 2px solid rgb(var(--sb-color-accent));
+    /* approved-override: drawn inside, so the buttons beside it stay clear */
+    outline-offset: -2px;
+  }
+
+  /* The line under a typed number: over what lies below, so nothing moves while it is typed. */
+  [data-component="SbStepper"] {
+    position: relative;
+  }
+
+  [data-component="SbStepper"] > [data-part="entry-note"] {
+    position: absolute;
+    top: 100%;
+    left: 0;
+    right: 0;
+    z-index: 1;
+    /* approved-override: a hairline's 1 px, as the stepper's own */
+    border: 1px solid rgb(var(--sb-color-outline));
+    border-top: 0;
+    padding: var(--sb-space-xs) var(--sb-space-sm);
+    background: rgb(var(--sb-color-surface));
+    text-align: center;
+    white-space: normal;
+    pointer-events: none;
   }
 
   [data-component="SbStepper"][data-disabled] {

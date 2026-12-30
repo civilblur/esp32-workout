@@ -17,7 +17,7 @@ import { CHART_ENTER_MS, useSbEntering } from '../../foundation/motion';
 import { useSbMessages } from '../../foundation/SbProvider';
 import { SbBox } from '../SbBox';
 import { SbText } from '../SbText';
-import { formatDay, formatWeekday, monthTicks, niceTicks, scaleX, thinTicks } from './layout';
+import { formatDay, formatWeekday, monthTicks, niceTicks, placeLabels, scaleX, thinTicks, weekTicks } from './layout';
 import './SbPointChart.css';
 
 export interface SbChartPoint {
@@ -77,7 +77,7 @@ const SIZES = {
   sm: { plot: 48, left: 4, top: 8, radius: 3.25 },
   lg: { plot: 240, left: 32, top: 32, radius: 4 },
 } as const;
-/** The room one character of a y label may take, and the air beside it. */
+/** The room one character of a y or month label may take, and the air beside it. */
 const CHARACTER = 8;
 const LABEL_AIR = 4;
 const RIGHT = 8;
@@ -141,7 +141,20 @@ export function SbPointChart({
   const motion = (style: Record<string, number>) => (entering ? (style as CSSProperties) : undefined);
   // Points closer than their own size shrink, so ten years still read as a line.
   const dense = points.length > 1 && inner / (points.length - 1) < radius * 2;
-  const ticks = thinTicks(monthTicks(first, last, messages.months), inner, MONTH_GAP);
+  // A range with fewer than two month starts (4W) is told by its weeks instead.
+  const monthly = monthTicks(first, last, messages.months);
+  const axis =
+    monthly.length < 2
+      ? weekTicks(first, last, inner, MONTH_GAP, messages.months)
+      : thinTicks(monthly, inner, MONTH_GAP);
+  // A label that would run past the right edge is left out, its grid line kept (390 px: no "202"); the only year
+  // label never is.
+  const ticks = placeLabels(
+    axis.map((tick) => ({ ...tick, x: left + scaleX(tick.day, first, last, inner) })),
+    width,
+    CHARACTER,
+    LABEL_AIR,
+  );
 
   // Value labels from the newest backwards, skipping those that would touch.
   const labelled = new Set<number>();
@@ -249,17 +262,16 @@ export function SbPointChart({
                   points={`${xs[0]},${base} ${line} ${xs.at(-1)},${base}`}
                   fill={`url(#${gradientId})`}
                 />
-                {ticks.map((tick) => {
-                  const x = left + scaleX(tick.day, first, last, inner);
-                  return (
-                    <g key={tick.day}>
-                      <line data-part="grid" x1={x} x2={x} y1={top} y2={base} />
-                      <text className="sb-chart-text" x={x + 4} y={base + 20}>
+                {ticks.map((tick) => (
+                  <g key={tick.day}>
+                    <line data-part="grid" x1={tick.x} x2={tick.x} y1={top} y2={base} />
+                    {tick.textX !== null && (
+                      <text className="sb-chart-text" x={tick.textX} y={base + 20}>
                         {tick.label}
                       </text>
-                    </g>
-                  );
-                })}
+                    )}
+                  </g>
+                ))}
                 <line data-part="baseline" x1={left} x2={left + inner} y1={base} y2={base} />
                 {shown && <line data-part="cursor" x1={xs[active]} x2={xs[active]} y1={top} y2={base} />}
                 <polyline data-part="line" points={line} />

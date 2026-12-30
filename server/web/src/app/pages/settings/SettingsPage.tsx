@@ -1,7 +1,7 @@
 /**
- * The settings (`WebSettings.dc.html`). Training and the rest alarm (the `settings` record) and HOME ASSISTANT's choices
- * (the `ha_settings` and `trigger` records) share the page's SAVE, one batch; devices, MCP tokens, accounts and the
- * Home Assistant login act at once.
+ * The settings (`WebSettings.dc.html`). TRAINING and REST ALARM (the `settings` record, and the rest alarm's
+ * `ha_settings` choices) and HOME ASSISTANT's choices (the `ha_settings` and `trigger` records) share the page's SAVE,
+ * one batch; devices, MCP tokens, accounts and the Home Assistant login act at once.
  */
 import { useState } from 'react';
 
@@ -26,11 +26,15 @@ import { copy } from '../../copy';
 import { hrefOf } from '../../router';
 import { Warning } from '../../ServerBanner';
 import { useLeaveGuard } from '../../useLeaveGuard';
+import { isOfflineError, useSaveWhenBack } from '../../useSaveWhenBack';
 import { AccountsSection } from './AccountsSection';
 import { DevicesSection } from './DevicesSection';
 import { HomeAssistantSection } from './HomeAssistantSection';
 import { McpTokensSection } from './McpTokensSection';
+import { RestAlarmSection } from './RestAlarmSection';
 import { headsUpMax, TrainingSection } from './TrainingSection';
+import { useHaLists } from './useHaLists';
+import { useHaStatus } from '../../haStatus';
 
 const words = copy.settings;
 
@@ -45,11 +49,36 @@ interface Edit {
 interface Held {
   /** While the draft differs from its base. */
   edit: Edit | null;
-  problem: 'stale' | 'saveFailed' | null;
+  problem: 'stale' | 'saveFailed' | 'offline' | null;
+  /** With `stale`: what the other side set in the fields typed here (F17). */
+  theirs: string[];
   busy: boolean;
 }
 
-const untouched: Held = { edit: null, problem: null, busy: false };
+const untouched: Held = { edit: null, problem: null, theirs: [], busy: false };
+
+/** A field's label and its value as the page shows it. */
+function shown(field: (typeof FIELDS)[number], s: TrainingSettings): [string, string] {
+  switch (field) {
+    case 'weeklyTarget':
+      return [words.weeklyTarget, String(s.weeklyTarget)];
+    case 'remindAfterDays':
+      return [words.reminderAfter, String(s.remindAfterDays)];
+    case 'headsUpDays':
+      return [words.headsUp, s.headsUpDays === 0 ? words.off : String(s.headsUpDays)];
+    case 'restAlarm':
+      return [words.sound, words.alarms[s.restAlarm]];
+    case 'restAlarmStopS':
+      return [words.alarmStopsAfter, words.alarmStops[s.restAlarmStopS]];
+  }
+}
+
+/** The fields typed here that the other side changed too, with the value it set (F17). */
+function theirChanges({ base, draft }: Edit, stored: TrainingSettings): string[] {
+  return FIELDS.filter((f) => draft[f] !== base[f] && stored[f] !== base[f] && stored[f] !== draft[f]).map((f) =>
+    copy.isNow(...shown(f, stored)),
+  );
+}
 
 const changed = ({ base, draft }: Edit) => FIELDS.some((field) => draft[field] !== base[field]);
 const unsaved = (edit: Edit) => (changed(edit) ? edit : null);
@@ -82,6 +111,9 @@ export function SettingsPage({ username }: { username: string }) {
   // HOME ASSISTANT's choices: what was changed, laid over what is stored now (`haSettings.ts`).
   const [haChange, setHaChange] = useState<HaSettingsChange>({});
   const [triggers, setTriggers] = useState<TriggerEdit>(emptyTriggerEdit);
+  // Home Assistant's status and lists, read once for REST ALARM's and HOME ASSISTANT's pickers.
+  const haStatus = useHaStatus();
+  const lists = useHaLists(haStatus.reply?.status === 'connected');
   // Bumped when ACCOUNTS removed MCP tokens on the server: MCP TOKENS reads its list again.
   const [tokensRead, setTokensRead] = useState(0);
   const draft = held.edit?.draft ?? snapshot.settings;
@@ -120,14 +152,24 @@ export function SettingsPage({ username }: { username: string }) {
       },
       (error: unknown) => {
         const stale = error instanceof StaleError;
+        const stored = replica.snapshot().settings;
         setHeld((h) => {
-          const edit = h.edit && (stale ? rebase(h.edit, replica.snapshot().settings) : unsaved(h.edit));
+          const edit = h.edit && (stale ? rebase(h.edit, stored) : unsaved(h.edit));
           // With nothing left to replace there is nothing to say (HOME ASSISTANT's changes lie over the stored records).
           const left = edit !== null || haWrites(replica.snapshot()).length > 0;
-          return { busy: false, edit, problem: left ? (stale ? 'stale' : 'saveFailed') : null };
+          const problem = stale ? 'stale' : isOfflineError(error) ? 'offline' : 'saveFailed';
+          const theirs = stale && h.edit ? theirChanges(h.edit, stored) : [];
+          return { busy: false, edit, problem: left ? problem : null, theirs };
         });
       },
     );
+  };
+  // Not saved for want of the server: saved once it answers again (F08).
+  useSaveWhenBack(held.problem === 'offline', save);
+  const problemText = {
+    stale: held.theirs.length > 0 ? copy.staleNow(...held.theirs) : copy.stale,
+    offline: copy.saveOffline,
+    saveFailed: copy.saveFailed,
   };
 
   return (
@@ -139,16 +181,25 @@ export function SettingsPage({ username }: { username: string }) {
       actions={<SbButton label={copy.save} variant="primary" disabled={!canSave} loading={held.busy} onClick={save} />}
     >
       <SbBox direction="column" gap="lg">
-        {held.problem && <Warning>{held.problem === 'stale' ? copy.stale : copy.saveFailed}</Warning>}
+        {held.problem && <Warning>{problemText[held.problem]}</Warning>}
         <SbBox direction="row" gap="lg" align="start" wrap>
           <SbBox direction="column" gap="lg" className="min-w-0 grow-[999] basis-[32rem]">
             <TrainingSection draft={draft} onChange={change} />
+            <RestAlarmSection
+              training={draft}
+              onTrainingChange={change}
+              change={haChange}
+              onChange={setHaChange}
+              status={haStatus}
+              lists={lists}
+            />
             <HomeAssistantSection
               change={haChange}
               onChange={setHaChange}
               triggers={triggers}
               onTriggersChange={setTriggers}
-              training={draft}
+              status={haStatus}
+              lists={lists}
             />
           </SbBox>
           <SbBox direction="column" gap="lg" className="min-w-0 grow basis-[20rem]">

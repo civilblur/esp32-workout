@@ -84,6 +84,25 @@ PickerSpec make_media_entity_picker_spec(MediaEntityRow row, const std::optional
   return spec;
 }
 
+std::string make_volume_level_row_text(const HaSettings& settings) {
+  if (!has_media_player(settings)) return get_words(copy::CopyId::picker_none);
+  return settings.media_volume_level ? std::string(settings.media_volume_level->name)
+                                     : get_words(copy::CopyId::ha_same_as_volume);
+}
+
+PickerSpec make_volume_level_picker_spec(const HaSettings& settings) {
+  PickerSpec spec = make_music_player_picker_spec();
+  spec.title = get_words(copy::CopyId::ha_media_volume_level);
+  if (!settings.media_player) {
+    set_same_as_player_row(spec, std::nullopt);
+    return spec;
+  }
+  const EntityOption& stands_for = settings.media_volume ? *settings.media_volume : *settings.media_player;
+  spec.pinned_label = get_words(copy::CopyId::ha_same_as_volume);
+  spec.pinned_detail = std::string(stands_for.name);
+  return spec;
+}
+
 media::ui::MediaOff to_media_off(HaStatus status, bool has_player) {
   if (!has_player) return media::ui::MediaOff::not_set_up;
   switch (status) {

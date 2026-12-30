@@ -43,6 +43,9 @@ target_include_directories(host_tests PRIVATE ${component_include_dirs} ${CMAKE_
 target_include_directories(host_tests SYSTEM PRIVATE ${doctest_SOURCE_DIR})
 target_link_libraries(host_tests PRIVATE cjson)
 target_compile_definitions(host_tests PRIVATE LOGBOOK_DUMP_IMAGE_PATH="${CMAKE_CURRENT_BINARY_DIR}/logbook_dump_image.bin")
+# The CJK fallback's committed glyph table (ui_kit/glyph_table_test.cpp).
+target_compile_definitions(host_tests PRIVATE
+  CJK_TABLE_PATH="${repo_root}/components/ui_kit/src/ui/fonts/font_cjk.bin")
 target_compile_definitions(host_tests PRIVATE PROTOCOL_DIR="${repo_root}/../protocol")  # the shared fixtures
 target_compile_options(host_tests PRIVATE -Wall -Wextra -Wpedantic -Wformat=2 -Werror)
 

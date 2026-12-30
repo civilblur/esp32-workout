@@ -7,7 +7,7 @@
 import { useId, useRef, type ReactNode } from 'react';
 
 import { SbBox, SbCard, SbHeading, SbIcon, SbIconButton, SbScroll, SbSplitButton, SbStepper, SbText } from '../../../ds';
-import { formatKg } from '../../../model/kg';
+import { formatKg, parseKg } from '../../../model/kg';
 import { MAX_REPS, MAX_WEIGHT_G, WEIGHT_STEP_G } from '../../../model/session';
 import { copy } from '../../copy';
 import { RestBlock } from './RestBlock';
@@ -26,6 +26,12 @@ export interface SessionFormProps {
   wide: boolean;
   /** Below the wide width: the session's list, which shares the room over LOG SET with the form. @default undefined */
   list?: ReactNode;
+  /**
+   * Below the wide width: the offline banner, inside the room over LOG SET, so its coming changes neither the room nor
+   * the form. Before the list: in the tall room over it (the list gets shorter, the form stays at the foot); in the short
+   * room under the form, which comes first (re-review R2). @default undefined
+   */
+  banner?: ReactNode;
   /** The rest alarm waits for a tap to be heard. */
   needsTap: boolean;
   /** This browser keeps no outbox: what waits goes with the tab. */
@@ -43,7 +49,7 @@ const STACK = 'flex h-full flex-col [@container_session-room_(height<27rem)]:h-a
 /** In the short room the form goes first. */
 const STACKED_FORM = 'flex flex-none flex-col p-sb-md pb-0 [@container_session-room_(height<27rem)]:-order-1';
 
-export function SessionForm({ model, wide, list, needsTap, tabOnly, layer, onOpenLayer }: SessionFormProps) {
+export function SessionForm({ model, wide, list, banner, needsTap, tabOnly, layer, onOpenLayer }: SessionFormProps) {
   const titleId = useId();
   const weightId = useId();
   const repsId = useId();
@@ -129,6 +135,7 @@ export function SessionForm({ model, wide, list, needsTap, tabOnly, layer, onOpe
           max={MAX_WEIGHT_G}
           step={WEIGHT_STEP_G}
           format={formatKg}
+          parse={parseKg}
           unit={words.kg}
           lessLabel={words.lowerWeight}
           moreLabel={words.raiseWeight}
@@ -156,6 +163,7 @@ export function SessionForm({ model, wide, list, needsTap, tabOnly, layer, onOpe
   const restBlock = model.rest && (
     <RestBlock
       ref={restRef}
+      restOf={model.rest.setId}
       endMs={model.rest.endMs}
       totalMs={model.rest.totalMs}
       setNumber={setNumber}
@@ -221,7 +229,7 @@ export function SessionForm({ model, wide, list, needsTap, tabOnly, layer, onOpe
 
   if (wide) {
     return (
-      <SbCard aria-labelledby={titleId} className="min-w-0">
+      <SbCard aria-labelledby={titleId} className="sticky top-[var(--sb-page-header-size,0px)] min-w-0">
         <SbBox direction="column" grow>
           {head}
           <SbBox direction="column" pt="lg" gap="lg" className="mt-auto">
@@ -237,6 +245,7 @@ export function SessionForm({ model, wide, list, needsTap, tabOnly, layer, onOpe
       <div className="flex min-h-0 grow flex-col [container:session-room/size]">
         <SbScroll className="grow">
           <div className={STACK}>
+            {banner}
             {list}
             <section aria-labelledby={titleId} className={STACKED_FORM}>
               {head}

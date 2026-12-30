@@ -24,6 +24,12 @@ One of a list, in a field: the field shows the chosen option and opens the list.
   when that takes none), Tab closes it and goes on from the field; × or the back gesture closes the sheet. The focus
   comes back to the field. The chosen option is `aria-selected`, the moved-to one `aria-activedescendant` and has the pressed fill.
 - `placeholder`: shown dim in the field while no option is chosen.
+- Several of a list (DESIGN-LANGUAGE "Several of a select"): `values` and `onValuesChange` in place of `value` and
+  `onValueChange` (`SbSelectSeveralProps`), the field showing `summary` (read out as `summaryLabel` where given). Each
+  row has an 18 px checkbox (`box`) before its label in place of the check after it, and the list is
+  `aria-multiselectable`: a pick (press, Enter, Space) ticks or unticks the row and the list stays open; Escape, a
+  press outside or Tab closes it. A pinned option with the value `''` is none of them: ticked while none is, a pick on
+  it unticks all. `headNote`: a line at the list's top, under the search field (why some rows are off).
 - `name`: a hidden input sends the value with a form. `disabled`: it opens nothing; the value still reads, dim
   (description, AA), only the line and chevron faint.
 - An option's `description` is a dim second line under its label, and `end` a short text at the row's end before the

@@ -1,6 +1,6 @@
 // Settings → SCREEN and its pages (display/ui/screen_pages.h) and the screen's rules in the real app:
-//   display.settings_rows        SETTINGS scrolled to SCREEN: Brightness, Auto-dim, Screen off after, Sleep, Presence
-//                                sensor (Off), Theme (Screen rotation under it: settings.rotation)
+//   display.settings_rows        SETTINGS → Screen (a group): Brightness, Relative brightness, Auto-dim, Screen off
+//                                after, Sleep, Presence sensor (Off), Theme (Screen rotation under it: settings.rotation)
 //   display.settings_rows.notice after a restart, the stored values; auto-dim's time longer than the screen timeout:
 //                                the section says the screen is off first
 //   display.brightness           the Brightness page at 75 %
@@ -21,23 +21,24 @@
 //                                end, the takeover and one alert wake
 //   display.takeover_vacant      the same, sleep off, in an empty room (presence sensor off): the takeover is up but the
 //                                screen stays dark (presence wins); someone comes in: lit, the takeover there
-//   display.settings_rows.follows SCREEN with a reference light: Brightness reads Follows light
-//   display.brightness.light_follow Home Assistant logged in, no light: the Light follow row, Off
-//   display.brightness.follows   a reference light: SCREEN CEILING over the number, the row the light's name
+//   display.settings_rows.follows the Screen group with a relative brightness light: Brightness reads Up to 100 %, the
+//                                Relative brightness row the light's name
+//   display.settings_rows.no_light Home Assistant logged in, no light: the Relative brightness row, Off
+//   display.brightness.follows   relative brightness on: SCREEN CEILING over the number
 //   display.light_follow         LightFollow.dc.html `following`: LIGHT 35 % → SCREEN 60 % (floor 15, max 70), DAY
 //   display.light_follow.above_max  the light at 100 %: 100 → 100, redrawn in place (no new screen)
 //   display.light_follow.night_off  the light off at night: Off → Off, NIGHT, no dot
 //   display.light_follow.day_off    the light off by day: Off → 100 %
 //   display.light_follow.unavailable  the light unavailable: the last values dimmed, the warn line
 //   display.light_follow.unreachable  Home Assistant gone: the last values dimmed, Can't reach Home Assistant
-//   display.light_follow.on_off  a light that can only be on or off: On → 100 %, no REFERENCE MAX, no chart
+//   display.light_follow.on_off  a light that can only be on or off: On → 100 %, no LIGHT'S STRONGEST, no chart
 //   display.light_follow.on_off_unavailable  the same light unavailable: the warn line under the readout, not over it
 //   display.light_follow.no_light  no reference light: None, one line
 //   display.light_follow.logged_out  logged out on the page: the row, Log in to Home Assistant first, the level
-//   display.light_follow.picker  REFERENCE LIGHT: the picker, lights with their states, None pinned
+//   display.light_follow.picker  LIGHT: the picker, lights with their states, None pinned
 //   display.light_follow.picked  Hallway switch picked: stored in the ha_settings record, watched, the page follows it
 //   display.light_follow.pulled  a pulled ha_settings with Hallway switch: the open page follows it, watched
-//   display.light_follow.slide   REFERENCE MAX moved to 35: the readout and the backlight follow, stored on release
+//   display.light_follow.slide   LIGHT'S STRONGEST moved to 35: the readout and the backlight follow, stored on release
 // Presence sensor (WakeOnPresence.dc.html, Home Assistant logged in, the demo's Living room presence):
 //   display.settings_rows.presence  SCREEN with a presence sensor: Presence sensor reads its name
 //   display.presence_sensor     `occupied`: Someone there; the wake, sleep hours and 10 min lines
@@ -110,16 +111,17 @@ void check_state(const char* what) {
   if (!has_sim_failure()) check_page_layout(what);
 }
 
-// SETTINGS, its list scrolled so SCREEN's header is at the top (the list holds header, rows, notice per section).
+// SETTINGS, then its Screen group (GLOSSARY "Settings group"): a page whose column holds header, rows, notice per
+// section.
 void open_screen_section(const AppStart& start = {}) {
   start_sim_app(start);
   tap_sim_text("SETTINGS");
   settle();
-  lv_obj_t* list = lv_obj_get_child(lv_obj_get_child(lv_screen_active(), 1), 0);
-  lv_obj_t* header = lv_obj_get_child(list, 2 * 3);
-  lv_obj_scroll_to_y(list, lv_obj_get_y(header) - lv_obj_get_style_pad_top(list, 0), LV_ANIM_OFF);
+  tap_sim_text("Screen");
   settle();
 }
+
+lv_obj_t* get_group_column() { return lv_obj_get_child(lv_screen_active(), 2); }
 
 void open_page(std::string_view row, const AppStart& start = {}) {
   open_screen_section(start);
@@ -139,8 +141,15 @@ void open_settings_rows() {
   expect_text("Sleep");
   expect_text("Off");
   expect_text("Presence sensor");
-  expect_text("Theme");
   check_state("display settings rows");
+  lv_obj_t* column = get_group_column();
+  lv_obj_scroll_to_y(column, lv_obj_get_scroll_bottom(column) + lv_obj_get_scroll_y(column), LV_ANIM_OFF);
+  settle();
+  expect_text("Theme");
+  expect_text("Screen rotation");
+  check_state("display settings rows look");
+  lv_obj_scroll_to_y(column, 0, LV_ANIM_OFF);
+  settle();
 }
 
 void open_settings_rows_notice() {
@@ -155,9 +164,8 @@ void open_settings_rows_notice() {
   expect_text("60 s");
   expect_text("30 s");
   expect_text("23:00–07:00");
-  // The notice under SCREEN's last row (Screen rotation, 2026-12-28) into view.
-  lv_obj_t* list = lv_obj_get_child(lv_obj_get_child(lv_screen_active(), 1), 0);
-  lv_obj_scroll_to_view(lv_obj_get_child(list, 2 * 3 + 2), LV_ANIM_OFF);
+  // The notice under the BRIGHTNESS section (its Auto-dim row) into view.
+  lv_obj_scroll_to_view(lv_obj_get_child(get_group_column(), 2), LV_ANIM_OFF);
   settle();
   expect_text("The screen turns off before it would dim.");
   check_state("display settings rows notice");
@@ -282,9 +290,7 @@ void open_sleep_clock_not_set() {
   get_screen().write_schedule({true, 23 * 60, 7 * 60});
   tap_sim_text("SETTINGS");
   settle();
-  lv_obj_t* list = lv_obj_get_child(lv_obj_get_child(lv_screen_active(), 1), 0);
-  lv_obj_scroll_to_y(list, lv_obj_get_y(lv_obj_get_child(list, 2 * 3)) - lv_obj_get_style_pad_top(list, 0),
-                     LV_ANIM_OFF);
+  tap_sim_text("Screen");
   settle();
   tap_sim_text("Sleep");
   settle();
@@ -400,12 +406,14 @@ void open_brightness_with(const std::optional<display::HaChoices>& choices) {
   settle();
 }
 
+// The Screen group's Relative brightness row (GLOSSARY; was the Brightness page's Light follow row) opens it.
 void open_light_follow(const std::optional<display::HaChoices>& choices = kLivingRoom) {
-  open_brightness_with(choices);
-  tap_sim_text("Light follow");
+  open_screen_section(make_ha_start(choices));
+  get_screen().write_screen_floor_pct(15);
+  tap_sim_text("Relative brightness");
   settle();
-  expect_text("Light follow");
-  expect_text("Reference light");
+  expect_text("Relative brightness");
+  expect_text("Light");
   if (choices && choices->light) {  // the start moved plan 6b's choices into the record and kept the old keys
     expect(get_stored_id(get_stored_settings().reference_light) == std::string(choices->light->entity_id),
            "the choices were not moved into the record");
@@ -415,32 +423,32 @@ void open_light_follow(const std::optional<display::HaChoices>& choices = kLivin
 
 void open_settings_rows_follows() {
   open_screen_section(make_ha_start(kLivingRoom));
-  expect_text("Follows light");
+  expect_text("Up to 100 %");
+  expect_text("Living room lights");  // the Relative brightness row
   expect_no_text("100 %");
   check_state("display settings rows follows");
 }
 
+// Home Assistant logged in, no light: the Screen group's Relative brightness row reads Off.
 void open_brightness_light_follow() {
-  open_brightness_with(std::nullopt);
-  expect_text("Level");
-  expect_text("Light follow");
+  open_screen_section(make_ha_start(std::nullopt));
+  expect_text("Relative brightness");
   expect_text("Off");
-  check_state("display brightness light follow");
+  expect_text("100 %");
+  check_state("display settings rows no light");
 }
 
 void open_brightness_follows() {
   open_brightness_with(kLivingRoom);
   expect_text("Screen ceiling");
   expect_no_text("Level");
-  expect_text("Living room lights");
-  expect_no_text("Follows light");
   check_state("display brightness follows");
 }
 
 void open_following() {
   open_light_follow();
   expect_text("Living room lights");
-  expect_text("Reference max");
+  expect_text("Light's strongest");
   expect_text("70 %");
   expect_text("Screen floor");
   expect_text("15 %");
@@ -509,7 +517,7 @@ void open_on_off() {
   open_light_follow(kHallway);
   expect_text("Hallway switch");
   expect_text("On");
-  expect_no_text("Reference max");
+  expect_no_text("Light's strongest");
   check_state("display light follow on off");
 }
 
@@ -558,7 +566,7 @@ void open_picked() {
   expect(get_stored_id(get_stored_settings().reference_light) == "light.hallway", "the light is not stored");
   expect_text("Hallway switch");
   expect_text("On");
-  expect_no_text("Reference max");
+  expect_no_text("Light's strongest");
   check_state("display light follow picked");
 }
 
@@ -588,7 +596,7 @@ void open_pulled() {
 
 void open_slide() {
   open_light_follow();
-  lv_obj_t* slider = find_slider(lv_screen_active());  // the first: REFERENCE MAX
+  lv_obj_t* slider = find_slider(lv_screen_active());  // the first: LIGHT'S STRONGEST
   expect(slider != nullptr, "no slider");
   if (slider == nullptr) return;
   lv_slider_set_value(slider, 35, LV_ANIM_OFF);
@@ -929,7 +937,7 @@ void add_sim_scenarios_display(std::vector<SimScenario>& scenarios) {
   add_sim_scenario(scenarios, "display.auto_dim.off_first", open_auto_dim_off_first);
   add_sim_scenario(scenarios, "display.auto_dim.sleep_off", open_auto_dim_sleep_off);
   add_sim_scenario(scenarios, "display.settings_rows.follows", open_settings_rows_follows);
-  add_sim_scenario(scenarios, "display.brightness.light_follow", open_brightness_light_follow);
+  add_sim_scenario(scenarios, "display.settings_rows.no_light", open_brightness_light_follow);
   add_sim_scenario(scenarios, "display.brightness.follows", open_brightness_follows);
   add_sim_scenario(scenarios, "display.light_follow", open_following);
   add_sim_scenario(scenarios, "display.light_follow.above_max", open_above_max);
@@ -972,7 +980,10 @@ void add_sim_scenarios_display(std::vector<SimScenario>& scenarios) {
   add_sim_scenario(scenarios, "display.takeover_sleep_hours", [] { open_takeover_midnight(true); });
   add_sim_scenario(scenarios, "display.takeover_vacant", open_takeover_vacant);
   add_sim_walk(scenarios, "display.wake_overlay", make_wake_walk(), [] {
-    open_screen_section();
+    // SETTINGS' list at its foot (SYSTEM's About).
+    start_sim_app({});
+    tap_sim_text("SETTINGS");
+    settle();
     lv_obj_t* list = lv_obj_get_child(lv_obj_get_child(lv_screen_active(), 1), 0);
     lv_obj_scroll_to_y(list, lv_obj_get_scroll_y(list) + lv_obj_get_scroll_bottom(list), LV_ANIM_OFF);
     settle();

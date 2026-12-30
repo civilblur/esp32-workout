@@ -31,6 +31,7 @@ import { MuscleIcon } from '../../graphics/MuscleIcon';
 import { closeMark, hrefOf, openMark, redirect, replaceMark, useEntryMark } from '../../router';
 import { Warning } from '../../ServerBanner';
 import { useLeaveGuard } from '../../useLeaveGuard';
+import { isOfflineError, useSaveWhenBack } from '../../useSaveWhenBack';
 import { ExercisePickerLayer } from './ExercisePickerLayer';
 import { RotationLayer } from './RotationLayer';
 import { RotationTurns } from './RotationTurns';
@@ -77,7 +78,7 @@ interface Held {
   edit: RoutineDraft | null;
   /** SAVE was pressed on a draft that cannot be saved: its errors show. */
   tried: boolean;
-  problem: 'stale' | 'saveFailed' | 'deleteFailed' | null;
+  problem: 'stale' | 'saveFailed' | 'offline' | 'deleteFailed' | null;
   /** A number is typed and not yet committed. */
   typing: boolean;
   variant: number;
@@ -106,7 +107,12 @@ const start = (at: string, snapshot: Snapshot): Held => ({
   busy: false,
 });
 
-const problems = { stale: copy.stale, saveFailed: copy.saveFailed, deleteFailed: words.deleteFailed };
+const problems = {
+  stale: copy.stale,
+  saveFailed: copy.saveFailed,
+  offline: copy.saveOffline,
+  deleteFailed: words.deleteFailed,
+};
 
 /** Whether the draft holds anything the record does not: more than `isRoutineDirty`, which drops an empty variant. */
 function differs(d: RoutineDraft, s: Snapshot): boolean {
@@ -235,6 +241,8 @@ export function RoutineEditorPage({ id }: { id: string }) {
   useLayoutEffect(() => {
     if (missing) redirect(LIST);
   }, [missing]);
+  // Not saved for want of the server: saved once it answers again (F08). `save` is this render's (hoisted).
+  useSaveWhenBack(held.problem === 'offline' && !missing, () => save());
   if (draft === null) return null;
 
   const { routine } = draft;
@@ -259,8 +267,8 @@ export function RoutineEditorPage({ id }: { id: string }) {
   const groups = [...(Array.isArray(primary) ? primary : primary ? [primary] : []), ...secondary];
   const turns = rotationTurns(snapshot, now());
 
-  const save = () => {
-    if (held.busy) return;
+  function save() {
+    if (held.busy || draft === null) return;
     const wrong = validateRoutine(draft);
     if (Object.keys(wrong).length > 0) {
       // The panel shows the errors of the selected one only.
@@ -317,11 +325,11 @@ export function RoutineEditorPage({ id }: { id: string }) {
           if (h.at !== id) return h;
           const now = replica.snapshot();
           const edit = stale && h.edit ? rebase(withoutUntouched(h.edit, now), now) : h.edit;
-          return { ...h, busy: false, edit, problem: stale ? 'stale' : 'saveFailed' };
+          return { ...h, busy: false, edit, problem: stale ? 'stale' : isOfflineError(error) ? 'offline' : 'saveFailed' };
         });
       },
     );
-  };
+  }
 
   const remove = () => {
     if (held.busy) return;

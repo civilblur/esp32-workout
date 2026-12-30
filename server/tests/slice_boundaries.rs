@@ -503,6 +503,16 @@ fn rule4_lets_prose_that_starts_with_a_keyword_pass() {
         "rollback the change by hand",
         "savepoint reached twice",
         "pragma is a word",
+        // `begin` or `end` alone in lower or mixed case, and statements without their shape (plan 2 review 10).
+        "End",
+        "begin",
+        "Begin",
+        "end",
+        "delete from the list",
+        "Delete from here on",
+        "Create index card",
+        "create table plans for the week",
+        "with x as (see below) select one",
     ] {
         passes(
             "src/slices/records/mod.rs",
@@ -510,14 +520,15 @@ fn rule4_lets_prose_that_starts_with_a_keyword_pass() {
         );
     }
     for text in [
-        "begin",
         "Begin Immediate",
         "begin exclusive transaction",
         "begin transaction;",
-        "commit",
         "end transaction",
-        "End",
+        "commit transaction",
+        "commit",
+        "Commit",
         "rollback",
+        "vacuum",
         "rollback to savepoint s1",
         "savepoint s1",
         "release savepoint s1",
@@ -525,8 +536,16 @@ fn rule4_lets_prose_that_starts_with_a_keyword_pass() {
         "pragma user_version",
         "pragma user_version = 3",
         "pragma table_info(records)",
-        "vacuum",
         "vacuum into ?1",
+        "delete from records",
+        "delete from records;",
+        "delete from records where id = ?1",
+        "Delete From devices Returning id",
+        "create index records_kind on records(kind)",
+        "create table t (a integer)",
+        "create unique index i on records (id)",
+        "drop table records",
+        "with t as (select 1) delete from records where id in t",
         "Update records Set hidden = 1",
         "update or replace records set hidden = 1",
         "select token_hash from devices",
@@ -540,13 +559,15 @@ fn rule4_lets_prose_that_starts_with_a_keyword_pass() {
             text,
         );
     }
-    // Upper case: today's rule (the keyword and whitespace or the end).
-    fails(
-        "src/slices/records/mod.rs",
-        r#"const Q: &str = "BEGIN a session";"#,
-        "(rule 4)",
-        "",
-    );
+    // Upper case: today's rule (the keyword and whitespace or the end); a lone keyword too.
+    for text in ["BEGIN a session", "END", "COMMIT", "VACUUM"] {
+        fails(
+            "src/slices/records/mod.rs",
+            &format!("const Q: &str = \"{text}\";"),
+            "(rule 4)",
+            text,
+        );
+    }
 }
 
 /// Rule 3 reads a quoted table name and a schema prefix; rule 2 refuses `crate::{self as c}` (expert re-review R2).

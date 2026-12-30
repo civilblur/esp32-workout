@@ -10,6 +10,7 @@
 #   font_tag (12 px, box 16): the Japanese tags beside a label (DESIGN-LANGUAGE "Bilingual labels"), Noto Sans JP 400,
 #   only the CJK characters of the copy table's en column (a small fixed set).
 #   font_icon_ring 38: play alone, for the large play ring.
+#   font_cjk.bin: the CJK fallback's glyph table (GNU Unifont, tools/make_cjk_font.py), for the `fonts` partition.
 #   Icon fonts (font_icon 22, font_icon_tab 20, font_icon_small 16): only the icons of ui_kit/icons.h
 #   (tools/icon_chars.py), cut out of the Material Symbols Rounded variable font and fixed at FILL 0, wght 300,
 #   GRAD 0, opsz 20 (outline) with fontTools (python3 -m pip install fonttools) before lv_font_conv.
@@ -120,5 +121,6 @@ python3 tools/fix_font_metrics.py "$out_dir/font_icon_ring.c" 38
 rm -f "$out_dir"/font_zh_*.c "$out_dir"/font_art_fu_*.c "$out_dir"/font_countdown*.c "$out_dir/font_row_word.c" \
   "$out_dir"/font_ring_*.c
 
+python3 tools/make_cjk_font.py
 python3 tools/check_glyphs.py
 ls -l "$out_dir"

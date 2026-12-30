@@ -7,7 +7,7 @@ half, at 63816ace), with Home Assistant's parts (presence sensor, light follow, 
 `docs/superpowers/specs/2026-12-25-home-assistant-design.md` "6b". Terms:
 GLOSSARY "Brightness", "Screen timeout", "Sleep schedule", "Sleep hours", "Auto-dim", "Sleep hours only", "Kept on",
 "Alert wake", "Wake overlay", "Wake window", "Level preview", "Backlight curve", "Follow fade, dim fade", "Presence",
-"Arrival", "Light follow", "Reference light", "Reference max", "Screen floor", "Night", "Sent again", "Screen
+"Arrival", "Relative brightness", "Relative brightness light", "Light's strongest", "Screen floor", "Night", "Sent again", "Screen
 rotation". Mockups: `ScreenBrightness`, `AutoDim`, `Sleep`, `Settings` (SCREEN; its `rotation` prop turns the frame),
 `LightFollow`, `WakeOnPresence`.
 
@@ -114,7 +114,7 @@ for a short choice; UX review 2026-12-28).
   after each change and after a turned boot. Not measured on this board yet (see For the owner).
 - Device only, never a record: the web app never turns the board's screen (REQUIREMENTS Y11).
 
-## Light follow
+## Relative brightness (was Light follow)
 
 The screen dims with a Home Assistant light or light group, the reference light (REQUIREMENTS A5–A8; GLOSSARY "Light
 follow"). It is on while a reference light is chosen and Home Assistant is logged in.
@@ -173,18 +173,20 @@ Whether someone is in the room, from the presence sensor: a binary sensor with d
 
 ## Pages
 
-- **SCREEN rows** (SETTINGS): `Brightness` (the percent, or `Follows light` while light follow is on), `Auto-dim`,
-  `Screen off after`, `Sleep`, `Presence sensor` (the sensor's name, or `Off`).
-- **Brightness:** the slider. While light follow is on its number is labelled `SCREEN CEILING`. Once Home Assistant is
-  logged in (unreachable too) the `Light follow` row (the light's name, or `Off`) opens the light follow page
+- **The Screen group** (SETTINGS → Screen, a page of its own, `SettingsGroup.dc.html`; modelled on
+  esp32-music-display's DISPLAY, owner 2026-12-29): LEVEL with `Brightness` (the percent, or `Up to 75 %` while
+  relative brightness is on), `Relative brightness` (the light's name, or `Off`; it opens the relative brightness
+  page) and `Auto-dim`; SCREEN OFF with `Screen off after`, `Sleep`, `Presence sensor` (the sensor's name, or `Off`);
+  LOOK with `Theme` and `Screen rotation`. The tab's `Screen` row reads `75 % · Off after 10 min` (or `Always on`).
+- **Brightness:** the slider. While relative brightness is on its number is labelled `SCREEN CEILING`
   (`ScreenBrightness.dc.html`).
-- **Light follow** (`LightFollow.dc.html`): REFERENCE LIGHT (the entity picker, `kLightDomains`, `None` pinned: light
-  follow off), REFERENCE MAX (1–100, default 70, previewed while it moves, stored on release), SCREEN FLOOR and SCREEN
+- **Relative brightness** (`LightFollow.dc.html`; was Light follow, owner 2026-12-29): LIGHT (the entity picker,
+  `kLightDomains`, `None` pinned: relative brightness off), LIGHT'S STRONGEST (1–100, default 70, previewed while it moves, stored on release), SCREEN FLOOR and SCREEN
   CEILING (10–100 in 5 % steps; the floor is never stored above the ceiling, the ceiling is the brightness), *Screen
   off when the light is off* with `Only at night`, and the panel: the readout `LIGHT 35 % → SCREEN 60 %` (`OFF` / `ON`
   in place of a number, `–` with no level yet), DAY / NIGHT while the toggle is on, the chart, and one warn line when
   the level is kept (the light unavailable, Home Assistant unreachable). A light that can only be on or off has no
-  REFERENCE MAX and no chart. No light: one line. Logged out: the row, `Log in to Home Assistant first` and the level
+  LIGHT'S STRONGEST and no chart. No light: one line. Logged out: the row, `Log in to Home Assistant first` and the level
   the screen stays at. It redraws in place on the light's changes and Home Assistant's status.
 - **Presence sensor** (`WakeOnPresence.dc.html`; renamed from Wake on presence, UX review 2026-12-26: the sensor also
   turns the screen off, and that comes first): the PRESENCE SENSOR row (the name or `None`; at its right `Someone

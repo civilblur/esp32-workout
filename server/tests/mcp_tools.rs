@@ -115,9 +115,11 @@ async fn tools_list_names_the_twelve_tools_in_order() {
             if i < 6 {
                 assert_eq!(a, &json!({"readOnlyHint": true}), "{}", t["name"]);
             } else {
+                // Only set_hidden and save_rotation come to the same state from the same arguments every time.
+                let idempotent = matches!(t["name"].as_str(), Some("set_hidden" | "save_rotation"));
                 assert_eq!(
                     a,
-                    &json!({"readOnlyHint": false, "destructiveHint": false, "idempotentHint": true}),
+                    &json!({"readOnlyHint": false, "destructiveHint": false, "idempotentHint": idempotent}),
                     "{}",
                     t["name"]
                 );

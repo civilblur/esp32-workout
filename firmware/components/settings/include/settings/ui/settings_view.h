@@ -1,5 +1,6 @@
 #pragma once
-// What the SETTINGS tab shows (Settings.dc.html), as plain data: no LVGL.
+// What the SETTINGS tab and its groups show (Settings.dc.html, SettingsGroup.dc.html; GLOSSARY "Settings group"), as
+// plain data: no LVGL.
 #include <cstdint>
 #include <functional>
 #include <string>
@@ -12,7 +13,18 @@
 namespace settings::ui {
 
 enum class RowKind { stepper, link, segmented };
+
+// The tab's own list (top) and the groups its rows open (owner 2026-12-29: drill-downs instead of a flat list).
+enum class SettingsGroup { top, reminders, rest_alarm, equipment, screen, media };
+
 enum class RowId {
+  // The tab's rows that open a group.
+  reminders,
+  rest_alarm_group,
+  equipment,
+  screen,
+  media,
+  // The groups' rows.
   weekly_target,
   remind_after,
   heads_up,
@@ -20,18 +32,19 @@ enum class RowId {
   weight_plates,
   handles,
   brightness,
+  relative_brightness,
   auto_dim,
   screen_off_after,
   sleep,
   presence_sensor,
   theme,
   screen_rotation,
-  notify,
   music_player,
-  media_control,  // Playback control
-  media_volume,   // Volume control
+  media_control,       // Playback control
+  media_volume,        // Volume control
+  media_volume_level,  // Volume level
   trigger_buttons,
-  rest_alarm,
+  rest_alarm,  // the Rest alarm group's On Home Assistant
   wifi,
   home_assistant,
   server,
@@ -62,14 +75,17 @@ struct SettingsSection {
 };
 
 struct SettingsView {
+  std::string title;  // a group's page title; empty for the tab's own list
   std::vector<SettingsSection> sections;
 };
 
 // SCREEN's values (display/ui/screen_views.h, made by the app: this slice doesn't know the screen's rules).
 struct ScreenValues {
-  std::string brightness;
+  std::string brightness;  // "75 %", or "Up to 75 %" with relative brightness
+  std::string relative_brightness;  // the light's name, or Off
   std::string auto_dim;
   std::string timeout;
+  bool is_always_on = false;  // Screen off after is Never: the Screen row says Always on
   bool can_shorten_timeout = false;
   bool can_lengthen_timeout = false;
   std::string sleep;
@@ -82,13 +98,15 @@ struct ScreenValues {
 
 // HOME ASSISTANT's values (made by the app from the ha_settings and trigger records: this slice doesn't know them).
 struct HaValues {
-  std::string notify;           // the notify action's name, or None
   std::string music_player;     // the media player's name, or None
+  bool has_player = false;      // without one the three rows after it read None and take no tap
   std::string media_control;    // the Playback control's name, Same as media player, or None
   std::string media_volume;     // the Volume control's name, Same as media player, or None
+  std::string media_volume_level;  // the Volume level's name, Same as volume control, or None
   std::string trigger_buttons;  // None yet, 1 button, {0} buttons
   std::string rest_alarm;       // Off, Notify, Speaker, or what is missing (Not paired, …)
   bool is_rest_alarm_warn = false;  // rest_alarm says what is missing
+  bool is_rest_alarm_off = false;   // the rest alarm on Home Assistant is Off: the tab's summary leaves it out
   bool has_failed = false;      // a pick of one of the rows was refused: the section's not-saved line
 };
 
@@ -111,6 +129,7 @@ struct SettingsInput {
 // What an editor says when a write failed: "Try again", or why a retry can never work (the journal takes nothing).
 std::string get_not_saved_text(journal::JournalState state);
 
-SettingsView make_settings_view(const SettingsInput& input);
+// The tab's list (top) or a group's page.
+SettingsView make_settings_view(const SettingsInput& input, SettingsGroup group = SettingsGroup::top);
 
 }  // namespace settings::ui

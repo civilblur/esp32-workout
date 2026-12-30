@@ -22,17 +22,20 @@ down or logged out here.
 - **Pick** MEDIA PLAYER, PLAYBACK CONTROL and VOLUME CONTROL (a row of their own; GLOSSARY "Media entities": what the
   bar shows, where play/pause, next and previous go, where the volume goes; the last two empty read "Same as media
   player", None with no media player), NOTIFY ACTION, REFERENCE LIGHT, PRESENCE SENSOR, set REFERENCE MAX and REST
-  ALARM ON HOME ASSISTANT (with SPEAKER, its ALARM SPEAKER beside it). The lists can be searched; UPDATE LISTS fetches them again. SAVE writes the `ha_settings` record,
+  ALARM ON HOME ASSISTANT (with SPEAKER, its ALARM SPEAKERS beside it). The lists can be searched; UPDATE LISTS fetches them again. SAVE writes the `ha_settings` record,
   the one the device reads. Logged out, a picker shows the stored name.
 - **Trigger buttons**: LABEL, RUNS (a script, scene, automation or button), WORKOUT MUSIC, ×, ADD TRIGGER BUTTON and
   "Play workout music when a session starts". They are `trigger` records, the device's own buttons (`triggers.md`).
   The web only saves that last option; the device is what runs the music by itself.
-- **The HA rest alarm on SPEAKER**: the ALARM SPEAKER (empty: the media player; owner 2026-12-29) plays TRAINING's
+- **The HA rest alarm on SPEAKER**: every ALARM SPEAKER (ticked in one list with a checkbox on each row, at most 8;
+  none: the media player; owner 2026-12-29) plays TRAINING's
   REST ALARM sound for ALARM STOPS AFTER (no
   voice, no text-to-speech; owner 2026-12-28). REST ALARM Off: the line says to pick a sound. The alarm at a rest's
   end is the device's (GLOSSARY "Rest alarm on Home Assistant"). SEND TEST (SPEAKER, connected, nothing missing)
-  plays the sound on the ALARM SPEAKER (else the MEDIA PLAYER) now, with the choices as edited, through the server's login
-  (`POST /api/v1/ha/rest-alarm-test`, one per 3 s). The player fetches the sound from the server's
+  plays the sound on every ALARM SPEAKER (else the MEDIA PLAYER) now, with the choices as edited, through the server's login
+  (`POST /api/v1/ha/rest-alarm-test`, one per 3 s), for 3 s (never longer than ALARM STOPS AFTER; owner 2026-12-29: a
+  short test); then STOP TEST for those 3 s, which stops it on them all
+  (`POST /api/v1/ha/rest-alarm-test/stop`) and says `Stopped.` (GLOSSARY "Stop test"). The player fetches the sound from the server's
   `WORKOUTD_PUBLIC_URL` (`server/README.md`; never the request's Host); unset, SEND TEST says to set it.
 - **The media bar**: previous, play/pause ringed by the track position, next, the song and artist, volume and the
   trigger buttons. The song and state are the MEDIA PLAYER's; play/pause, next and previous go to the PLAYBACK
@@ -40,9 +43,12 @@ down or logged out here.
 
 | Width | Where the bar is |
 | --- | --- |
-| Phone (below 600 px) | In the tab bar's place, on the session page in a workout, with a media player chosen |
-| Tablet (600–1279 px) | While a session runs, above the tab bar or at the foot beside the menu rail |
+| Phone (below 600 px) | In the tab bar's place, on the session page (a routine open, before its first set too), with a media player chosen |
+| Tablet (600–1279 px) | While a session runs, and on the session page; above the tab bar or at the foot beside the menu rail |
 | Desktop (from 1280 px) | Always, at the window's foot |
+
+On the session page as soon as a routine is open, as the board's session screen (owner 2026-12-29: "display when
+you're inside a routine like how you already show it even before a logged set on the board version").
 
 Tablet and desktop show no bar while neither a media player nor a trigger button is stored (R19). What doesn't fit
 beside the song goes into More music controls (⋯).

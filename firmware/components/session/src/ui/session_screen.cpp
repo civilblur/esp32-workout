@@ -271,6 +271,16 @@ void build_form(const std::shared_ptr<ScreenState>& state) {
                                            });
 }
 
+// WEIGHT (KG) beside its stepper (owner 2026-12-29): the words wrap at their space where one line would reach it.
+void fit_weight_label(ScreenState& state) {
+  lv_obj_update_layout(state.panes.main);
+  lv_obj_t* row = lv_obj_get_parent(state.weight);
+  const int32_t room =
+      lv_obj_get_content_width(row) - lv_obj_get_width(state.weight) - lv_obj_get_style_pad_column(row, 0);
+  ui_kit::fit_label_button(state.weight_label, room);
+  ui_kit::fit_label_button(state.dumbbell_label, room);
+}
+
 // The title takes what the form has to spare: two lines, one when the rest and an error line are both there.
 void update_title(ScreenState& state, int32_t max_lines) {
   lv_obj_update_layout(state.panes.main);
@@ -350,6 +360,7 @@ lv_obj_t* open_session_screen(const SessionView& view) {
 
   lv_obj_update_layout(screen);
   build_form(state);
+  fit_weight_label(*state);
   show(state);
   lv_screen_load(screen);
   return screen;

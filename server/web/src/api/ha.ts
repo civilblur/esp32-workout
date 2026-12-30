@@ -3,7 +3,16 @@
  * "Home Assistant options and actions"). The password is sent once, in the body, and kept nowhere here.
  */
 import { createApiRequest, type ApiClientOptions } from './client';
-import type { HaAction, HaLoginReply, HaRestAlarmTest, HaOptionKind, HaOptionsReply, HaRetryReply, HaStatusReply } from './types';
+import type {
+  HaAction,
+  HaLoginReply,
+  HaOptionKind,
+  HaOptionsReply,
+  HaRestAlarmStop,
+  HaRestAlarmTest,
+  HaRetryReply,
+  HaStatusReply,
+} from './types';
 
 export interface HaApi {
   status(): Promise<HaStatusReply>;
@@ -15,8 +24,10 @@ export interface HaApi {
   /** `refresh`: the server fetches the list again (unless it did less than 5 s ago). */
   options(kind: HaOptionKind, refresh?: boolean): Promise<HaOptionsReply>;
   act(action: HaAction): Promise<void>;
-  /** SEND TEST of the Speaker rest alarm: the sound on the media player now (at most one per 3 s). */
+  /** SEND TEST of the Speaker rest alarm: the sound on every Alarm speaker now (at most one per 3 s). */
   restAlarmTest(test: HaRestAlarmTest): Promise<void>;
+  /** STOP TEST: media_stop on those speakers now. */
+  restAlarmTestStop(stop: HaRestAlarmStop): Promise<void>;
 }
 
 export function createHaApi(options: ApiClientOptions = {}): HaApi {
@@ -31,6 +42,7 @@ export function createHaApi(options: ApiClientOptions = {}): HaApi {
       request('GET', `/ha/options?${new URLSearchParams({ kind, ...(refresh && { refresh: '1' }) }).toString()}`),
     act: (action) => request('POST', '/ha/actions', action),
     restAlarmTest: (test) => request('POST', '/ha/rest-alarm-test', test),
+    restAlarmTestStop: (stop) => request('POST', '/ha/rest-alarm-test/stop', stop),
   };
 }
 
@@ -44,4 +56,5 @@ export const silentHaApi: HaApi = {
   options: () => new Promise(() => {}),
   act: () => new Promise(() => {}),
   restAlarmTest: () => new Promise(() => {}),
+  restAlarmTestStop: () => new Promise(() => {}),
 };

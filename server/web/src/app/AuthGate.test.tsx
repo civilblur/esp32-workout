@@ -157,6 +157,8 @@ test('a first account made meanwhile: the login says so', async () => {
     }),
   );
   await heading(copy.login.firstAccount);
+  // The setup token too: FIRST ACCOUNT sends nothing with an empty field.
+  await user.type(screen.getByLabelText(copy.login.setupToken), 'test-setup-token-0001');
   await logInAgain(user);
   await heading(copy.login.title);
   expect(screen.getByRole('alert')).toHaveTextContent(copy.login.alreadySetUp);
@@ -215,7 +217,7 @@ const unsent = { writeRecords: offline };
 
 /** LOG OUT while writes wait: it asks first. */
 async function logOutWaiting(user: ReturnType<typeof userEvent.setup>) {
-  await screen.findByText(/waiting on this browser/);
+  await screen.findByText(/changes? waiting/);
   await user.click(logOutButton());
   await user.click(inDialog('LOG OUT'));
 }
@@ -225,7 +227,7 @@ test('LOG OUT with 3 waiting asks first', async () => {
   for (const id of ['x', 'y', 'z']) await store.putPending({ ...waiting, id });
   const api = fakeApi(unsent);
   const { user } = open(api, store);
-  await screen.findByText(/3 waiting on this browser/);
+  await screen.findByText(copy.banner.waitingKeepOpen(3));
   await user.click(logOutButton());
   expect(asking()).toHaveAccessibleName('Log out with 3 waiting?');
   // A memory store: what waits goes with the tab.

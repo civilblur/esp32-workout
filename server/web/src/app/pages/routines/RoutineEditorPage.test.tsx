@@ -812,3 +812,50 @@ test('an unchanged order closes without asking', async () => {
   expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument();
   expect(screen.queryByRole('dialog', { name: words.editRotation })).not.toBeInTheDocument();
 });
+
+describe('a SAVE with the server gone saves once it is back (F08, review M6)', () => {
+  const gone = () => Promise.reject(new ApiError(0, 'offline', 'no answer'));
+
+  test('the routine editor', async () => {
+    const page = await openB();
+    const { user, api, replica } = page;
+    vi.mocked(api.writeRecords).mockImplementationOnce(gone);
+    api.changes = gone;
+    await user.clear(sets('Deadlifts'));
+    await user.type(sets('Deadlifts'), '4');
+    await user.tab();
+    await user.click(save());
+    expect(screen.getByText(copy.saveOffline)).toBeInTheDocument();
+    expect(sets('Deadlifts')).toHaveValue('4');
+    await act(() => replica.refresh().catch(() => {}));
+    expect(written(api)).toHaveLength(1);
+    api.changes = page.backend.changes;
+    await act(() => replica.refresh());
+    await act(async () => {});
+    expect(written(api)).toHaveLength(2);
+    expect((data(written(api)[1]!, B).items as object[])[0]).toEqual(expect.objectContaining({ sets: 4 }));
+    expect(screen.queryByText(copy.saveOffline)).not.toBeInTheDocument();
+    expect(save()).toBeDisabled();
+  });
+
+  test('the rotation', async () => {
+    const page = await openB();
+    const { user, api, replica } = page;
+    vi.mocked(api.writeRecords).mockImplementationOnce(gone);
+    api.changes = gone;
+    await user.click(screen.getByRole('button', { name: words.editRotation }));
+    const dialog = () => screen.getByRole('dialog', { name: words.editRotation });
+    await user.click(within(dialog()).getByRole('button', { name: words.moveUpLabel('Routine B') }));
+    await user.click(within(dialog()).getByRole('button', { name: words.rotationSave }));
+    expect(within(dialog()).getByText(copy.saveOffline)).toBeInTheDocument();
+    await act(() => replica.refresh().catch(() => {}));
+    expect(written(api)).toHaveLength(1);
+    api.changes = page.backend.changes;
+    await act(() => replica.refresh());
+    await act(async () => {});
+    expect(written(api)).toHaveLength(2);
+    expect(written(api)[1]).toEqual([expect.objectContaining({ kind: 'rotation', data: { routine_ids: [B, A] } })]);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(rotation()[0]).toHaveTextContent('B1');
+  });
+});
