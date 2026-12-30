@@ -98,16 +98,18 @@ export function SetSave({ dirty, saving, hidden, onSave }: FootProps) {
 interface EditorProps extends FieldsProps, FootProps {
   /** The exercise's name. */
   name: string;
+  /** The set's number as the list shows it. */
+  number: number;
 }
 
 /** Beside the list: a card. */
-export function SetEditorCard({ name, ...rest }: EditorProps) {
+export function SetEditorCard({ name, number, ...rest }: EditorProps) {
   const titleId = useId();
   return (
     <SbCard aria-labelledby={titleId}>
       <SbBox direction="column" gap="2xs">
         <SbText variant="label" tone="accent">
-          {words.setExtra(rest.set.setNo)}
+          {words.setExtra(number)}
         </SbText>
         <SbHeading level={2} variant="title" id={titleId}>
           {name}
@@ -122,7 +124,7 @@ export function SetEditorCard({ name, ...rest }: EditorProps) {
 }
 
 /** Below 900 px: the page's sub-view. The page's heading names the exercise to a screen reader. */
-export function SetEditorView({ name, ...rest }: EditorProps) {
+export function SetEditorView({ name, number, ...rest }: EditorProps) {
   // The tapped row is gone: the focus comes here.
   const root = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
@@ -134,7 +136,7 @@ export function SetEditorView({ name, ...rest }: EditorProps) {
     <SbBox ref={root} tabIndex={-1} direction="column" gap="lg" className="outline-none">
       <SbBox direction="column" gap="2xs">
         <SbText variant="label" tone="accent">
-          {words.setExtra(rest.set.setNo)}
+          {words.setExtra(number)}
         </SbText>
         <SbText variant="headline" aria-hidden="true" className="wrap-anywhere">
           {name}

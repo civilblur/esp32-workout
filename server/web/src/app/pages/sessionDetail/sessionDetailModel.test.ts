@@ -62,6 +62,32 @@ describe('sessionDetail', () => {
     expect(ids([v3, v1, v2])).toEqual([['v1', 'v2', 'v3']]);
   });
 
+  it('numbers the sets in the order shown: two merged SET 2s are 2 and 3 (F09); nothing is left out', () => {
+    // The web's set 2 and the board's set 2, logged while each was offline.
+    const detail = detailOf([
+      set('one', bench, 1, { setNo: 1 }),
+      set('web', bench, 2, { setNo: 2 }),
+      set('board', bench, 3, { setNo: 2 }),
+    ]);
+    const [group] = detail.groups;
+    expect(group!.sets.map((s) => [s.id, group!.numberOf.get(s.id)])).toEqual([
+      ['one', 1],
+      ['web', 2],
+      ['board', 3],
+    ]);
+  });
+
+  it('an undone set has the number of the set logged in its place', () => {
+    const detail = detailOf([
+      set('one', bench, 1, { setNo: 1 }),
+      set('undone', bench, 2, { setNo: 2, hidden: true }),
+      set('again', bench, 3, { setNo: 2 }),
+      set('three', bench, 4, { setNo: 3 }),
+    ]);
+    const [group] = detail.groups;
+    expect(group!.sets.map((s) => group!.numberOf.get(s.id))).toEqual([1, 2, 2, 3]);
+  });
+
   it('is null for a session the records do not hold', () => {
     expect(sessionDetail(seed, 'nothing')).toBeNull();
   });

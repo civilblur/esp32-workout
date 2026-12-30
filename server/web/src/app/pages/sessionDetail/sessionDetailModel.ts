@@ -13,6 +13,19 @@ export interface SetGroup {
   /** The variant's name (`A1`) for an exercise of a variant. */
   tag: string | null;
   sets: LoggedSet[];
+  /**
+   * Each set's number as shown: the visible ones 1, 2, 3 … in the order shown, so two devices' sets with the same
+   * `set_no` (merged after both were offline) are not both SET 2 and the last number is the session page's count. A
+   * hidden set has the number of the visible set it stood before (an undone SET 2 and the SET 2 logged again).
+   */
+  numberOf: ReadonlyMap<string, number>;
+}
+
+function numbered(sets: LoggedSet[]): Map<string, number> {
+  const numbers = new Map<string, number>();
+  let visible = 0;
+  for (const set of sets) numbers.set(set.id, set.hidden ? visible + 1 : ++visible);
+  return numbers;
 }
 
 /** The ids a visible set corrects, directly or through corrections of its own. */
@@ -69,10 +82,15 @@ export function sessionDetail(s: Snapshot, sessionId: string): { session: Sessio
     if (group) group.sets.push(set);
     else {
       const exercise = s.exercises.find((e) => e.id === set.exerciseId) ?? null;
-      groups.set(set.exerciseId, { exercise, tag: tagOf(s, session, set.exerciseId), sets: [set] });
+      groups.set(set.exerciseId, {
+        exercise,
+        tag: tagOf(s, session, set.exerciseId),
+        sets: [set],
+        numberOf: new Map(),
+      });
     }
   }
-  return { session, groups: [...groups.values()] };
+  return { session, groups: [...groups.values()].map((group) => ({ ...group, numberOf: numbered(group.sets) })) };
 }
 
 export interface SessionHead {
