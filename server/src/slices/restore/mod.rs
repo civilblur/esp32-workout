@@ -123,7 +123,11 @@ pub fn run(req: RestoreRequest, _lock: &ServerLock) -> Result<RestoreReport, Res
     // The live database's log; when it cannot be read, the newest log (a copy of an older log is then not covered).
     let log_id = match &live {
         Some(p) => Some(p.log_id.clone()),
-        None => newest_log(&changes),
+        None => newest_log(&changes).unwrap_or_else(|e| {
+            // Fail closed: with a log folder that cannot be read, no log covers the copy.
+            eprintln!("a change log folder cannot be read ({e}): the copy counts as not covered");
+            None
+        }),
     }
     .filter(|id| changes.join(id).is_dir());
     let reader = match &log_id {

@@ -534,3 +534,66 @@ fn no_replay_without_any_writer_is_refused() {
     };
     assert!(r.0.contains("server writer"), "{}", r.0);
 }
+
+/// Removes the `started` line of log `log_id` (its day file pruned away).
+fn drop_started(dir: &Path, log_id: &str) {
+    for f in std::fs::read_dir(dir.join(CHANGES_DIR).join(log_id)).unwrap() {
+        let path = f.unwrap().path();
+        let text = std::fs::read_to_string(&path).unwrap();
+        let kept: Vec<&str> = text
+            .lines()
+            .filter(|l| !l.contains("\"started\""))
+            .collect();
+        std::fs::write(&path, kept.join("\n") + "\n").unwrap();
+    }
+}
+
+#[test]
+fn a_newer_log_without_its_started_entry_is_still_the_newest() {
+    let live = Live::new("newerpruned");
+    live.push(1);
+    let copy = live.backup();
+    let dir = live.stop();
+    let mut first = req(&dir, &copy, Mode::NoReplay);
+    first.now_ms = crate::clock::Clock::now_ms(&crate::clock::SystemClock) + 1000;
+    restore(first).unwrap();
+    let live = Live::open(dir);
+    let newer = live.db.log_id().unwrap();
+    live.push(2);
+    let dir = live.stop();
+    drop_started(&dir, &newer);
+    std::fs::write(dir.join(DB_FILE), vec![0x42u8; 8192]).unwrap();
+    let mut r = req(&dir, &copy, Mode::Default);
+    r.now_ms = crate::clock::Clock::now_ms(&crate::clock::SystemClock) + 10_000;
+    let Err(RestoreError::Refused(refusal)) = restore(r) else {
+        panic!("the older log was taken as the newest")
+    };
+    assert!(refusal.0.contains("--no-replay"), "{}", refusal.0);
+}
+
+#[tokio::test]
+async fn an_unreadable_log_folder_makes_the_copy_uncovered() {
+    let live = Live::new("badfolder");
+    let opened = live
+        .accounts
+        .setup("owner".into(), "secret1".into(), Some("t".repeat(16)), None)
+        .await
+        .unwrap();
+    let who = live.accounts.authenticate(&opened.token).unwrap().unwrap();
+    live.mcp.create(&who, "Claude").unwrap();
+    let copy = live.backup();
+    let dir = live.stop();
+    let other = dir
+        .join(CHANGES_DIR)
+        .join("ffffffffffffffffffffffffffffffff");
+    std::fs::create_dir_all(&other).unwrap();
+    std::fs::write(other.join("2026-12-24.jsonl"), "not json\n").unwrap();
+    std::fs::write(dir.join(DB_FILE), vec![0x42u8; 8192]).unwrap();
+    assert!(matches!(
+        restore(req(&dir, &copy, Mode::Default)),
+        Err(RestoreError::Refused(_))
+    ));
+    let report = restore(req(&dir, &copy, Mode::NoReplay)).unwrap();
+    assert!(!report.covered);
+    assert!(report.mcp_tokens.is_empty());
+}

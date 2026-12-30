@@ -373,26 +373,35 @@ pub(in crate::slices) fn stored_place(copy: &Path) -> Result<Option<Place>, Stor
     .optional()?)
 }
 
-/// The log in `changes_dir` whose `started` entry is the newest (a restore whose live database cannot be read and
-/// whose copy names no log there, re-review R6).
-pub(in crate::slices) fn newest_log(changes_dir: &Path) -> Option<String> {
+/// The newest log in `changes_dir` (a restore whose live database cannot be read, re-review R6): the folder whose
+/// entries reach the greatest `at_ms` (its `started` entry may be pruned). Fails closed: any folder that cannot be
+/// read is an error, so no newer log is ever skipped.
+pub(in crate::slices) fn newest_log(changes_dir: &Path) -> Result<Option<String>, StoreError> {
+    let folders = match std::fs::read_dir(changes_dir) {
+        Ok(f) => f,
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(e) => return Err(StoreError::Io(e)),
+    };
     let mut best: Option<(i64, String)> = None;
-    for entry in std::fs::read_dir(changes_dir).ok()?.flatten() {
-        let Ok(name) = entry.file_name().into_string() else {
+    for entry in folders {
+        let entry = entry.map_err(StoreError::Io)?;
+        if !entry.file_type().map_err(StoreError::Io)?.is_dir() {
             continue;
-        };
-        let Ok(entries) = read_dir_entries(&entry.path()) else {
-            continue;
-        };
-        if let Some(started) = entries
+        }
+        let name = entry
+            .file_name()
+            .into_string()
+            .map_err(|_| StoreError::Internal("a change log folder name is not UTF-8".into()))?;
+        let newest = read_dir_entries(&entry.path())?
             .iter()
-            .find(|e| e.owner == Owner::Log && e.kind == "started")
-            && best.as_ref().is_none_or(|(at, _)| started.at_ms > *at)
-        {
-            best = Some((started.at_ms, name));
+            .map(|e| e.at_ms)
+            .max()
+            .unwrap_or(i64::MIN);
+        if best.as_ref().is_none_or(|(at, _)| newest > *at) {
+            best = Some((newest, name));
         }
     }
-    best.map(|(_, name)| name)
+    Ok(best.map(|(_, name)| name))
 }
 
 /// Prunes the change log with the backups (spec "Keeping and pruning"), after `backup::prune`: a day file of the
