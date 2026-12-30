@@ -1,7 +1,8 @@
 /**
  * The dashboard (`WebDashboard.dc.html`), composed as the device's HOME: this week as the one big number, the last
  * session beside it, the training days across, the next routine as one split bar at the foot. The routine and the
- * session come from the replica; the counts from the server's stats.
+ * session come from the replica; the counts from the server's stats, or the replica's own while they can't be read
+ * (F04).
  */
 import { useEffect, useState, type ReactNode } from 'react';
 
@@ -21,6 +22,7 @@ import {
 } from '../../ds';
 import { addDays, localDay, weekday, weekStart } from '../../model/days';
 import type { Routine } from '../../model/records';
+import { localTrainingDays } from '../../model/localStats';
 import { useOutboxState, useReplica, useSnapshot } from '../../model/ReplicaProvider';
 import { isStartable, suggestNext, variantName, type SuggestionReason } from '../../model/suggestion';
 import { fulfilledThisYear, lastSession, thisWeek, type LastSession } from '../../model/summary';
@@ -341,8 +343,11 @@ export function DashboardPage() {
   const width = useSbWidth();
   const offline = useServerOffline();
   const replica = useReplica();
-  const { reply, failed } = useTrainingDays();
+  const { reply: served, failed } = useTrainingDays();
+  const snapshot = useSnapshot();
   const today = localDay(now());
+  // While the stats can't be read: the replica's own, its pending sets too (F04).
+  const reply = failed && replica.loaded() ? localTrainingDays(snapshot, { range: 'all', today }) : served;
 
   // Phone: THIS WEEK's line wraps under the number, so LAST SESSION keeps its room.
   const phone = width === 'phone';
@@ -360,7 +365,7 @@ export function DashboardPage() {
         <SbHeading level={2}>{words.trainingDays}</SbHeading>
         {reply && <TrainingMap reply={reply} today={today} />}
         {/* A server that is gone has the banner; this is for the stats failing on their own. */}
-        {!reply && failed && !offline && <OfflineNotice onRetry={() => void replica.refresh().catch(() => {})} />}
+        {failed && !offline && <OfflineNotice onRetry={() => void replica.refresh().catch(() => {})} />}
       </SbBox>
       <NextBar width={width} />
     </SbPage>
