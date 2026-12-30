@@ -77,13 +77,17 @@ server, and what plain HTTP takes away:
 | | HTTPS (or `localhost`) | Plain HTTP |
 | --- | --- | --- |
 | The open page | Works from the replica: the session page logs sets into the web outbox; Dashboard and Stats show the replica's own stats (`model/localStats.ts`) while the stats routes fail; session detail reads the replica. | The same. |
-| A reload or a fresh open without the server | The service worker serves the app (it precaches only `/` and `/index.html`, and the second load fills the script and style cache, so it works offline from the third load, and again only after one more online load following an update). | **Not possible**: no service worker, so the browser shows its own error page until the server is back. The data is not lost (IndexedDB keeps the outbox), but the app can't open. While writes wait, the browser asks before a reload or a close, and the offline banner says to keep the page open until they are sent. |
-| Keeping unsent sets | IndexedDB, and `navigator.storage.persist()` asks the browser not to evict it. | IndexedDB, but `navigator.storage` is missing: the browser may evict it under storage pressure (rare on a phone with room). Nothing fakes persistence; the banner shows how many records wait (`N waiting on this browser`). |
+| A reload or a fresh open without the server | The service worker serves the app (it precaches only `/` and `/index.html`, and the second load fills the script and style cache, so it works offline from the third load, and again only after one more online load following an update). The reload question (below) is dropped only once the worker's cache holds the page and the scripts and styles it loaded (`checkOfflineShell`). | **Not possible**: no service worker, so the browser shows its own error page until the server is back. The data is not lost (IndexedDB keeps the outbox), but the app can't open. While writes wait, the browser asks before a reload or a close, and the offline banner says to keep the page open until they are sent. |
+| Keeping unsent sets | IndexedDB, and `navigator.storage.persist()` asks the browser not to evict it. | IndexedDB only, best effort: `navigator.storage` is missing, so the browser may clear it under storage pressure, **unsent sets included**, and there is no second copy (walk F06: limit accepted, no `localStorage` mirror). Rare on a phone with room. The banner shows how many records wait (`N waiting on this browser`): send them (be back on the server's network) before the phone runs short of space. |
 | The screen during a session | Screen wake lock. | None: the screen follows the phone's own timeout (owner 2026-12-30: a web app is not expected to keep the screen on). |
 | Editor saves (Settings, exercises, routines, equipment) | Server first: with no answer the page says "Not saved: offline. Keep this page open and it will save when the server is back.", keeps the draft and saves it once the server answers (`useSaveWhenBack`). | The same. |
 
 The offline banner comes within a moment of the changes stream ending, and goes within 2 s of the server answering
-again: a visible tab asks every 2 s while offline, never while hidden (`OFFLINE_PROBE_MS`).
+again: a visible tab asks every 2 s while offline, never while hidden (`OFFLINE_PROBE_MS`), and never while its last
+ask is still out. The records and stats requests give up after 8 s as offline (`REPLY_TIMEOUT_MS`), so a server whose
+address can't be reached (the phone on another network) shows the banner and "Not saved: offline" instead of a spinner;
+asks made while one waits join it (`Replica.refresh`), so the return brings one pull, not a backlog. While offline,
+Dashboard and Stats ask the server again only once it answers.
 
 ## Commands
 
