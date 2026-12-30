@@ -1,0 +1,2078 @@
+{
+ "_about": "Shared cases of the live session state (spec docs/superpowers/specs/2026-12-30-shared-live-state-design.md, rules L1-L7). Run by the server, the board and the web. Generated once, edited by hand since.",
+ "base_records": [
+  {
+   "id": "e0000000000000000000000000000001",
+   "kind": "exercise",
+   "changed_at_ms": 0,
+   "hidden": false,
+   "data": {
+    "name": "Bench",
+    "primary": "chest",
+    "secondary": [],
+    "equipment": "barbell",
+    "weight_g": 0,
+    "sets": 3,
+    "reps": 10,
+    "rest_s": 90
+   }
+  },
+  {
+   "id": "e0000000000000000000000000000002",
+   "kind": "exercise",
+   "changed_at_ms": 0,
+   "hidden": false,
+   "data": {
+    "name": "Row",
+    "primary": "chest",
+    "secondary": [],
+    "equipment": "barbell",
+    "weight_g": 0,
+    "sets": 2,
+    "reps": 10,
+    "rest_s": 120
+   }
+  },
+  {
+   "id": "e0000000000000000000000000000003",
+   "kind": "exercise",
+   "changed_at_ms": 0,
+   "hidden": false,
+   "data": {
+    "name": "Fly",
+    "primary": "chest",
+    "secondary": [],
+    "equipment": "barbell",
+    "weight_g": 0,
+    "sets": 2,
+    "reps": 10,
+    "rest_s": 60
+   }
+  },
+  {
+   "id": "e0000000000000000000000000000004",
+   "kind": "exercise",
+   "changed_at_ms": 0,
+   "hidden": false,
+   "data": {
+    "name": "Curl",
+    "primary": "chest",
+    "secondary": [],
+    "equipment": "barbell",
+    "weight_g": 0,
+    "sets": 2,
+    "reps": 10,
+    "rest_s": 45
+   }
+  },
+  {
+   "id": "a0000000000000000000000000000001",
+   "kind": "routine",
+   "changed_at_ms": 0,
+   "hidden": false,
+   "data": {
+    "name": "A",
+    "short": "A",
+    "type": "push",
+    "note": "",
+    "items": [
+     {
+      "exercise_id": "e0000000000000000000000000000001",
+      "sets": 3,
+      "reps": 10,
+      "rest_s": 90
+     },
+     {
+      "variant_block": true
+     },
+     {
+      "exercise_id": "e0000000000000000000000000000002",
+      "sets": 2,
+      "reps": 10,
+      "rest_s": 120
+     }
+    ],
+    "variants": [
+     [
+      {
+       "exercise_id": "e0000000000000000000000000000003",
+       "sets": 2,
+       "reps": 8,
+       "rest_s": 60
+      }
+     ],
+     [
+      {
+       "exercise_id": "e0000000000000000000000000000004",
+       "sets": 2,
+       "reps": 8,
+       "rest_s": 45
+      }
+     ]
+    ]
+   }
+  },
+  {
+   "id": "a0000000000000000000000000000002",
+   "kind": "routine",
+   "changed_at_ms": 0,
+   "hidden": false,
+   "data": {
+    "name": "B",
+    "short": "B",
+    "type": "pull",
+    "note": "",
+    "items": [
+     {
+      "exercise_id": "e0000000000000000000000000000002",
+      "sets": 3,
+      "reps": 10,
+      "rest_s": 100
+     }
+    ],
+    "variants": []
+   }
+  }
+ ],
+ "state_cases": [
+  {
+   "name": "one set: its rest and the next set",
+   "now_ms": 1797872530000,
+   "records": [
+    {
+     "id": "50000000000000000000000000000001",
+     "kind": "session",
+     "changed_at_ms": 1797872520000,
+     "hidden": false,
+     "data": {
+      "routine_id": "a0000000000000000000000000000001",
+      "variant": 1,
+      "started_at_ms": 1797872520000,
+      "day": "2026-12-21"
+     }
+    },
+    {
+     "id": "5e000000000000000000000000000001",
+     "kind": "set",
+     "changed_at_ms": 1797872520000,
+     "hidden": false,
+     "data": {
+      "session_id": "50000000000000000000000000000001",
+      "exercise_id": "e0000000000000000000000000000001",
+      "set_no": 1,
+      "weight_g": 50000,
+      "reps": 10,
+      "logged_at_ms": 1797872520000
+     }
+    }
+   ],
+   "session": {
+    "id": "50000000000000000000000000000001",
+    "twins": [],
+    "routine_id": "a0000000000000000000000000000001",
+    "variant": 1,
+    "started_at_ms": 1797872520000,
+    "ends_at_ms": 1797879720000,
+    "last_set": {
+     "id": "5e000000000000000000000000000001",
+     "exercise_id": "e0000000000000000000000000000001",
+     "logged_at_ms": 1797872520000
+    },
+    "rest": {
+     "set_id": "5e000000000000000000000000000001",
+     "ends_at_ms": 1797872610000,
+     "total_ms": 90000
+    },
+    "next": {
+     "exercise_id": "e0000000000000000000000000000001",
+     "set_no": 2
+    }
+   },
+   "gap_min": 120
+  },
+  {
+   "name": "twins with sets on both: next counts both",
+   "now_ms": 1797872560000,
+   "records": [
+    {
+     "id": "50000000000000000000000000000001",
+     "kind": "session",
+     "changed_at_ms": 1797872520000,
+     "hidden": false,
+     "data": {
+      "routine_id": "a0000000000000000000000000000001",
+      "variant": 1,
+      "started_at_ms": 1797872520000,
+      "day": "2026-12-21"
+     }
+    },
+    {
+     "id": "5e000000000000000000000000000001",
+     "kind": "set",
+     "changed_at_ms": 1797872520000,
+     "hidden": false,
+     "data": {
+      "session_id": "50000000000000000000000000000001",
+      "exercise_id": "e0000000000000000000000000000001",
+      "set_no": 1,
+      "weight_g": 50000,
+      "reps": 10,
+      "logged_at_ms": 1797872520000
+     }
+    },
+    {
+     "id": "50000000000000000000000000000002",
+     "kind": "session",
+     "changed_at_ms": 1797872522000,
+     "hidden": false,
+     "data": {
+      "routine_id": "a0000000000000000000000000000001",
+      "variant": 1,
+      "started_at_ms": 1797872522000,
+      "day": "2026-12-21"
+     }
+    },
+    {
+     "id": "5e000000000000000000000000000002",
+     "kind": "set",
+     "changed_at_ms": 1797872550000,
+     "hidden": false,
+     "data": {
+      "session_id": "50000000000000000000000000000002",
+      "exercise_id": "e0000000000000000000000000000001",
+      "set_no": 1,
+      "weight_g": 50000,
+      "reps": 10,
+      "logged_at_ms": 1797872550000
+     }
+    }
+   ],
+   "session": {
+    "id": "50000000000000000000000000000001",
+    "twins": [
+     "50000000000000000000000000000002"
+    ],
+    "routine_id": "a0000000000000000000000000000001",
+    "variant": 1,
+    "started_at_ms": 1797872520000,
+    "ends_at_ms": 1797879750000,
+    "last_set": {
+     "id": "5e000000000000000000000000000002",
+     "exercise_id": "e0000000000000000000000000000001",
+     "logged_at_ms": 1797872550000
+    },
+    "rest": {
+     "set_id": "5e000000000000000000000000000002",
+     "ends_at_ms": 1797872640000,
+     "total_ms": 90000
+    },
+    "next": {
+     "exercise_id": "e0000000000000000000000000000001",
+     "set_no": 3
+    }
+   },
+   "gap_min": 120
+  },
+  {
+   "name": "the canonical session's variant picks the rows and the rest",
+   "now_ms": 1797872550000,
+   "records": [
+    {
+     "id": "50000000000000000000000000000001",
+     "kind": "session",
+     "changed_at_ms": 1797872520000,
+     "hidden": false,
+     "data": {
+      "routine_id": "a0000000000000000000000000000001",
+      "variant": 2,
+      "started_at_ms": 1797872520000,
+      "day": "2026-12-21"
+     }
+    },
+    {
+     "id": "5e000000000000000000000000000001",
+     "kind": "set",
+     "changed_at_ms": 1797872520000,
+     "hidden": false,
+     "data": {
+      "session_id": "50000000000000000000000000000001",
+      "exercise_id": "e0000000000000000000000000000001",
+      "set_no": 1,
+      "weight_g": 50000,
+      "reps": 10,
+      "logged_at_ms": 1797872520000
+     }
+    },
+    {
+     "id": "50000000000000000000000000000002",
+     "kind": "session",
+     "changed_at_ms": 1797872521000,
+     "hidden": false,
+     "data": {
+      "routine_id": "a0000000000000000000000000000001",
+      "variant": 1,
+      "started_at_ms": 1797872521000,
+      "day": "2026-12-21"
+     }
+    },
+    {
+     "id": "5e000000000000000000000000000002",
+     "kind": "set",
+     "changed_at_ms": 1797872540000,
+     "hidden": false,
+     "data": {
+      "session_id": "50000000000000000000000000000002",
+      "exercise_id": "e0000000000000000000000000000003",
+      "set_no": 1,
+      "weight_g": 50000,
+      "reps": 10,
+      "logged_at_ms": 1797872540000
+     }
+    }
+   ],
+   "session": {
+    "id": "50000000000000000000000000000001",
+    "twins": [
+     "50000000000000000000000000000002"
+    ],
+    "routine_id": "a0000000000000000000000000000001",
+    "variant": 2,
+    "started_at_ms": 1797872520000,
+    "ends_at_ms": 1797879740000,
+    "last_set": {
+     "id": "5e000000000000000000000000000002",
+     "exercise_id": "e0000000000000000000000000000003",
+     "logged_at_ms": 1797872540000
+    },
+    "rest": {
+     "set_id": "5e000000000000000000000000000002",
+     "ends_at_ms": 1797872600000,
+     "total_ms": 60000
+    },
+    "next": {
+     "exercise_id": "e0000000000000000000000000000001",
+     "set_no": 2
+    }
+   },
+   "gap_min": 120
+  },
+  {
+   "name": "routineless: the exercise's own rest, the same exercise next",
+   "now_ms": 1797872525000,
+   "records": [
+    {
+     "id": "50000000000000000000000000000001",
+     "kind": "session",
+     "changed_at_ms": 1797872520000,
+     "hidden": false,
+     "data": {
+      "routine_id": null,
+      "variant": null,
+      "started_at_ms": 1797872520000,
+      "day": "2026-12-21"
+     }
+    },
+    {
+     "id": "5e000000000000000000000000000001",
+     "kind": "set",
+     "changed_at_ms": 1797872520000,
+     "hidden": false,
+     "data": {
+      "session_id": "50000000000000000000000000000001",
+      "exercise_id": "e0000000000000000000000000000002",
+      "set_no": 1,
+      "weight_g": 50000,
+      "reps": 10,
+      "logged_at_ms": 1797872520000
+     }
+    }
+   ],
+   "session": {
+    "id": "50000000000000000000000000000001",
+    "twins": [],
+    "routine_id": null,
+    "variant": null,
+    "started_at_ms": 1797872520000,
+    "ends_at_ms": 1797879720000,
+    "last_set": {
+     "id": "5e000000000000000000000000000001",
+     "exercise_id": "e0000000000000000000000000000002",
+     "logged_at_ms": 1797872520000
+    },
+    "rest": {
+     "set_id": "5e000000000000000000000000000001",
+     "ends_at_ms": 1797872640000,
+     "total_ms": 120000
+    },
+    "next": {
+     "exercise_id": "e0000000000000000000000000000002",
+     "set_no": 2
+    }
+   },
+   "gap_min": 120
+  },
+  {
+   "name": "no counted set: no session",
+   "now_ms": 1797872525000,
+   "records": [
+    {
+     "id": "50000000000000000000000000000001",
+     "kind": "session",
+     "changed_at_ms": 1797872520000,
+     "hidden": false,
+     "data": {
+      "routine_id": "a0000000000000000000000000000001",
+      "variant": 1,
+      "started_at_ms": 1797872520000,
+      "day": "2026-12-21"
+     }
+    },
+    {
+     "id": "5e000000000000000000000000000001",
+     "kind": "set",
+     "changed_at_ms": 1797872520000,
+     "hidden": true,
+     "data": {
+      "session_id": "50000000000000000000000000000001",
+      "exercise_id": "e0000000000000000000000000000001",
+      "set_no": 1,
+      "weight_g": 50000,
+      "reps": 10,
+      "logged_at_ms": 1797872520000
+     }
+    }
+   ],
+   "session": null,
+   "gap_min": 120
+  },
+  {
+   "name": "at ends_at_ms the session has ended",
+   "now_ms": 1797879720000,
+   "records": [
+    {
+     "id": "50000000000000000000000000000001",
+     "kind": "session",
+     "changed_at_ms": 1797872520000,
+     "hidden": false,
+     "data": {
+      "routine_id": "a0000000000000000000000000000001",
+      "variant": 1,
+      "started_at_ms": 1797872520000,
+      "day": "2026-12-21"
+     }
+    },
+    {
+     "id": "5e000000000000000000000000000001",
+     "kind": "set",
+     "changed_at_ms": 1797872520000,
+     "hidden": false,
+     "data": {
+      "session_id": "50000000000000000000000000000001",
+      "exercise_id": "e0000000000000000000000000000001",
+      "set_no": 1,
+      "weight_g": 50000,
+      "reps": 10,
+      "logged_at_ms": 1797872520000
+     }
+    }
+   ],
+   "session": null,
+   "gap_min": 120
+  },
+  {
+   "name": "1 ms before ends_at_ms it still runs, its rest long over",
+   "now_ms": 1797879719999,
+   "records": [
+    {
+     "id": "50000000000000000000000000000001",
+     "kind": "session",
+     "changed_at_ms": 1797872520000,
+     "hidden": false,
+     "data": {
+      "routine_id": "a0000000000000000000000000000001",
+      "variant": 1,
+      "started_at_ms": 1797872520000,
+      "day": "2026-12-21"
+     }
+    },
+    {
+     "id": "5e000000000000000000000000000001",
+     "kind": "set",
+     "changed_at_ms": 1797872520000,
+     "hidden": false,
+     "data": {
+      "session_id": "50000000000000000000000000000001",
+      "exercise_id": "e0000000000000000000000000000001",
+      "set_no": 1,
+      "weight_g": 50000,
+      "reps": 10,
+      "logged_at_ms": 1797872520000
+     }
+    }
+   ],
+   "session": {
+    "id": "50000000000000000000000000000001",
+    "twins": [],
+    "routine_id": "a0000000000000000000000000000001",
+    "variant": 1,
+    "started_at_ms": 1797872520000,
+    "ends_at_ms": 1797879720000,
+    "last_set": {
+     "id": "5e000000000000000000000000000001",
+     "exercise_id": "e0000000000000000000000000000001",
+     "logged_at_ms": 1797872520000
+    },
+    "rest": {
+     "set_id": "5e000000000000000000000000000001",
+     "ends_at_ms": 1797872610000,
+     "total_ms": 90000
+    },
+    "next": {
+     "exercise_id": "e0000000000000000000000000000001",
+     "set_no": 2
+    }
+   },
+   "gap_min": 120
+  },
+  {
+   "name": "a hidden last set: last set, rest and next fall back together",
+   "now_ms": 1797872630000,
+   "records": [
+    {
+     "id": "50000000000000000000000000000001",
+     "kind": "session",
+     "changed_at_ms": 1797872520000,
+     "hidden": false,
+     "data": {
+      "routine_id": "a0000000000000000000000000000001",
+      "variant": 1,
+      "started_at_ms": 1797872520000,
+      "day": "2026-12-21"
+     }
+    },
+    {
+     "id": "5e000000000000000000000000000001",
+     "kind": "set",
+     "changed_at_ms": 1797872520000,
+     "hidden": false,
+     "data": {
+      "session_id": "50000000000000000000000000000001",
+      "exercise_id": "e0000000000000000000000000000001",
+      "set_no": 1,
+      "weight_g": 50000,
+      "reps": 10,
+      "logged_at_ms": 1797872520000
+     }
+    },
+    {
+     "id": "5e000000000000000000000000000002",
+     "kind": "set",
+     "changed_at_ms": 1797872620000,
+     "hidden": true,
+     "data": {
+      "session_id": "50000000000000000000000000000001",
+      "exercise_id": "e0000000000000000000000000000001",
+      "set_no": 2,
+      "weight_g": 50000,
+      "reps": 10,
+      "logged_at_ms": 1797872620000
+     }
+    }
+   ],
+   "session": {
+    "id": "50000000000000000000000000000001",
+    "twins": [],
+    "routine_id": "a0000000000000000000000000000001",
+    "variant": 1,
+    "started_at_ms": 1797872520000,
+    "ends_at_ms": 1797879720000,
+    "last_set": {
+     "id": "5e000000000000000000000000000001",
+     "exercise_id": "e0000000000000000000000000000001",
+     "logged_at_ms": 1797872520000
+    },
+    "rest": {
+     "set_id": "5e000000000000000000000000000001",
+     "ends_at_ms": 1797872610000,
+     "total_ms": 90000
+    },
+    "next": {
+     "exercise_id": "e0000000000000000000000000000001",
+     "set_no": 2
+    }
+   },
+   "gap_min": 120
+  },
+  {
+   "name": "two sets in the same ms on two sessions: the higher id is last",
+   "now_ms": 1797872581000,
+   "records": [
+    {
+     "id": "50000000000000000000000000000001",
+     "kind": "session",
+     "changed_at_ms": 1797872520000,
+     "hidden": false,
+     "data": {
+      "routine_id": "a0000000000000000000000000000001",
+      "variant": 1,
+      "started_at_ms": 1797872520000,
+      "day": "2026-12-21"
+     }
+    },
+    {
+     "id": "5e000000000000000000000000000001",
+     "kind": "set",
+     "changed_at_ms": 1797872580000,
+     "hidden": false,
+     "data": {
+      "session_id": "50000000000000000000000000000001",
+      "exercise_id": "e0000000000000000000000000000001",
+      "set_no": 1,
+      "weight_g": 50000,
+      "reps": 10,
+      "logged_at_ms": 1797872580000
+     }
+    },
+    {
+     "id": "50000000000000000000000000000002",
+     "kind": "session",
+     "changed_at_ms": 1797872520500,
+     "hidden": false,
+     "data": {
+      "routine_id": "a0000000000000000000000000000001",
+      "variant": 1,
+      "started_at_ms": 1797872520500,
+      "day": "2026-12-21"
+     }
+    },
+    {
+     "id": "5e000000000000000000000000000002",
+     "kind": "set",
+     "changed_at_ms": 1797872580000,
+     "hidden": false,
+     "data": {
+      "session_id": "50000000000000000000000000000002",
+      "exercise_id": "e0000000000000000000000000000002",
+      "set_no": 1,
+      "weight_g": 50000,
+      "reps": 10,
+      "logged_at_ms": 1797872580000
+     }
+    }
+   ],
+   "session": {
+    "id": "50000000000000000000000000000001",
+    "twins": [
+     "50000000000000000000000000000002"
+    ],
+    "routine_id": "a0000000000000000000000000000001",
+    "variant": 1,
+    "started_at_ms": 1797872520000,
+    "ends_at_ms": 1797879780000,
+    "last_set": {
+     "id": "5e000000000000000000000000000002",
+     "exercise_id": "e0000000000000000000000000000002",
+     "logged_at_ms": 1797872580000
+    },
+    "rest": {
+     "set_id": "5e000000000000000000000000000002",
+     "ends_at_ms": 1797872700000,
+     "total_ms": 120000
+    },
+    "next": {
+     "exercise_id": "e0000000000000000000000000000002",
+     "set_no": 2
+    }
+   },
+   "gap_min": 120
+  },
+  {
+   "name": "a set 61 s ahead of now is ignored",
+   "now_ms": 1797872530000,
+   "records": [
+    {
+     "id": "50000000000000000000000000000001",
+     "kind": "session",
+     "changed_at_ms": 1797872520000,
+     "hidden": false,
+     "data": {
+      "routine_id": "a0000000000000000000000000000001",
+      "variant": 1,
+      "started_at_ms": 1797872520000,
+      "day": "2026-12-21"
+     }
+    },
+    {
+     "id": "5e000000000000000000000000000001",
+     "kind": "set",
+     "changed_at_ms": 1797872520000,
+     "hidden": false,
+     "data": {
+      "session_id": "50000000000000000000000000000001",
+      "exercise_id": "e0000000000000000000000000000001",
+      "set_no": 1,
+      "weight_g": 50000,
+      "reps": 10,
+      "logged_at_ms": 1797872520000
+     }
+    },
+    {
+     "id": "5e000000000000000000000000000002",
+     "kind": "set",
+     "changed_at_ms": 1797872591000,
+     "hidden": false,
+     "data": {
+      "session_id": "50000000000000000000000000000001",
+      "exercise_id": "e0000000000000000000000000000001",
+      "set_no": 2,
+      "weight_g": 50000,
+      "reps": 10,
+      "logged_at_ms": 1797872591000
+     }
+    }
+   ],
+   "session": {
+    "id": "50000000000000000000000000000001",
+    "twins": [],
+    "routine_id": "a0000000000000000000000000000001",
+    "variant": 1,
+    "started_at_ms": 1797872520000,
+    "ends_at_ms": 1797879720000,
+    "last_set": {
+     "id": "5e000000000000000000000000000001",
+     "exercise_id": "e0000000000000000000000000000001",
+     "logged_at_ms": 1797872520000
+    },
+    "rest": {
+     "set_id": "5e000000000000000000000000000001",
+     "ends_at_ms": 1797872610000,
+     "total_ms": 90000
+    },
+    "next": {
+     "exercise_id": "e0000000000000000000000000000001",
+     "set_no": 2
+    }
+   },
+   "gap_min": 120
+  },
+  {
+   "name": "a set 59 s ahead of now is taken",
+   "now_ms": 1797872530000,
+   "records": [
+    {
+     "id": "50000000000000000000000000000001",
+     "kind": "session",
+     "changed_at_ms": 1797872520000,
+     "hidden": false,
+     "data": {
+      "routine_id": "a0000000000000000000000000000001",
+      "variant": 1,
+      "started_at_ms": 1797872520000,
+      "day": "2026-12-21"
+     }
+    },
+    {
+     "id": "5e000000000000000000000000000001",
+     "kind": "set",
+     "changed_at_ms": 1797872520000,
+     "hidden": false,
+     "data": {
+      "session_id": "50000000000000000000000000000001",
+      "exercise_id": "e0000000000000000000000000000001",
+      "set_no": 1,
+      "weight_g": 50000,
+      "reps": 10,
+      "logged_at_ms": 1797872520000
+     }
+    },
+    {
+     "id": "5e000000000000000000000000000002",
+     "kind": "set",
+     "changed_at_ms": 1797872589000,
+     "hidden": false,
+     "data": {
+      "session_id": "50000000000000000000000000000001",
+      "exercise_id": "e0000000000000000000000000000001",
+      "set_no": 2,
+      "weight_g": 50000,
+      "reps": 10,
+      "logged_at_ms": 1797872589000
+     }
+    }
+   ],
+   "session": {
+    "id": "50000000000000000000000000000001",
+    "twins": [],
+    "routine_id": "a0000000000000000000000000000001",
+    "variant": 1,
+    "started_at_ms": 1797872520000,
+    "ends_at_ms": 1797879789000,
+    "last_set": {
+     "id": "5e000000000000000000000000000002",
+     "exercise_id": "e0000000000000000000000000000001",
+     "logged_at_ms": 1797872589000
+    },
+    "rest": {
+     "set_id": "5e000000000000000000000000000002",
+     "ends_at_ms": 1797872679000,
+     "total_ms": 90000
+    },
+    "next": {
+     "exercise_id": "e0000000000000000000000000000001",
+     "set_no": 3
+    }
+   },
+   "gap_min": 120
+  },
+  {
+   "name": "legacy rest from the last set's own session, a twin",
+   "now_ms": 1797872560000,
+   "records": [
+    {
+     "id": "50000000000000000000000000000001",
+     "kind": "session",
+     "changed_at_ms": 1797872520000,
+     "hidden": false,
+     "data": {
+      "routine_id": "a0000000000000000000000000000001",
+      "variant": 1,
+      "started_at_ms": 1797872520000,
+      "day": "2026-12-21"
+     }
+    },
+    {
+     "id": "5e000000000000000000000000000001",
+     "kind": "set",
+     "changed_at_ms": 1797872520000,
+     "hidden": false,
+     "data": {
+      "session_id": "50000000000000000000000000000001",
+      "exercise_id": "e0000000000000000000000000000001",
+      "set_no": 1,
+      "weight_g": 50000,
+      "reps": 10,
+      "logged_at_ms": 1797872520000
+     }
+    },
+    {
+     "id": "50000000000000000000000000000002",
+     "kind": "session",
+     "changed_at_ms": 1797872521000,
+     "hidden": false,
+     "data": {
+      "routine_id": "a0000000000000000000000000000001",
+      "variant": 1,
+      "started_at_ms": 1797872521000,
+      "day": "2026-12-21",
+      "rest": {
+       "set_id": "5e000000000000000000000000000002",
+       "ends_at_ms": 1797872720000
+      }
+     }
+    },
+    {
+     "id": "5e000000000000000000000000000002",
+     "kind": "set",
+     "changed_at_ms": 1797872550000,
+     "hidden": false,
+     "data": {
+      "session_id": "50000000000000000000000000000002",
+      "exercise_id": "e0000000000000000000000000000001",
+      "set_no": 1,
+      "weight_g": 50000,
+      "reps": 10,
+      "logged_at_ms": 1797872550000
+     }
+    }
+   ],
+   "session": {
+    "id": "50000000000000000000000000000001",
+    "twins": [
+     "50000000000000000000000000000002"
+    ],
+    "routine_id": "a0000000000000000000000000000001",
+    "variant": 1,
+    "started_at_ms": 1797872520000,
+    "ends_at_ms": 1797879750000,
+    "last_set": {
+     "id": "5e000000000000000000000000000002",
+     "exercise_id": "e0000000000000000000000000000001",
+     "logged_at_ms": 1797872550000
+    },
+    "rest": {
+     "set_id": "5e000000000000000000000000000002",
+     "ends_at_ms": 1797872720000,
+     "total_ms": 170000
+    },
+    "next": {
+     "exercise_id": "e0000000000000000000000000000001",
+     "set_no": 3
+    }
+   },
+   "gap_min": 120
+  },
+  {
+   "name": "a rest change moves the rest",
+   "now_ms": 1797872530000,
+   "records": [
+    {
+     "id": "50000000000000000000000000000001",
+     "kind": "session",
+     "changed_at_ms": 1797872520000,
+     "hidden": false,
+     "data": {
+      "routine_id": "a0000000000000000000000000000001",
+      "variant": 1,
+      "started_at_ms": 1797872520000,
+      "day": "2026-12-21"
+     }
+    },
+    {
+     "id": "5e000000000000000000000000000001",
+     "kind": "set",
+     "changed_at_ms": 1797872520000,
+     "hidden": false,
+     "data": {
+      "session_id": "50000000000000000000000000000001",
+      "exercise_id": "e0000000000000000000000000000001",
+      "set_no": 1,
+      "weight_g": 50000,
+      "reps": 10,
+      "logged_at_ms": 1797872520000
+     }
+    },
+    {
+     "id": "c0000000000000000000000000000001",
+     "kind": "rest_change",
+     "changed_at_ms": 1797872520001,
+     "hidden": false,
+     "data": {
+      "session_id": "50000000000000000000000000000001",
+      "set_id": "5e000000000000000000000000000001",
+      "add_ms": 60000
+     }
+    }
+   ],
+   "session": {
+    "id": "50000000000000000000000000000001",
+    "twins": [],
+    "routine_id": "a0000000000000000000000000000001",
+    "variant": 1,
+    "started_at_ms": 1797872520000,
+    "ends_at_ms": 1797879720000,
+    "last_set": {
+     "id": "5e000000000000000000000000000001",
+     "exercise_id": "e0000000000000000000000000000001",
+     "logged_at_ms": 1797872520000
+    },
+    "rest": {
+     "set_id": "5e000000000000000000000000000001",
+     "ends_at_ms": 1797872670000,
+     "total_ms": 150000
+    },
+    "next": {
+     "exercise_id": "e0000000000000000000000000000001",
+     "set_no": 2
+    }
+   },
+   "gap_min": 120
+  },
+  {
+   "name": "more than 8 twins: the 8 most recently started are kept",
+   "now_ms": 1797872590000,
+   "records": [
+    {
+     "id": "50000000000000000000000000000001",
+     "kind": "session",
+     "changed_at_ms": 1797872520000,
+     "hidden": false,
+     "data": {
+      "routine_id": "a0000000000000000000000000000001",
+      "variant": 1,
+      "started_at_ms": 1797872520000,
+      "day": "2026-12-21"
+     }
+    },
+    {
+     "id": "5e000000000000000000000000000001",
+     "kind": "set",
+     "changed_at_ms": 1797872580000,
+     "hidden": false,
+     "data": {
+      "session_id": "50000000000000000000000000000001",
+      "exercise_id": "e0000000000000000000000000000001",
+      "set_no": 1,
+      "weight_g": 50000,
+      "reps": 10,
+      "logged_at_ms": 1797872580000
+     }
+    },
+    {
+     "id": "50000000000000000000000000000002",
+     "kind": "session",
+     "changed_at_ms": 1797872521000,
+     "hidden": false,
+     "data": {
+      "routine_id": "a0000000000000000000000000000001",
+      "variant": 1,
+      "started_at_ms": 1797872521000,
+      "day": "2026-12-21"
+     }
+    },
+    {
+     "id": "5e000000000000000000000000000002",
+     "kind": "set",
+     "changed_at_ms": 1797872581000,
+     "hidden": false,
+     "data": {
+      "session_id": "50000000000000000000000000000002",
+      "exercise_id": "e0000000000000000000000000000001",
+      "set_no": 1,
+      "weight_g": 50000,
+      "reps": 10,
+      "logged_at_ms": 1797872581000
+     }
+    },
+    {
+     "id": "50000000000000000000000000000003",
+     "kind": "session",
+     "changed_at_ms": 1797872522000,
+     "hidden": false,
+     "data": {
+      "routine_id": "a0000000000000000000000000000001",
+      "variant": 1,
+      "started_at_ms": 1797872522000,
+      "day": "2026-12-21"
+     }
+    },
+    {
+     "id": "5e000000000000000000000000000003",
+     "kind": "set",
+     "changed_at_ms": 1797872582000,
+     "hidden": false,
+     "data": {
+      "session_id": "50000000000000000000000000000003",
+      "exercise_id": "e0000000000000000000000000000001",
+      "set_no": 1,
+      "weight_g": 50000,
+      "reps": 10,
+      "logged_at_ms": 1797872582000
+     }
+    },
+    {
+     "id": "50000000000000000000000000000004",
+     "kind": "session",
+     "changed_at_ms": 1797872523000,
+     "hidden": false,
+     "data": {
+      "routine_id": "a0000000000000000000000000000001",
+      "variant": 1,
+      "started_at_ms": 1797872523000,
+      "day": "2026-12-21"
+     }
+    },
+    {
+     "id": "5e000000000000000000000000000004",
+     "kind": "set",
+     "changed_at_ms": 1797872583000,
+     "hidden": false,
+     "data": {
+      "session_id": "50000000000000000000000000000004",
+      "exercise_id": "e0000000000000000000000000000001",
+      "set_no": 1,
+      "weight_g": 50000,
+      "reps": 10,
+      "logged_at_ms": 1797872583000
+     }
+    },
+    {
+     "id": "50000000000000000000000000000005",
+     "kind": "session",
+     "changed_at_ms": 1797872524000,
+     "hidden": false,
+     "data": {
+      "routine_id": "a0000000000000000000000000000001",
+      "variant": 1,
+      "started_at_ms": 1797872524000,
+      "day": "2026-12-21"
+     }
+    },
+    {
+     "id": "5e000000000000000000000000000005",
+     "kind": "set",
+     "changed_at_ms": 1797872584000,
+     "hidden": false,
+     "data": {
+      "session_id": "50000000000000000000000000000005",
+      "exercise_id": "e0000000000000000000000000000001",
+      "set_no": 1,
+      "weight_g": 50000,
+      "reps": 10,
+      "logged_at_ms": 1797872584000
+     }
+    },
+    {
+     "id": "50000000000000000000000000000006",
+     "kind": "session",
+     "changed_at_ms": 1797872525000,
+     "hidden": false,
+     "data": {
+      "routine_id": "a0000000000000000000000000000001",
+      "variant": 1,
+      "started_at_ms": 1797872525000,
+      "day": "2026-12-21"
+     }
+    },
+    {
+     "id": "5e000000000000000000000000000006",
+     "kind": "set",
+     "changed_at_ms": 1797872585000,
+     "hidden": false,
+     "data": {
+      "session_id": "50000000000000000000000000000006",
+      "exercise_id": "e0000000000000000000000000000001",
+      "set_no": 1,
+      "weight_g": 50000,
+      "reps": 10,
+      "logged_at_ms": 1797872585000
+     }
+    },
+    {
+     "id": "50000000000000000000000000000007",
+     "kind": "session",
+     "changed_at_ms": 1797872526000,
+     "hidden": false,
+     "data": {
+      "routine_id": "a0000000000000000000000000000001",
+      "variant": 1,
+      "started_at_ms": 1797872526000,
+      "day": "2026-12-21"
+     }
+    },
+    {
+     "id": "5e000000000000000000000000000007",
+     "kind": "set",
+     "changed_at_ms": 1797872586000,
+     "hidden": false,
+     "data": {
+      "session_id": "50000000000000000000000000000007",
+      "exercise_id": "e0000000000000000000000000000001",
+      "set_no": 1,
+      "weight_g": 50000,
+      "reps": 10,
+      "logged_at_ms": 1797872586000
+     }
+    },
+    {
+     "id": "50000000000000000000000000000008",
+     "kind": "session",
+     "changed_at_ms": 1797872527000,
+     "hidden": false,
+     "data": {
+      "routine_id": "a0000000000000000000000000000001",
+      "variant": 1,
+      "started_at_ms": 1797872527000,
+      "day": "2026-12-21"
+     }
+    },
+    {
+     "id": "5e000000000000000000000000000008",
+     "kind": "set",
+     "changed_at_ms": 1797872587000,
+     "hidden": false,
+     "data": {
+      "session_id": "50000000000000000000000000000008",
+      "exercise_id": "e0000000000000000000000000000001",
+      "set_no": 1,
+      "weight_g": 50000,
+      "reps": 10,
+      "logged_at_ms": 1797872587000
+     }
+    },
+    {
+     "id": "50000000000000000000000000000009",
+     "kind": "session",
+     "changed_at_ms": 1797872528000,
+     "hidden": false,
+     "data": {
+      "routine_id": "a0000000000000000000000000000001",
+      "variant": 1,
+      "started_at_ms": 1797872528000,
+      "day": "2026-12-21"
+     }
+    },
+    {
+     "id": "5e000000000000000000000000000009",
+     "kind": "set",
+     "changed_at_ms": 1797872588000,
+     "hidden": false,
+     "data": {
+      "session_id": "50000000000000000000000000000009",
+      "exercise_id": "e0000000000000000000000000000001",
+      "set_no": 1,
+      "weight_g": 50000,
+      "reps": 10,
+      "logged_at_ms": 1797872588000
+     }
+    },
+    {
+     "id": "5000000000000000000000000000000a",
+     "kind": "session",
+     "changed_at_ms": 1797872529000,
+     "hidden": false,
+     "data": {
+      "routine_id": "a0000000000000000000000000000001",
+      "variant": 1,
+      "started_at_ms": 1797872529000,
+      "day": "2026-12-21"
+     }
+    },
+    {
+     "id": "5e00000000000000000000000000000a",
+     "kind": "set",
+     "changed_at_ms": 1797872589000,
+     "hidden": false,
+     "data": {
+      "session_id": "5000000000000000000000000000000a",
+      "exercise_id": "e0000000000000000000000000000001",
+      "set_no": 1,
+      "weight_g": 50000,
+      "reps": 10,
+      "logged_at_ms": 1797872589000
+     }
+    }
+   ],
+   "session": {
+    "id": "50000000000000000000000000000001",
+    "twins": [
+     "50000000000000000000000000000003",
+     "50000000000000000000000000000004",
+     "50000000000000000000000000000005",
+     "50000000000000000000000000000006",
+     "50000000000000000000000000000007",
+     "50000000000000000000000000000008",
+     "50000000000000000000000000000009",
+     "5000000000000000000000000000000a"
+    ],
+    "routine_id": "a0000000000000000000000000000001",
+    "variant": 1,
+    "started_at_ms": 1797872520000,
+    "ends_at_ms": 1797879789000,
+    "last_set": {
+     "id": "5e00000000000000000000000000000a",
+     "exercise_id": "e0000000000000000000000000000001",
+     "logged_at_ms": 1797872589000
+    },
+    "rest": {
+     "set_id": "5e00000000000000000000000000000a",
+     "ends_at_ms": 1797872679000,
+     "total_ms": 90000
+    },
+    "next": {
+     "exercise_id": "e0000000000000000000000000000003",
+     "set_no": 1
+    }
+   },
+   "gap_min": 120
+  }
+ ],
+ "end_cases": [
+  {
+   "name": "no change",
+   "rest_s": 90,
+   "sets": [
+    {
+     "id": "5e000000000000000000000000000001",
+     "logged_at_ms": 1797872520000,
+     "hidden": false
+    }
+   ],
+   "legacy": null,
+   "changes": [],
+   "end_ms": 1797872610000
+  },
+  {
+   "name": "one change",
+   "rest_s": 90,
+   "sets": [
+    {
+     "id": "5e000000000000000000000000000001",
+     "logged_at_ms": 1797872520000,
+     "hidden": false
+    }
+   ],
+   "legacy": null,
+   "changes": [
+    {
+     "id": "c0000000000000000000000000000001",
+     "changed_at_ms": 1797872520001,
+     "session_id": "50000000000000000000000000000001",
+     "set_id": "5e000000000000000000000000000001",
+     "add_ms": 60000,
+     "hidden": false
+    }
+   ],
+   "end_ms": 1797872670000
+  },
+  {
+   "name": "two changes from two writers",
+   "rest_s": 90,
+   "sets": [
+    {
+     "id": "5e000000000000000000000000000001",
+     "logged_at_ms": 1797872520000,
+     "hidden": false
+    }
+   ],
+   "legacy": null,
+   "changes": [
+    {
+     "id": "c0000000000000000000000000000001",
+     "changed_at_ms": 1797872520001,
+     "session_id": "50000000000000000000000000000001",
+     "set_id": "5e000000000000000000000000000001",
+     "add_ms": 60000,
+     "hidden": false
+    },
+    {
+     "id": "c0000000000000000000000000000002",
+     "changed_at_ms": 1797872520002,
+     "session_id": "50000000000000000000000000000001",
+     "set_id": "5e000000000000000000000000000001",
+     "add_ms": 60000,
+     "hidden": false
+    }
+   ],
+   "end_ms": 1797872730000
+  },
+  {
+   "name": "a change for an older set counts for nothing",
+   "rest_s": 90,
+   "sets": [
+    {
+     "id": "5e000000000000000000000000000001",
+     "logged_at_ms": 1797872520000,
+     "hidden": false
+    },
+    {
+     "id": "5e000000000000000000000000000002",
+     "logged_at_ms": 1797872550000,
+     "hidden": false
+    }
+   ],
+   "legacy": null,
+   "changes": [
+    {
+     "id": "c0000000000000000000000000000001",
+     "changed_at_ms": 1797872520001,
+     "session_id": "50000000000000000000000000000001",
+     "set_id": "5e000000000000000000000000000001",
+     "add_ms": 60000,
+     "hidden": false
+    }
+   ],
+   "end_ms": 1797872640000
+  },
+  {
+   "name": "a change naming another session still counts",
+   "rest_s": 90,
+   "sets": [
+    {
+     "id": "5e000000000000000000000000000001",
+     "logged_at_ms": 1797872520000,
+     "hidden": false
+    }
+   ],
+   "legacy": null,
+   "changes": [
+    {
+     "id": "c0000000000000000000000000000001",
+     "changed_at_ms": 1797872520001,
+     "session_id": "50000000000000000000000000000009",
+     "set_id": "5e000000000000000000000000000001",
+     "add_ms": 60000,
+     "hidden": false
+    }
+   ],
+   "end_ms": 1797872670000
+  },
+  {
+   "name": "a hidden change counts for nothing",
+   "rest_s": 90,
+   "sets": [
+    {
+     "id": "5e000000000000000000000000000001",
+     "logged_at_ms": 1797872520000,
+     "hidden": false
+    }
+   ],
+   "legacy": null,
+   "changes": [
+    {
+     "id": "c0000000000000000000000000000001",
+     "changed_at_ms": 1797872520001,
+     "session_id": "50000000000000000000000000000001",
+     "set_id": "5e000000000000000000000000000001",
+     "add_ms": 60000,
+     "hidden": true
+    }
+   ],
+   "end_ms": 1797872610000
+  },
+  {
+   "name": "one id in two versions, the newer hidden",
+   "rest_s": 90,
+   "sets": [
+    {
+     "id": "5e000000000000000000000000000001",
+     "logged_at_ms": 1797872520000,
+     "hidden": false
+    }
+   ],
+   "legacy": null,
+   "changes": [
+    {
+     "id": "c0000000000000000000000000000001",
+     "changed_at_ms": 1797872520001,
+     "session_id": "50000000000000000000000000000001",
+     "set_id": "5e000000000000000000000000000001",
+     "add_ms": 60000,
+     "hidden": false
+    },
+    {
+     "id": "c0000000000000000000000000000001",
+     "changed_at_ms": 1797872520002,
+     "session_id": "50000000000000000000000000000001",
+     "set_id": "5e000000000000000000000000000001",
+     "add_ms": 60000,
+     "hidden": true
+    }
+   ],
+   "end_ms": 1797872610000
+  },
+  {
+   "name": "one id in two versions, the newer shown, counts once",
+   "rest_s": 90,
+   "sets": [
+    {
+     "id": "5e000000000000000000000000000001",
+     "logged_at_ms": 1797872520000,
+     "hidden": false
+    }
+   ],
+   "legacy": null,
+   "changes": [
+    {
+     "id": "c0000000000000000000000000000001",
+     "changed_at_ms": 1797872520001,
+     "session_id": "50000000000000000000000000000001",
+     "set_id": "5e000000000000000000000000000001",
+     "add_ms": 60000,
+     "hidden": true
+    },
+    {
+     "id": "c0000000000000000000000000000001",
+     "changed_at_ms": 1797872520002,
+     "session_id": "50000000000000000000000000000001",
+     "set_id": "5e000000000000000000000000000001",
+     "add_ms": 60000,
+     "hidden": false
+    }
+   ],
+   "end_ms": 1797872670000
+  },
+  {
+   "name": "legacy above the sum wins",
+   "rest_s": 90,
+   "sets": [
+    {
+     "id": "5e000000000000000000000000000001",
+     "logged_at_ms": 1797872520000,
+     "hidden": false
+    }
+   ],
+   "legacy": {
+    "set_id": "5e000000000000000000000000000001",
+    "ends_at_ms": 1797872820000
+   },
+   "changes": [
+    {
+     "id": "c0000000000000000000000000000001",
+     "changed_at_ms": 1797872520001,
+     "session_id": "50000000000000000000000000000001",
+     "set_id": "5e000000000000000000000000000001",
+     "add_ms": 60000,
+     "hidden": false
+    }
+   ],
+   "end_ms": 1797872820000
+  },
+  {
+   "name": "legacy equal to the sum",
+   "rest_s": 90,
+   "sets": [
+    {
+     "id": "5e000000000000000000000000000001",
+     "logged_at_ms": 1797872520000,
+     "hidden": false
+    }
+   ],
+   "legacy": {
+    "set_id": "5e000000000000000000000000000001",
+    "ends_at_ms": 1797872670000
+   },
+   "changes": [
+    {
+     "id": "c0000000000000000000000000000001",
+     "changed_at_ms": 1797872520001,
+     "session_id": "50000000000000000000000000000001",
+     "set_id": "5e000000000000000000000000000001",
+     "add_ms": 60000,
+     "hidden": false
+    }
+   ],
+   "end_ms": 1797872670000
+  },
+  {
+   "name": "legacy below the sum loses",
+   "rest_s": 90,
+   "sets": [
+    {
+     "id": "5e000000000000000000000000000001",
+     "logged_at_ms": 1797872520000,
+     "hidden": false
+    }
+   ],
+   "legacy": {
+    "set_id": "5e000000000000000000000000000001",
+    "ends_at_ms": 1797872620000
+   },
+   "changes": [
+    {
+     "id": "c0000000000000000000000000000001",
+     "changed_at_ms": 1797872520001,
+     "session_id": "50000000000000000000000000000001",
+     "set_id": "5e000000000000000000000000000001",
+     "add_ms": 60000,
+     "hidden": false
+    },
+    {
+     "id": "c0000000000000000000000000000002",
+     "changed_at_ms": 1797872520002,
+     "session_id": "50000000000000000000000000000001",
+     "set_id": "5e000000000000000000000000000001",
+     "add_ms": 60000,
+     "hidden": false
+    }
+   ],
+   "end_ms": 1797872730000
+  },
+  {
+   "name": "legacy naming an older set is not read",
+   "rest_s": 90,
+   "sets": [
+    {
+     "id": "5e000000000000000000000000000001",
+     "logged_at_ms": 1797872520000,
+     "hidden": false
+    },
+    {
+     "id": "5e000000000000000000000000000002",
+     "logged_at_ms": 1797872550000,
+     "hidden": false
+    }
+   ],
+   "legacy": {
+    "set_id": "5e000000000000000000000000000001",
+    "ends_at_ms": 1797873420000
+   },
+   "changes": [],
+   "end_ms": 1797872640000
+  },
+  {
+   "name": "rest 0 plus one change shows a rest",
+   "rest_s": 0,
+   "sets": [
+    {
+     "id": "5e000000000000000000000000000001",
+     "logged_at_ms": 1797872520000,
+     "hidden": false
+    }
+   ],
+   "legacy": null,
+   "changes": [
+    {
+     "id": "c0000000000000000000000000000001",
+     "changed_at_ms": 1797872520001,
+     "session_id": "50000000000000000000000000000001",
+     "set_id": "5e000000000000000000000000000001",
+     "add_ms": 60000,
+     "hidden": false
+    }
+   ],
+   "end_ms": 1797872580000
+  },
+  {
+   "name": "rest 0 and no change: no rest",
+   "rest_s": 0,
+   "sets": [
+    {
+     "id": "5e000000000000000000000000000001",
+     "logged_at_ms": 1797872520000,
+     "hidden": false
+    }
+   ],
+   "legacy": null,
+   "changes": [],
+   "end_ms": null
+  },
+  {
+   "name": "the last set hidden: the previous set's rest, with its own change",
+   "rest_s": 90,
+   "sets": [
+    {
+     "id": "5e000000000000000000000000000001",
+     "logged_at_ms": 1797872520000,
+     "hidden": false
+    },
+    {
+     "id": "5e000000000000000000000000000002",
+     "logged_at_ms": 1797872550000,
+     "hidden": true
+    }
+   ],
+   "legacy": null,
+   "changes": [
+    {
+     "id": "c0000000000000000000000000000001",
+     "changed_at_ms": 1797872520001,
+     "session_id": "50000000000000000000000000000001",
+     "set_id": "5e000000000000000000000000000001",
+     "add_ms": 60000,
+     "hidden": false
+    },
+    {
+     "id": "c0000000000000000000000000000002",
+     "changed_at_ms": 1797872520002,
+     "session_id": "50000000000000000000000000000001",
+     "set_id": "5e000000000000000000000000000002",
+     "add_ms": 60000,
+     "hidden": false
+    }
+   ],
+   "end_ms": 1797872670000
+  }
+ ],
+ "order_cases": [
+  {
+   "name": "the same ms: the higher id is last",
+   "sets": [
+    {
+     "id": "5e000000000000000000000000000002",
+     "logged_at_ms": 1797872520000
+    },
+    {
+     "id": "5e000000000000000000000000000001",
+     "logged_at_ms": 1797872520000
+    }
+   ],
+   "last_id": "5e000000000000000000000000000002"
+  },
+  {
+   "name": "different times: the later is last whatever the ids",
+   "sets": [
+    {
+     "id": "5e000000000000000000000000000002",
+     "logged_at_ms": 1797872520000
+    },
+    {
+     "id": "5e000000000000000000000000000001",
+     "logged_at_ms": 1797872520001
+    }
+   ],
+   "last_id": "5e000000000000000000000000000001"
+  }
+ ],
+ "next_cases": [
+  {
+   "name": "the same exercise while it has sets left",
+   "rows": [
+    {
+     "exercise_id": "e0000000000000000000000000000001",
+     "done": 3,
+     "sets": 3,
+     "hidden": false
+    },
+    {
+     "exercise_id": "e0000000000000000000000000000002",
+     "done": 1,
+     "sets": 3,
+     "hidden": false
+    }
+   ],
+   "last_exercise_id": "e0000000000000000000000000000002",
+   "next": "e0000000000000000000000000000002"
+  },
+  {
+   "name": "done: the first open row",
+   "rows": [
+    {
+     "exercise_id": "e0000000000000000000000000000001",
+     "done": 1,
+     "sets": 3,
+     "hidden": false
+    },
+    {
+     "exercise_id": "e0000000000000000000000000000002",
+     "done": 3,
+     "sets": 3,
+     "hidden": false
+    },
+    {
+     "exercise_id": "e0000000000000000000000000000003",
+     "done": 0,
+     "sets": 2,
+     "hidden": false
+    }
+   ],
+   "last_exercise_id": "e0000000000000000000000000000002",
+   "next": "e0000000000000000000000000000001"
+  },
+  {
+   "name": "the first open row hidden: the next open one",
+   "rows": [
+    {
+     "exercise_id": "e0000000000000000000000000000001",
+     "done": 0,
+     "sets": 3,
+     "hidden": true
+    },
+    {
+     "exercise_id": "e0000000000000000000000000000002",
+     "done": 2,
+     "sets": 2,
+     "hidden": false
+    },
+    {
+     "exercise_id": "e0000000000000000000000000000003",
+     "done": 0,
+     "sets": 2,
+     "hidden": false
+    }
+   ],
+   "last_exercise_id": "e0000000000000000000000000000002",
+   "next": "e0000000000000000000000000000003"
+  },
+  {
+   "name": "the last exercise not in the rows: the first open row",
+   "rows": [
+    {
+     "exercise_id": "e0000000000000000000000000000001",
+     "done": 3,
+     "sets": 3,
+     "hidden": false
+    },
+    {
+     "exercise_id": "e0000000000000000000000000000002",
+     "done": 0,
+     "sets": 2,
+     "hidden": false
+    }
+   ],
+   "last_exercise_id": "e0000000000000000000000000000004",
+   "next": "e0000000000000000000000000000002"
+  },
+  {
+   "name": "the last exercise hidden: the first open row",
+   "rows": [
+    {
+     "exercise_id": "e0000000000000000000000000000001",
+     "done": 0,
+     "sets": 3,
+     "hidden": false
+    },
+    {
+     "exercise_id": "e0000000000000000000000000000002",
+     "done": 1,
+     "sets": 2,
+     "hidden": true
+    }
+   ],
+   "last_exercise_id": "e0000000000000000000000000000002",
+   "next": "e0000000000000000000000000000001"
+  },
+  {
+   "name": "none open",
+   "rows": [
+    {
+     "exercise_id": "e0000000000000000000000000000001",
+     "done": 3,
+     "sets": 3,
+     "hidden": false
+    },
+    {
+     "exercise_id": "e0000000000000000000000000000002",
+     "done": 2,
+     "sets": 2,
+     "hidden": false
+    }
+   ],
+   "last_exercise_id": "e0000000000000000000000000000002",
+   "next": null
+  }
+ ],
+ "twin_cases": [
+  {
+   "name": "two sessions of one routine 2 s apart: one group, the earlier canonical",
+   "now_ms": 1797872580000,
+   "sessions": [
+    {
+     "id": "50000000000000000000000000000001",
+     "routine_id": "a0000000000000000000000000000001",
+     "started_at_ms": 1797872520000,
+     "last_set_ms": 1797872530000
+    },
+    {
+     "id": "50000000000000000000000000000002",
+     "routine_id": "a0000000000000000000000000000001",
+     "started_at_ms": 1797872522000,
+     "last_set_ms": 1797872570000
+    }
+   ],
+   "canonical_id": "50000000000000000000000000000001",
+   "twins": [
+    "50000000000000000000000000000002"
+   ],
+   "gap_min": 120
+  },
+  {
+   "name": "the same start: the lower id is canonical",
+   "now_ms": 1797872580000,
+   "sessions": [
+    {
+     "id": "50000000000000000000000000000002",
+     "routine_id": "a0000000000000000000000000000001",
+     "started_at_ms": 1797872520000,
+     "last_set_ms": 1797872530000
+    },
+    {
+     "id": "50000000000000000000000000000001",
+     "routine_id": "a0000000000000000000000000000001",
+     "started_at_ms": 1797872520000,
+     "last_set_ms": 1797872570000
+    }
+   ],
+   "canonical_id": "50000000000000000000000000000001",
+   "twins": [
+    "50000000000000000000000000000002"
+   ],
+   "gap_min": 120
+  },
+  {
+   "name": "apart by more than the gap: no twins",
+   "now_ms": 1797879790000,
+   "sessions": [
+    {
+     "id": "50000000000000000000000000000001",
+     "routine_id": "a0000000000000000000000000000001",
+     "started_at_ms": 1797872520000,
+     "last_set_ms": 1797872530000
+    },
+    {
+     "id": "50000000000000000000000000000002",
+     "routine_id": "a0000000000000000000000000000001",
+     "started_at_ms": 1797879740000,
+     "last_set_ms": 1797879780000
+    }
+   ],
+   "canonical_id": "50000000000000000000000000000002",
+   "twins": [],
+   "gap_min": 120
+  },
+  {
+   "name": "different routines: no twins",
+   "now_ms": 1797872580000,
+   "sessions": [
+    {
+     "id": "50000000000000000000000000000001",
+     "routine_id": "a0000000000000000000000000000001",
+     "started_at_ms": 1797872520000,
+     "last_set_ms": 1797872530000
+    },
+    {
+     "id": "50000000000000000000000000000002",
+     "routine_id": "a0000000000000000000000000000002",
+     "started_at_ms": 1797872522000,
+     "last_set_ms": 1797872570000
+    }
+   ],
+   "canonical_id": "50000000000000000000000000000002",
+   "twins": [],
+   "gap_min": 120
+  },
+  {
+   "name": "two routineless sessions are twins",
+   "now_ms": 1797872580000,
+   "sessions": [
+    {
+     "id": "50000000000000000000000000000001",
+     "routine_id": null,
+     "started_at_ms": 1797872520000,
+     "last_set_ms": 1797872530000
+    },
+    {
+     "id": "50000000000000000000000000000002",
+     "routine_id": null,
+     "started_at_ms": 1797872522000,
+     "last_set_ms": 1797872570000
+    }
+   ],
+   "canonical_id": "50000000000000000000000000000001",
+   "twins": [
+    "50000000000000000000000000000002"
+   ],
+   "gap_min": 120
+  }
+ ],
+ "join_cases": [
+  {
+   "name": "the live session's routine: joins the canonical session",
+   "live": {
+    "id": "50000000000000000000000000000001",
+    "routine_id": "a0000000000000000000000000000001"
+   },
+   "running_of_routine": "50000000000000000000000000000002",
+   "routine_id": "a0000000000000000000000000000001",
+   "joins": "50000000000000000000000000000001"
+  },
+  {
+   "name": "another routine with its own running session: joins that",
+   "live": {
+    "id": "50000000000000000000000000000001",
+    "routine_id": "a0000000000000000000000000000001"
+   },
+   "running_of_routine": "50000000000000000000000000000003",
+   "routine_id": "a0000000000000000000000000000002",
+   "joins": "50000000000000000000000000000003"
+  },
+  {
+   "name": "another routine without: a new session",
+   "live": {
+    "id": "50000000000000000000000000000001",
+    "routine_id": "a0000000000000000000000000000001"
+   },
+   "running_of_routine": null,
+   "routine_id": "a0000000000000000000000000000002",
+   "joins": null
+  },
+  {
+   "name": "routineless with a routineless live session: joins it",
+   "live": {
+    "id": "50000000000000000000000000000001",
+    "routine_id": null
+   },
+   "running_of_routine": null,
+   "routine_id": null,
+   "joins": "50000000000000000000000000000001"
+  },
+  {
+   "name": "routineless while a routine runs: a new session",
+   "live": {
+    "id": "50000000000000000000000000000001",
+    "routine_id": "a0000000000000000000000000000001"
+   },
+   "running_of_routine": null,
+   "routine_id": null,
+   "joins": null
+  },
+  {
+   "name": "no live session: the routine's own running session",
+   "live": null,
+   "running_of_routine": "50000000000000000000000000000002",
+   "routine_id": "a0000000000000000000000000000001",
+   "joins": "50000000000000000000000000000002"
+  }
+ ],
+ "readout_cases": [
+  {
+   "name": "61 000 ms left",
+   "end_ms": 1797872610000,
+   "total_s": 90,
+   "now_ms": 1797872549000,
+   "shown": true,
+   "over": false,
+   "seconds": 61,
+   "permille": 322
+  },
+  {
+   "name": "60 001 ms left",
+   "end_ms": 1797872610000,
+   "total_s": 90,
+   "now_ms": 1797872549999,
+   "shown": true,
+   "over": false,
+   "seconds": 61,
+   "permille": 333
+  },
+  {
+   "name": "1 ms left",
+   "end_ms": 1797872610000,
+   "total_s": 90,
+   "now_ms": 1797872609999,
+   "shown": true,
+   "over": false,
+   "seconds": 1,
+   "permille": 999
+  },
+  {
+   "name": "at the end",
+   "end_ms": 1797872610000,
+   "total_s": 90,
+   "now_ms": 1797872610000,
+   "shown": true,
+   "over": true,
+   "seconds": 0,
+   "permille": 1000
+  },
+  {
+   "name": "999 ms over",
+   "end_ms": 1797872610000,
+   "total_s": 90,
+   "now_ms": 1797872610999,
+   "shown": true,
+   "over": true,
+   "seconds": 0,
+   "permille": 1000
+  },
+  {
+   "name": "1 000 ms over",
+   "end_ms": 1797872610000,
+   "total_s": 90,
+   "now_ms": 1797872611000,
+   "shown": true,
+   "over": true,
+   "seconds": 1,
+   "permille": 1000
+  },
+  {
+   "name": "599 999 ms over: still shown",
+   "end_ms": 1797872610000,
+   "total_s": 90,
+   "now_ms": 1797873209999,
+   "shown": true,
+   "over": true,
+   "seconds": 599,
+   "permille": 1000
+  },
+  {
+   "name": "600 000 ms over: gone",
+   "end_ms": 1797872610000,
+   "total_s": 90,
+   "now_ms": 1797873210000,
+   "shown": false,
+   "over": false,
+   "seconds": 0,
+   "permille": 0
+  }
+ ]
+}
