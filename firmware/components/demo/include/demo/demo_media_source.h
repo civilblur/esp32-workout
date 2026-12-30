@@ -5,6 +5,7 @@
 #include <cstddef>
 #include <cstdint>
 #include <memory>
+#include <string>
 
 #include "media/port/media_source.h"
 #include "shared/port/scheduler.h"
@@ -20,6 +21,8 @@ class DemoMediaSource final : public media::MediaSource {
   void next() override;
   void previous() override;
   void set_volume(int32_t pct) override;
+  // The playing song's words from now on (the simulator's CJK shots), until a skip; on_changed tells.
+  void set_song_words(std::string title, std::string artist);
 
  private:
   void skip(size_t songs);
@@ -33,6 +36,8 @@ class DemoMediaSource final : public media::MediaSource {
   int32_t position_s_ = 134;
   int32_t volume_pct_ = 45;
   bool is_playing_ = true;
+  std::string title_;   // set_song_words's; empty: the song's own
+  std::string artist_;
 };
 
 }  // namespace demo

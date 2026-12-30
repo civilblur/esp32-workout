@@ -73,6 +73,8 @@
 #include "sync/model/server_address.h"
 #include "sync/service/sync_service.h"
 #include "trigger/service/trigger_service.h"
+#include "ui_kit/adapter/partition_glyph_store.h"
+#include "ui_kit/cjk_font.h"
 #include "ui_kit/tokens.h"
 #include "ui_kit/ui/boot_screen.h"
 
@@ -450,6 +452,15 @@ extern "C" void app_main() {
     }
   }
   if (lvgl_port_lock(0)) {  // the boot screen shows from here until start_app's first screen
+    {  // the CJK fallback (media metadata) before any screen: its index from the fonts partition into PSRAM
+      static const ui_kit::PartitionGlyphStore glyph_store;
+      const ui_kit::CjkFontStart started = ui_kit::start_cjk_font(glyph_store);
+      if (started == ui_kit::CjkFontStart::started) {
+        ESP_LOGI(kLogTag, "cjk font: %u B kept", static_cast<unsigned>(ui_kit::get_cjk_font_bytes()));
+      } else {
+        ESP_LOGW(kLogTag, "cjk font: not started, %s; CJK shows boxes", ui_kit::to_cjk_font_start_text(started));
+      }
+    }
     {  // GLOSSARY "Screen rotation": turned before the first screen, also in a safe start (as the theme)
       shared::NvsKvStore rotation_store{display::kDisplayStoreNamespace};
       board::set_display_rotation_deg(display::read_rotation_deg(shared::SettingsStore{rotation_store}));

@@ -42,8 +42,9 @@ Hex values are a first proposal; contrast is checked on the board (the panel sho
 - Primary colours are black and white; the accent marks only what matters now (the suggestion, the active set, the
   sync state).
 - Thin outlines (1–2 px), cut corners, corner brackets; filled panels only at low opacity.
-- One display font, thin and geometric, with tabular digits for numbers; Unifont as fallback (as in the sibling
-  projects). Japanese tags are a small fixed set of glyphs pre-rendered, not a full CJK font.
+- One display font, thin and geometric, with tabular digits for numbers. Japanese tags are a small fixed set of
+  glyphs pre-rendered, not a full CJK font. The media metadata (song title and artist) also draws CJK, from GNU
+  Unifont (GLOSSARY "CJK fallback"; the type rule under "Type scale and spacing").
 - Big numbers for what you read from across the room: days since the last session, the current set's weight and reps.
 - Motion: fades and line draws, 150–300 ms; nothing loops while idle (saves redraws, see
   `docs/foundations/rendering.md`). The boot screen's rings are the one exception (below). One named exception for
@@ -167,6 +168,15 @@ mockups used 16 sizes from 9 to 96 px. From now on only these:
 | `hero` | 96 px / 300 | Tabular digits | The one number a screen exists for (the set's weight, the rest countdown, HOME's THIS WEEK). At most one per screen. |
 
 Units sit on the number's baseline in `body` size, `c.dim` (`8 KG`, `2 DAYS AGO`).
+
+CJK in the media metadata (owner 2026-12-29: "the music metadata needs to support displaying CJK too"; GLOSSARY "CJK
+fallback"): Chinese, Japanese and Korean characters draw from GNU Unifont's 16 px glyphs, in the line's colour,
+centred between the Latin line's accented capitals and its descenders on the same baseline. Sizes: beside `body`
+16 px (Unifont's own grid, crisp), beside `title` 24 px (1.5×, each Unifont pixel 2 × 2 px, so every stroke has one
+even weight; UX review 2026-12-29: a box filter drew strokes half full, half grey). The title's upper-casing leaves
+them as they are. An emoji draws nothing; any other character in no font (rare Han, anything beyond Unicode's first
+plane) shows U+FFFD as a dotted square in a full-width cell (a solid one reads as the kanji 口), never LVGL's box. Only the song's title and artist have the fallback (`ui_kit::use_cjk_fallback`); every
+other text is the copy table's English.
 
 ### Web app
 
