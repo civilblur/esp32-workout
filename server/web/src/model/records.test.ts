@@ -345,3 +345,18 @@ test("an exercise's dumbbells past the limit take the default", () => {
   expect(dumbbells(2_000_000_000)).toBeNull();
   expect(dumbbells(0)).toBeNull();
 });
+
+test('an exercise and a routine are written with their texts cleaned (pasted tabs, line breaks, invisibles)', () => {
+  const exercise = parsed(fixture('exercise'), 'exercise');
+  const e = exerciseWrite({
+    ...exercise,
+    name: 'Shoulder\tpress\u200B',
+    short: 'S\tP',
+    note: 'seat\t4\r\nback 2',
+    how: '1. Up.\r\n2. Down.\u202E',
+  }).data;
+  expect(e).toMatchObject({ name: 'Shoulder press', short: 'S P', note: 'seat 4\nback 2', how: '1. Up.\n2. Down.' });
+  const routine = parsed(fixture('routine'), 'routine');
+  const r = routineWrite({ ...routine, name: 'Upper\nday', type: 'full\tbody', note: 'easy\r\nweek\uFEFF' }).data;
+  expect(r).toMatchObject({ name: 'Upper day', type: 'full body', note: 'easy\nweek' });
+});

@@ -4,6 +4,7 @@
  */
 import type { PulledRecord, WebWrite } from '../api/types';
 import { isDay } from './days';
+import { cleanLine, cleanText } from './text';
 
 export const MUSCLE_GROUPS = [
   'chest',
@@ -450,8 +451,9 @@ function itemData(item: RoutineItem): Data {
 export function exerciseWrite(e: Exercise, hidden = e.hidden): WebWrite {
   return write('exercise', e, hidden, {
     ...e.extra,
-    name: e.name,
-    short: e.short,
+    // Typed texts are cleaned to the server's content rules (`text.ts`): a pasted tab is never refused.
+    name: cleanText(e.name, false),
+    short: cleanLine(e.short),
     primary: e.primary,
     secondary: e.secondary,
     equipment: e.equipment,
@@ -461,8 +463,8 @@ export function exerciseWrite(e: Exercise, hidden = e.hidden): WebWrite {
     sets: e.sets,
     reps: e.reps,
     rest_s: e.restS,
-    note: e.note,
-    how: e.how,
+    note: cleanText(e.note, true),
+    how: cleanText(e.how, true),
     picture: e.picture,
     // Optional on the wire: absent, not null.
     ...(e.pictureUpload === null ? {} : { picture_upload: e.pictureUpload }),
@@ -473,10 +475,10 @@ export function exerciseWrite(e: Exercise, hidden = e.hidden): WebWrite {
 export function routineWrite(r: Routine, hidden = r.hidden): WebWrite {
   return write('routine', r, hidden, {
     ...r.extra,
-    name: r.name,
-    short: r.short,
-    type: r.type,
-    note: r.note,
+    name: cleanText(r.name, false),
+    short: cleanLine(r.short),
+    type: cleanText(r.type, false),
+    note: cleanText(r.note, true),
     items: r.items.map(itemData),
     variants: r.variants.map((items) => items.map(itemData)),
   });

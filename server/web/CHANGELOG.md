@@ -24,6 +24,11 @@
 
 ### Added
 
+- `model/text.ts` `cleanText`, `cleanLine`: an exercise's and a routine's texts are written cleaned to the server's
+  content rules (`exerciseWrite`, `routineWrite`): a tab or line break in a one-line field is a space, `\r\n` is
+  `\n` in a how-to or note, and the control and invisible characters the server refuses are dropped, so a pasted tab
+  never gets an edit refused (plan 2 review finding 1).
+
 - Settings → MCP TOKENS (`WebSettings.dc.html`, the mcp tweak; GLOSSARY "MCP token"): the tokens an AI assistant sends
   to the server's MCP endpoint, each with who made it and when it was last used; REMOVE asks first; NEW TOKEN makes
   one from a name and shows it once, with COPY TOKEN, the ready `claude mcp add` command (COPY COMMAND) and the address
