@@ -270,8 +270,11 @@ fn backup_digest(path: &Path) -> Result<[u8; 32], StoreError> {
 /// nobody in that matters). `devices.last_seen_ms`: set on every device request. `ha_options.updated_at_ms`: moves
 /// when a device sends the same options again (the options themselves, `body`, count). `mcp_tokens.last_used_ms`: set
 /// on every MCP call. The `meta` row `db_id` is
-/// left out too: a backup copy holds none.
-pub const BOOKKEEPING_TABLES: &[&str] = &["web_sessions", "change_log_state"];
+/// left out too: a backup copy holds none. These are also the only writes `Locked::bookkeeping` allows.
+pub const BOOKKEEPING_TABLES: &[&str] = &["web_sessions"];
+/// Left out of the digest but not bookkeeping: `change_log_state`, the change log's place, which only `db` moves (in
+/// the same transaction as a logged write). `Locked::bookkeeping` refuses it.
+pub const DIGEST_ONLY_TABLES: &[&str] = &["change_log_state"];
 pub const BOOKKEEPING_COLUMNS: &[(&str, &str)] = &[
     ("devices", "last_seen_ms"),
     ("ha_options", "updated_at_ms"),
@@ -302,10 +305,9 @@ fn content_digest(c: &Connection) -> Result<[u8; 32], StoreError> {
         )?
         .query_map([], |r| r.get(0))?
         .collect::<Result<_, _>>()?;
-    for table in tables
-        .iter()
-        .filter(|t| !BOOKKEEPING_TABLES.contains(&t.as_str()))
-    {
+    for table in tables.iter().filter(|t| {
+        !BOOKKEEPING_TABLES.contains(&t.as_str()) && !DIGEST_ONLY_TABLES.contains(&t.as_str())
+    }) {
         field(&mut h, b't', table.as_bytes());
         // (name, place in the primary key or 0), in column order.
         let columns: Vec<(String, i64)> = c

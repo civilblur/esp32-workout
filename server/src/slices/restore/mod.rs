@@ -12,7 +12,7 @@ use crate::slices::accounts::Accounts;
 use crate::slices::db::change_log::{
     self, CHANGES_DIR, Coverage, LogReader, Place, newest_log, place_of_copy,
 };
-use crate::slices::db::files::{self, CopyFacts, Live, Refusal, SafetyCopy};
+use crate::slices::db::files::{self, CopyFacts, Live, Refusal, SafetyCopy, Swapped};
 use crate::slices::db::{LockError, LoggedChange, Owner, ServerLock, Store, StoreError};
 use crate::slices::devices::{DeviceRow, Devices};
 use crate::slices::home_assistant::HaState;
@@ -60,6 +60,8 @@ pub struct RestoreReport {
     pub not_replayed_server_edits: usize,
     /// Entries that could not be replayed (with `--accept-partial`): number, owner, error.
     pub failed: Failed,
+    /// Whether the swap is durable (`NotSynced`: done, but a power cut now could undo it).
+    pub swapped: Swapped,
     /// The live database could not be read: every change after the copy was replayed.
     pub live_unreadable: bool,
     /// The live database could be read but had no change log place (from before version 4).
@@ -259,20 +261,26 @@ pub fn run(req: RestoreRequest, _lock: &ServerLock) -> Result<RestoreReport, Res
             return Err(e);
         }
     };
-    // 5. The swap.
-    if let Err(e) = files::swap_in(&built, &db, live_copied) {
-        files::discard(&built);
-        return Err(before_swap(format!("the swap failed: {e}")));
-    }
-    done.new_log.keep();
+    // 5. The swap. Once renamed, the live database names the new log: it stays whatever follows.
+    let swapped = match files::swap_in(&built, &db, live_copied) {
+        Ok(swapped) => {
+            done.new_log.keep();
+            swapped
+        }
+        Err(e) => {
+            files::discard(&built);
+            return Err(before_swap(format!("the swap failed: {e}")));
+        }
+    };
     // 6. The summary.
     Ok(RestoreReport {
         copy: facts.name,
         safety,
         db_id: done.db_id,
         replayed: done.replayed,
-        not_replayed_server_edits: plan.skipped_server_edits,
+        not_replayed_server_edits: done.left_out,
         failed: done.failed,
+        swapped,
         live_unreadable,
         live_no_place,
         records_left_out,
@@ -302,6 +310,8 @@ struct Build<'a> {
 }
 
 struct Built {
+    /// Server-written record edits left out (`--no-replay`).
+    left_out: usize,
     /// The log this build started, removed unless the swap happened.
     new_log: StrayLog,
     db_id: String,
@@ -335,7 +345,7 @@ impl Build<'_> {
                     .map_err(|e| fail("the change log could not be written", e))?;
             }
             let o = Owners::on(&store, now).map_err(|e| fail("the copy could not be opened", e))?;
-            let (replayed, failed) = o.replay(self.entries, self.plan);
+            let (replayed, failed, left_out) = o.replay(self.entries, self.plan);
             if !failed.is_empty() && !self.req.accept_partial {
                 return Err(RestoreError::BeforeSwap {
                     error: format!("{} change(s) could not be replayed", failed.len()),
@@ -390,6 +400,7 @@ impl Build<'_> {
                 }
             };
             let built = Built {
+                left_out,
                 new_log: stray,
                 db_id: store.db_id().map_err(|e| fail("the copy has no id", e))?,
                 replayed,
@@ -461,18 +472,23 @@ impl Owners {
         })
     }
 
-    /// Replays the planned entries in order, each through its owner; the counts per owner and the failures.
+    /// Replays the planned entries in order, each through its owner; the counts per owner, the failures, and the
+    /// server-written record edits left out.
     fn replay(
         &self,
         entries: &[LoggedChange],
         plan: &model::ReplayPlan,
-    ) -> (BTreeMap<Owner, usize>, Failed) {
+    ) -> (BTreeMap<Owner, usize>, Failed, usize) {
         let mut replayed = BTreeMap::new();
         let mut failed = Vec::new();
+        let mut left_out = 0;
         for e in entries.iter().filter(|e| plan.apply.contains(&e.n)) {
             let only = plan.sets_only.contains(&e.n).then_some(model::KEPT_KINDS);
             let done = match e.owner {
-                Owner::Records => self.records.replay(e, only).map(|_| ()),
+                Owner::Records => self
+                    .records
+                    .replay(e, only, true)
+                    .map(|r| left_out += r.left_out),
                 Owner::Accounts => self.accounts.replay(e),
                 Owner::Devices => self.devices.replay(e),
                 Owner::McpAccess => self.mcp.replay(e),
@@ -485,7 +501,7 @@ impl Owners {
                 Err(err) => failed.push((e.n, e.owner, err.to_string())),
             }
         }
-        (replayed, failed)
+        (replayed, failed, left_out)
     }
 }
 

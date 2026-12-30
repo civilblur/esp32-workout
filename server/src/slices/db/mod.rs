@@ -76,6 +76,8 @@ struct Inner {
     /// Set only by `open_for_restore`: the helpers that commit without appending (`commit_replayed`,
     /// `advance_to_log_end`, `void_uncommitted`) refuse on any other store, so no live path writes past the log.
     restore_build: bool,
+    /// Set by `open_for_server`: a logged write with no log attached is refused, never committed unlogged.
+    log_required: bool,
     #[cfg(test)]
     fail_next_commit: bool,
 }
@@ -131,14 +133,15 @@ impl Drop for Bookkeeping<'_> {
     }
 }
 
-/// Turns `query_only` off while it lives when it was on, and back on when dropped (also on a panic).
-pub(in crate::slices) struct Writable<'c> {
+/// Turns `query_only` off while it lives when it was on, and back on when dropped (also on a panic). Private to `db`
+/// (and its modules).
+struct Writable<'c> {
     conn: &'c Connection,
     was_on: bool,
 }
 
 impl<'c> Writable<'c> {
-    pub(in crate::slices) fn on(conn: &'c Connection) -> Result<Writable<'c>, StoreError> {
+    fn on(conn: &'c Connection) -> Result<Writable<'c>, StoreError> {
         let was_on: bool = conn.query_row("PRAGMA query_only", [], |r| r.get(0))?;
         if was_on {
             conn.execute_batch("PRAGMA query_only = 0")?;
@@ -152,7 +155,10 @@ impl Drop for Writable<'_> {
         if self.was_on
             && let Err(e) = self.conn.execute_batch("PRAGMA query_only = 1")
         {
-            eprintln!("store: cannot turn query_only back on: {e}");
+            // Fail closed: a connection left writable would let a write pass the change log. The database is
+            // consistent (every commit is whole); the service manager starts the server again.
+            eprintln!("store: cannot turn query_only back on ({e}): stopping");
+            std::process::abort();
         }
     }
 }
@@ -233,6 +239,11 @@ impl Locked<'_> {
             return Ok(value);
         }
         let Some(log) = inner.log.as_mut() else {
+            if inner.log_required {
+                return Err(
+                    StoreError::Internal("no change log attached: write refused".into()).into(),
+                );
+            }
             tx.tx.commit().map_err(StoreError::from)?;
             return Ok(value);
         };
@@ -393,6 +404,12 @@ impl Locked<'_> {
         self.inner.log.as_mut()
     }
 
+    /// Takes the change log away (a test of `log_required`).
+    #[cfg(test)]
+    pub(in crate::slices) fn detach_log_for_tests(&mut self) {
+        self.inner.log = None;
+    }
+
     /// Lets an owner's unit test replay on an ordinary store (only a restore's build may otherwise).
     #[cfg(test)]
     pub(in crate::slices) fn allow_replay_for_tests(&mut self) {
@@ -513,6 +530,7 @@ impl Store {
         let store = Store::init(conn, ENFORCE_QUERY_ONLY)?;
         let now_ms = crate::clock::SystemClock.now_ms();
         store.attach_log_at_start(changes_dir, covers_copy.as_deref(), now_ms)?;
+        store.lock().inner.log_required = true;
         Ok(store)
     }
 
@@ -662,6 +680,7 @@ impl Store {
                 conn,
                 log: None,
                 restore_build: false,
+                log_required: false,
                 #[cfg(test)]
                 fail_next_commit: false,
             }),

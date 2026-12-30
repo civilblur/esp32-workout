@@ -97,6 +97,13 @@ impl Live {
         self.records.get(&id(n)).unwrap().is_some()
     }
 
+    fn name(&self, n: u32) -> Option<String> {
+        self.records
+            .get(&id(n))
+            .unwrap()
+            .and_then(|r| r.record.data["name"].as_str().map(str::to_string))
+    }
+
     fn backup(&self) -> String {
         crate::slices::db::backup::backup_once(&self.db, &self.dir.join(BACKUP_DIR), DAY).unwrap();
         DAY.to_string()
@@ -322,10 +329,12 @@ fn a_failure_before_the_swap_changes_nothing() {
 #[test]
 fn no_replay_starts_a_new_log() {
     let live = Live::new("newlog");
+    live.web(2, "Row");
     let copy = live.backup();
     let old = live.db.log_id().unwrap();
     live.push(1);
-    live.web(2, "Row");
+    live.web(2, "Row edited");
+    live.web(3, "Cable row");
     let dir = live.stop();
     let report = restore(req(&dir, &copy, Mode::NoReplay)).unwrap();
     assert!(report.covered);
@@ -334,7 +343,16 @@ fn no_replay_starts_a_new_log() {
     let live = Live::open(dir);
     assert_ne!(live.db.log_id().unwrap(), old);
     assert!(live.has(1), "a board's set is kept");
-    assert!(!live.has(2), "a web edit of an exercise is not");
+    assert_eq!(
+        live.name(2).as_deref(),
+        Some("Row"),
+        "a web edit of an exercise is not"
+    );
+    assert_eq!(
+        live.name(3).as_deref(),
+        Some("Cable row"),
+        "an exercise the web made comes back (a set may name it)"
+    );
 }
 
 #[test]
@@ -489,9 +507,10 @@ fn an_unreadable_live_database_with_a_newer_log_does_not_cover_an_older_copy() {
 #[test]
 fn no_replay_takes_the_writer_from_the_copy_when_the_log_has_none() {
     let live = Live::new("nowriter");
+    live.web(2, "Row");
     let copy = live.backup();
     live.push(1);
-    live.web(2, "Row");
+    live.web(2, "Row edited");
     let dir = live.stop();
     // The log's `started` entry (and with it the log's writer) is pruned away.
     for log in std::fs::read_dir(dir.join(CHANGES_DIR)).unwrap() {
@@ -512,7 +531,11 @@ fn no_replay_takes_the_writer_from_the_copy_when_the_log_has_none() {
     assert_eq!(report.not_replayed_server_edits, 1);
     let live = Live::open(dir);
     assert!(live.has(1));
-    assert!(!live.has(2), "the web edit is still told apart");
+    assert_eq!(
+        live.name(2).as_deref(),
+        Some("Row"),
+        "the web edit is still told apart"
+    );
 }
 
 #[test]
@@ -627,4 +650,27 @@ async fn an_unreadable_log_folder_makes_the_copy_uncovered() {
         restore(req(&dir, &copy, Mode::Default)),
         Err(RestoreError::Refused(_))
     ));
+}
+
+#[test]
+fn a_failed_sync_after_the_rename_is_a_done_restore_and_keeps_its_new_log() {
+    let live = Live::new("notsynced");
+    let copy = live.backup();
+    live.push(1);
+    let dir = live.stop();
+    files::FAIL_SYNC_AFTER_RENAME.with(|f| f.set(true));
+    let report = restore(req(&dir, &copy, Mode::NoReplay)).unwrap();
+    assert!(
+        matches!(report.swapped, Swapped::NotSynced(_)),
+        "{:?}",
+        report.swapped
+    );
+    assert!(report.new_log);
+    // The live database names the new log, and its folder is there.
+    let log = files::live_place(&dir.join(DB_FILE))
+        .unwrap()
+        .unwrap()
+        .log_id;
+    assert!(dir.join(CHANGES_DIR).join(&log).is_dir());
+    assert!(Live::open(dir).has(1));
 }

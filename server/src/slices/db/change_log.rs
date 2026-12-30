@@ -170,10 +170,21 @@ impl ChangeLog {
         let dir = changes_dir.join(&log_id);
         let staging = changes_dir.join(format!("{STARTING_PREFIX}{log_id}"));
         // The log's place in the order of logs: never the clock (it can step back), and never pruned.
-        let (highest, unreadable) = highest_generation(changes_dir).map_err(io)?;
+        let Numbering {
+            highest,
+            unreadable,
+            incomplete_listing,
+        } = highest_generation(changes_dir).map_err(io)?;
         let generation = highest
             .checked_add(1)
             .ok_or_else(|| StoreError::Internal("no change log generation is left".into()))?;
+        if incomplete_listing {
+            eprintln!(
+                "change log: changes/ could not be listed whole: the new log is quarantined from the order of logs \
+                 (marked {INCOMPLETE_LISTING}); a restore of an unreadable live database refuses while another log \
+                 folder is there"
+            );
+        }
         for name in &unreadable {
             eprintln!(
                 "change log folder {name} has no readable generation: quarantined (left out of the order of logs); \
@@ -182,7 +193,7 @@ impl ChangeLog {
         }
         let started = (|| -> Result<ChangeLog, StoreError> {
             private_dir_synced(&staging).map_err(io)?;
-            write_generation(&staging, generation, &unreadable).map_err(io)?;
+            write_generation(&staging, generation, &unreadable, incomplete_listing).map_err(io)?;
             let mut log = ChangeLog::resume(&staging, &log_id, 0, 0, None);
             let mut body = json!({
                 "server_writer": server_writer,
@@ -191,6 +202,9 @@ impl ChangeLog {
             });
             if !unreadable.is_empty() {
                 body["unreadable"] = json!(unreadable);
+            }
+            if incomplete_listing {
+                body["incomplete_listing"] = json!(true);
             }
             log.append(
                 now_ms,
@@ -493,25 +507,45 @@ pub(in crate::slices) const STARTING_PREFIX: &str = ".new-";
 
 /// A log's generation, read from its folder (the first line of `GENERATION`).
 pub(in crate::slices) fn generation_of(dir: &Path) -> std::io::Result<u64> {
-    generation_file(dir).map(|(g, _)| g)
+    generation_file(dir).map(|g| g.generation)
 }
 
 /// `GENERATION`: the generation, then one `unreadable <folder>` line per folder left out when this log was numbered.
-fn generation_file(dir: &Path) -> std::io::Result<(u64, Vec<String>)> {
+fn generation_file(dir: &Path) -> std::io::Result<GenerationFile> {
     let text = std::fs::read_to_string(dir.join(GENERATION_FILE))?;
     let mut lines = text.lines();
     let generation = lines
         .next()
         .and_then(|l| l.trim().parse().ok())
         .ok_or_else(|| std::io::Error::other(format!("{} has no generation", dir.display())))?;
-    let unreadable = lines
-        .filter_map(|l| l.strip_prefix("unreadable "))
-        .map(str::to_string)
-        .collect();
-    Ok((generation, unreadable))
+    let rest: Vec<&str> = lines.collect();
+    Ok(GenerationFile {
+        generation,
+        unreadable: rest
+            .iter()
+            .filter_map(|l| l.strip_prefix("unreadable "))
+            .map(str::to_string)
+            .collect(),
+        incomplete_listing: rest.contains(&INCOMPLETE_LISTING),
+    })
 }
 
-fn write_generation(dir: &Path, generation: u64, unreadable: &[String]) -> std::io::Result<()> {
+/// A log folder's `GENERATION` file.
+#[derive(Debug, PartialEq, Eq)]
+struct GenerationFile {
+    generation: u64,
+    /// Folders left out (unreadable) when this log was numbered.
+    unreadable: Vec<String>,
+    /// `changes/` could not be listed whole when this log was numbered.
+    incomplete_listing: bool,
+}
+
+fn write_generation(
+    dir: &Path,
+    generation: u64,
+    unreadable: &[String],
+    incomplete_listing: bool,
+) -> std::io::Result<()> {
     let path = dir.join(GENERATION_FILE);
     let mut f = OpenOptions::new()
         .write(true)
@@ -526,6 +560,10 @@ fn write_generation(dir: &Path, generation: u64, unreadable: &[String]) -> std::
     for name in unreadable {
         text.push_str(&format!("unreadable {name}\n"));
     }
+    if incomplete_listing {
+        text.push_str(INCOMPLETE_LISTING);
+        text.push('\n');
+    }
     f.write_all(text.as_bytes())?;
     f.sync_all()?;
     sync_dir(dir)
@@ -534,19 +572,28 @@ fn write_generation(dir: &Path, generation: u64, unreadable: &[String]) -> std::
 /// The highest readable generation among the log folders in `changes_dir` (0 when there is none), and the folders
 /// whose generation cannot be read (quarantined: left out, never a reason to refuse a start). `.new-*` folders are
 /// interrupted starts: not logs. Only a `changes/` that cannot be listed is an error.
-fn highest_generation(changes_dir: &Path) -> std::io::Result<(u64, Vec<String>)> {
+fn highest_generation(changes_dir: &Path) -> std::io::Result<Numbering> {
     let entries = match std::fs::read_dir(changes_dir) {
         Ok(e) => e,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok((0, Vec::new())),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Numbering::default()),
         Err(e) => return Err(e),
     };
     let mut highest = 0;
     let mut unreadable = Vec::new();
+    let mut incomplete_listing = false;
     for entry in entries {
+        #[cfg(test)]
+        let entry = if FAIL_LISTING_ENTRY.with(|f| f.replace(false)) {
+            Err(std::io::Error::other("test: entry refused"))
+        } else {
+            entry
+        };
         let entry = match entry {
             Ok(entry) => entry,
             Err(e) => {
-                unreadable.push(format!("(an entry of changes/: {e})"));
+                // No name to quarantine: the whole listing is marked, never a placeholder name.
+                eprintln!("change log: an entry of changes/ cannot be read ({e})");
+                incomplete_listing = true;
                 continue;
             }
         };
@@ -568,7 +615,31 @@ fn highest_generation(changes_dir: &Path) -> std::io::Result<(u64, Vec<String>)>
         }
     }
     unreadable.sort();
-    Ok((highest, unreadable))
+    Ok(Numbering {
+        highest,
+        unreadable,
+        incomplete_listing,
+    })
+}
+
+/// What `highest_generation` saw in `changes/`.
+#[derive(Debug, Default)]
+struct Numbering {
+    highest: u64,
+    /// Folders whose generation cannot be read, by name.
+    unreadable: Vec<String>,
+    /// An entry of `changes/` could not be read at all (no name): the new log's place in the order is unknown.
+    incomplete_listing: bool,
+}
+
+/// The `GENERATION` line of a log numbered from an incomplete listing of `changes/`.
+const INCOMPLETE_LISTING: &str = "incomplete-listing";
+
+#[cfg(test)]
+thread_local! {
+    /// The next entry `highest_generation` lists fails (a test of an incomplete listing).
+    pub(in crate::slices) static FAIL_LISTING_ENTRY: std::cell::Cell<bool> =
+        const { std::cell::Cell::new(false) };
 }
 
 /// Removes the folder of a log a failed restore started (best effort: no database names it).
@@ -611,6 +682,7 @@ pub(in crate::slices) fn newest_log(changes_dir: &Path) -> Result<Option<String>
     };
     let mut logs: Vec<(u64, String)> = Vec::new();
     let mut numbered_without: Vec<(String, String)> = Vec::new();
+    let mut incomplete: Vec<String> = Vec::new();
     for entry in folders {
         let entry = entry.map_err(StoreError::Io)?;
         if !entry.file_type().map_err(StoreError::Io)?.is_dir() {
@@ -623,12 +695,19 @@ pub(in crate::slices) fn newest_log(changes_dir: &Path) -> Result<Option<String>
         if name.starts_with(STARTING_PREFIX) {
             continue;
         }
-        let (generation, unreadable) = generation_file(&entry.path()).map_err(|e| {
+        let GenerationFile {
+            generation,
+            unreadable,
+            incomplete_listing,
+        } = generation_file(&entry.path()).map_err(|e| {
             StoreError::Internal(format!(
                 "change log folder {name} has no readable generation ({e}): move it out of changes/"
             ))
         })?;
         numbered_without.extend(unreadable.into_iter().map(|u| (name.clone(), u)));
+        if incomplete_listing {
+            incomplete.push(name.clone());
+        }
         if read_slim_entries(&entry.path())?.is_empty() {
             return Err(StoreError::Internal(format!(
                 "change log {name} holds no entry"
@@ -637,6 +716,14 @@ pub(in crate::slices) fn newest_log(changes_dir: &Path) -> Result<Option<String>
         logs.push((generation, name));
     }
     logs.sort();
+    // A log numbered from an incomplete listing: its place among the others is unknown.
+    if let Some(log) = incomplete.first()
+        && logs.len() > 1
+    {
+        return Err(StoreError::Internal(format!(
+            "change log {log} was numbered while changes/ could not be listed whole: the order of logs is unknown"
+        )));
+    }
     if logs.windows(2).any(|w| w[0].0 == w[1].0) {
         return Err(StoreError::Internal(
             "two change logs have the same generation".into(),
@@ -1589,6 +1676,42 @@ mod start_tests {
         assert_eq!(state(&s).1, 2);
     }
 
+    #[test]
+    fn a_listing_entry_error_at_start_still_starts_and_makes_the_order_unknown() {
+        let dir = temp_dir("listing");
+        let changes = dir.join("changes");
+        // An older log, then a new database (a start that needs a new log) while one entry cannot be read.
+        ChangeLog::start_new(&changes, "w", None, "new database", T0).unwrap();
+        FAIL_LISTING_ENTRY.with(|f| f.set(true));
+        let s = open(&dir);
+        let (id, n) = state(&s);
+        assert_eq!(n, 1, "the server started");
+        let folder = changes.join(&id);
+        assert!(generation_file(&folder).unwrap().incomplete_listing);
+        assert_eq!(
+            read_dir_entries(&folder).unwrap()[0].body["incomplete_listing"],
+            json!(true)
+        );
+        // A restore that needs the order refuses (no log covers the copy).
+        let err = newest_log(&changes).unwrap_err().to_string();
+        assert!(err.contains("listed whole"), "{err}");
+    }
+
+    #[test]
+    fn a_server_store_without_its_log_refuses_a_logged_write() {
+        let dir = temp_dir("nolog");
+        let s = open(&dir);
+        s.lock().detach_log_for_tests();
+        let now = crate::clock::Clock::now_ms(&crate::clock::SystemClock);
+        let r = crate::slices::db::seams::logged_execute_now(
+            &s,
+            now,
+            "INSERT INTO meta (key, value) VALUES ('u', '1')",
+        );
+        assert!(r.is_err(), "{r:?}");
+        assert_eq!(crate::slices::db::meta_get(&s.lock(), "u").unwrap(), None);
+    }
+
     #[cfg(unix)]
     #[test]
     fn a_full_disk_at_start_serves_with_a_pending_void() {
@@ -1853,7 +1976,11 @@ mod start_tests {
         let folder = changes.join(log.log_id());
         assert_eq!(
             generation_file(&folder).unwrap(),
-            (2, vec!["3333333333333333".to_string()])
+            GenerationFile {
+                generation: 2,
+                unreadable: vec!["3333333333333333".to_string()],
+                incomplete_listing: false,
+            }
         );
         let started = &read_dir_entries(&folder).unwrap()[0];
         assert_eq!(started.body["unreadable"], json!(["3333333333333333"]));

@@ -32,4 +32,7 @@ fn bookkeeping_cannot_touch_records() {
     bookkeeping_now(&s, "UPDATE devices SET last_seen_ms = 1").unwrap();
     assert!(bookkeeping_now(&s, "UPDATE devices SET name = 'y'").is_err());
     bookkeeping_now(&s, "DELETE FROM web_sessions").unwrap();
+    // The change log's place is left out of the digest, but only db moves it.
+    let r = bookkeeping_now(&s, "UPDATE change_log_state SET n = 999");
+    assert!(denied(&r), "{r:?}");
 }

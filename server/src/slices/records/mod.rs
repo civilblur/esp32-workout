@@ -23,6 +23,15 @@ use crate::slices::db::{
 use std::sync::Arc;
 use tokio::sync::watch;
 
+/// What `Records::replay` did with an entry's versions.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub(in crate::slices) struct Replayed {
+    /// Stored (not a tie, not lost by the conflict rule).
+    pub applied: usize,
+    /// Left out by `only_kinds` (an edit of a record the database already holds).
+    pub left_out: usize,
+}
+
 pub struct Records {
     db: Arc<Store>,
     clock: Arc<dyn Clock>,
@@ -236,29 +245,39 @@ impl Records {
     }
 
     /// Replays a `records/versions` change log entry (a restore): its versions by the conflict rule alone, as a push
-    /// (no credential, no content rules), `only_kinds` (when given) keeping just those kinds. Returns how many were
-    /// applied.
+    /// (no credential, no content rules). `only_kinds` (when given) keeps just those kinds, and with `or_new` also a
+    /// version of a record the database does not hold yet (a creation: a set's new exercise comes back with it).
     pub(in crate::slices) fn replay(
         &self,
         e: &LoggedChange,
         only_kinds: Option<&[&str]>,
-    ) -> Result<usize, StoreError> {
+        or_new: bool,
+    ) -> Result<Replayed, StoreError> {
         let versions: Vec<Record> = serde_json::from_value(e.body["records"].clone())
             .map_err(|err| StoreError::Internal(format!("change log entry {}: {err}", e.n)))?;
-        let versions: Vec<Record> = versions
-            .into_iter()
-            .filter(|r| only_kinds.is_none_or(|kinds| kinds.contains(&r.kind.as_str())))
-            .collect();
         // Stored as when it was first received, not at the restore's time.
         let now = e.body["received_at_ms"].as_i64().unwrap_or(e.at_ms);
         let mut conn = self.db.lock();
-        let mut applied = 0;
+        let mut done = Replayed::default();
         conn.commit_replayed(e.n, |tx| {
-            applied = store::apply_records_in(tx, &versions, now)?.0.len();
+            let mut kept = Vec::new();
+            for r in versions {
+                let keep = match only_kinds {
+                    None => true,
+                    Some(kinds) if kinds.contains(&r.kind.as_str()) => true,
+                    Some(_) => or_new && store::get(tx, &r.id)?.is_none(),
+                };
+                if keep {
+                    kept.push(r);
+                } else {
+                    done.left_out += 1;
+                }
+            }
+            done.applied = store::apply_records_in(tx, &kept, now)?.0.len();
             Ok::<_, StoreError>(())
         })?;
         self.tell_changes(&conn);
-        Ok(applied)
+        Ok(done)
     }
 
     /// A pull page (R14) with the database id, under one lock.
@@ -537,7 +556,7 @@ mod tests {
         r.write_web(&req, &live()).unwrap();
         let entry = logged(&r).pop().unwrap();
         let fresh = records();
-        assert_eq!(fresh.replay(&entry, None).unwrap(), 1);
+        assert_eq!(fresh.replay(&entry, None, false).unwrap().applied, 1);
         let (a, b) = (
             r.get(&id(1)).unwrap().unwrap(),
             fresh.get(&id(1)).unwrap().unwrap(),
@@ -552,9 +571,9 @@ mod tests {
             .unwrap();
         let entry = logged(&r).pop().unwrap();
         let fresh = records();
-        assert_eq!(fresh.replay(&entry, None).unwrap(), 1);
+        assert_eq!(fresh.replay(&entry, None, false).unwrap().applied, 1);
         let n = fresh.max_change_no().unwrap();
-        assert_eq!(fresh.replay(&entry, None).unwrap(), 0);
+        assert_eq!(fresh.replay(&entry, None, false).unwrap().applied, 0);
         assert_eq!(fresh.max_change_no().unwrap(), n);
     }
 
@@ -570,7 +589,13 @@ mod tests {
         r.write_web(&req, &live()).unwrap();
         let entry = logged(&r).pop().unwrap();
         let fresh = records();
-        assert_eq!(fresh.replay(&entry, Some(&["set", "session"])).unwrap(), 1);
+        assert_eq!(
+            fresh
+                .replay(&entry, Some(&["set", "session"]), false)
+                .unwrap()
+                .applied,
+            1
+        );
         assert!(fresh.get(&id(1)).unwrap().is_none());
         assert!(fresh.get(&id(2)).unwrap().is_some());
     }

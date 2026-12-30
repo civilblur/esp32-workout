@@ -446,6 +446,12 @@ fn run_restore(
     let tokens: Vec<String> = report.mcp_tokens.iter().map(|t| t.name.clone()).collect();
     println!("MCP tokens: {}", tokens.join(", "));
     println!("every web login has ended: log in again");
+    if let workoutd::slices::db::files::Swapped::NotSynced(e) = &report.swapped {
+        println!(
+            "warning: the restore is done but the data folder could not be synced ({e}): a power cut now could undo \
+             it; check the disk, then run the restore again if the server shows the old data"
+        );
+    }
     if report.failed.is_empty() { 0 } else { 3 }
 }
 

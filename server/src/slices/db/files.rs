@@ -355,11 +355,14 @@ pub(in crate::slices) fn build_beside(copy: &Path, db: &Path) -> Result<PathBuf,
 /// removed, then one `rename` in one folder, then the folder `fsync`ed. The build must be closed and checkpointed: a
 /// `-wal` with content beside it is refused. When the live database was copied (`live_copied`), it was checkpointed
 /// after its copy: a live `-wal` with pages in it is refused too (it is never removed).
+///
+/// An error means nothing was swapped. Once the rename is done the restore is done: a folder `fsync` that fails then
+/// is `Swapped::NotSynced` (the swap may not survive a power cut), never an error.
 pub(in crate::slices) fn swap_in(
     built: &Path,
     db: &Path,
     live_copied: bool,
-) -> Result<(), StoreError> {
+) -> Result<Swapped, StoreError> {
     let [_, built_wal, _, _] = db_files(built);
     if std::fs::metadata(&built_wal).is_ok_and(|m| m.len() > 0) {
         return Err(StoreError::Internal(
@@ -381,7 +384,30 @@ pub(in crate::slices) fn swap_in(
     std::fs::rename(built, db).map_err(StoreError::Io)?;
     discard(built);
     let folder = db.parent().unwrap_or(Path::new("."));
-    sync_dir(folder).map_err(StoreError::Io)
+    #[cfg(test)]
+    if FAIL_SYNC_AFTER_RENAME.with(|f| f.replace(false)) {
+        return Ok(Swapped::NotSynced("test: fsync refused".into()));
+    }
+    match sync_dir(folder) {
+        Ok(()) => Ok(Swapped::Synced),
+        Err(e) => Ok(Swapped::NotSynced(e.to_string())),
+    }
+}
+
+/// What `swap_in` did once it renamed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Swapped {
+    Synced,
+    /// The rename happened but the folder could not be `fsync`ed: the restore is done, but a power cut now could undo
+    /// it.
+    NotSynced(String),
+}
+
+#[cfg(test)]
+thread_local! {
+    /// The folder `fsync` after the swap's rename fails once (a test of a post-rename failure).
+    pub(in crate::slices) static FAIL_SYNC_AFTER_RENAME: std::cell::Cell<bool> =
+        const { std::cell::Cell::new(false) };
 }
 
 /// A whole copy of `s` as `<backup_dir>/<name>` (as a backup: `.tmp`, `VACUUM INTO`, no `db_id`, 0600, rename), the
@@ -668,7 +694,7 @@ mod tests {
         let built = build_beside(&copy, &db).unwrap();
         assert_eq!(built, dir.join("workout.db.restore"));
         // The live database was not copied (its files are in `damaged-…`): its leftovers go.
-        swap_in(&built, &db, false).unwrap();
+        assert_eq!(swap_in(&built, &db, false).unwrap(), Swapped::Synced);
         assert!(!built.exists());
         assert!(!dir.join("workout.db-wal").exists());
         assert!(!dir.join("workout.db-shm").exists());

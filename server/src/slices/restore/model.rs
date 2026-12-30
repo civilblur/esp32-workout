@@ -17,9 +17,10 @@ pub enum Mode {
 pub struct ReplayPlan {
     /// The numbers of the entries to replay.
     pub apply: Vec<i64>,
-    /// Of `apply`, the server-written `records` entries replayed with only their `set` and `session` versions.
+    /// Of `apply`, the server-written `records` entries replayed with only their `set` and `session` versions and
+    /// the records they create (an exercise a set names comes back as first made; later edits of it stay out).
     pub sets_only: Vec<i64>,
-    /// Server-written record versions (other kinds) left out.
+    /// Server-written record versions of other kinds: left out unless they create a record.
     pub skipped_server_edits: usize,
 }
 
@@ -58,10 +59,9 @@ pub fn plan(
                     .filter(|v| v["kind"].as_str().is_some_and(|k| KEPT_KINDS.contains(&k)))
                     .count();
                 p.skipped_server_edits += versions.len() - kept;
-                if kept > 0 {
-                    p.apply.push(e.n);
-                    p.sets_only.push(e.n);
-                }
+                // Replayed in any case: a version that creates a record comes back (the build knows which).
+                p.apply.push(e.n);
+                p.sets_only.push(e.n);
                 continue;
             }
         }
@@ -122,7 +122,9 @@ mod tests {
     #[test]
     fn plan_no_replay_skips_only_server_written_records() {
         let p = plan(&every_owner(), Mode::NoReplay, true, SERVER);
-        assert_eq!(p.apply, [5, 7, 8, 9, 10, 11, 13]);
+        // Server-written entries are replayed for their sets and the records they create only.
+        assert_eq!(p.apply, [5, 6, 7, 8, 9, 10, 11, 13]);
+        assert_eq!(p.sets_only, [6, 13]);
         assert_eq!(
             p.skipped_server_edits, 2,
             "the exercise in 6 and the one in 13"
@@ -137,8 +139,8 @@ mod tests {
             versions(7, SERVER, &["exercise"]),
         ];
         let p = plan(&entries, Mode::NoReplay, true, SERVER);
-        assert_eq!(p.apply, [5, 6]);
-        assert_eq!(p.sets_only, [5, 6]);
+        assert_eq!(p.apply, [5, 6, 7]);
+        assert_eq!(p.sets_only, [5, 6, 7]);
         assert_eq!(p.skipped_server_edits, 1);
     }
 
@@ -151,7 +153,8 @@ mod tests {
         let mut push = versions(7, DEVICE, &["exercise"]);
         push.by = format!("device-writer:{DEVICE}");
         let p = plan(&[web, mcp, push], Mode::NoReplay, true, SERVER);
-        assert_eq!(p.apply, [7]);
+        assert_eq!(p.apply, [5, 6, 7]);
+        assert_eq!(p.sets_only, [5, 6], "the board's push is replayed whole");
         assert_eq!(p.skipped_server_edits, 2);
     }
 
