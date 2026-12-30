@@ -5,7 +5,7 @@ use std::sync::Arc;
 use workoutd::ids::{SEED_WRITER, is_id, seed_id};
 use workoutd::slices::db::StoreError;
 use workoutd::slices::db::seams::{meta_get, schema_version, with_connection};
-use workoutd::slices::db::{SCHEMA_VERSION, Store, downgrade};
+use workoutd::slices::db::{SCHEMA_VERSION, ServerLock, Store, downgrade};
 
 #[test]
 fn fresh_database_is_migrated_with_wal() {
@@ -203,7 +203,7 @@ fn downgrade_from_3_keeps_every_record() {
             .iter()
             .any(|(t, rows)| t == "records" && rows.len() == 1)
     );
-    downgrade(&p, 2).unwrap();
+    downgrade(&p, 2, &lock_of(&p)).unwrap();
     let c = rusqlite::Connection::open(&p).unwrap();
     assert_eq!(file_version(&p), 2);
     assert!(!has_table(&c, "mcp_tokens"));
@@ -219,8 +219,14 @@ fn downgrade_refuses_other_versions() {
     let v2 = dir.join("v2.db");
     version_2_file(&v2);
     let before = dump(&rusqlite::Connection::open(&v2).unwrap(), "");
-    assert!(matches!(downgrade(&v2, 2), Err(StoreError::Migration(_))));
-    assert!(matches!(downgrade(&v2, 1), Err(StoreError::Migration(_))));
+    assert!(matches!(
+        downgrade(&v2, 2, &lock_of(&v2)),
+        Err(StoreError::Migration(_))
+    ));
+    assert!(matches!(
+        downgrade(&v2, 1, &lock_of(&v2)),
+        Err(StoreError::Migration(_))
+    ));
     assert_eq!(file_version(&v2), 2);
     assert_eq!(dump(&rusqlite::Connection::open(&v2).unwrap(), ""), before);
 
@@ -228,7 +234,10 @@ fn downgrade_refuses_other_versions() {
     drop(Store::open(&v3).unwrap());
     for to in [1, 3, 0, 4] {
         assert!(
-            matches!(downgrade(&v3, to), Err(StoreError::Migration(_))),
+            matches!(
+                downgrade(&v3, to, &lock_of(&v3)),
+                Err(StoreError::Migration(_))
+            ),
             "to {to}"
         );
     }
@@ -239,7 +248,7 @@ fn downgrade_refuses_other_versions() {
     ));
     // No database there: nothing is made.
     let none = dir.join("none.db");
-    assert!(downgrade(&none, 2).is_err());
+    assert!(downgrade(&none, 2, &lock_of(&none)).is_err());
     assert!(!none.exists());
 }
 
@@ -311,7 +320,7 @@ fn a_second_upgrade_on_one_day_replaces_the_copy() {
     let backups = dir.join("backup");
     version_2_file(&p);
     drop(Store::open_for_server(&p, &backups, "2026-12-29").unwrap());
-    downgrade(&p, 2).unwrap();
+    downgrade(&p, 2, &lock_of(&p)).unwrap();
     // A stale `.tmp` from a crash is no obstacle either.
     std::fs::write(backups.join("workout-pre-v3-2026-12-29.db.tmp"), b"junk").unwrap();
     let s = Store::open_for_server(&p, &backups, "2026-12-29").unwrap();
@@ -325,4 +334,9 @@ fn a_second_upgrade_on_one_day_replaces_the_copy() {
         file_version(&backups.join("workout-pre-v3-2026-12-29.db")),
         2
     );
+}
+
+/// The server lock of the folder `db` is in (a fresh one each call: taken and let go at once after the call).
+fn lock_of(db: &Path) -> ServerLock {
+    ServerLock::take(db.parent().unwrap()).unwrap()
 }

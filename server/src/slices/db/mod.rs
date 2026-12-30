@@ -9,6 +9,7 @@
 pub mod backup;
 mod credential;
 mod error;
+mod lock;
 pub mod seams;
 #[cfg(test)]
 pub(in crate::slices) mod test_support;
@@ -16,6 +17,7 @@ pub(in crate::slices) mod test_support;
 pub(in crate::slices) use credential::sealed;
 pub use credential::{Credential, Reader};
 pub use error::StoreError;
+pub use lock::{LOCK_FILE, LockError, ServerLock};
 
 use crate::ids::random_hex;
 use rusqlite::{Connection, OptionalExtension};
@@ -156,10 +158,11 @@ impl Store {
     }
 }
 
-/// Takes the database at `path` (never open in a running server) from `SCHEMA_VERSION` down to `to`, one below it, in
-/// one transaction, keeping every record, set and account: version 3 only added `mcp_tokens`. Anything else (another
-/// version, another target, no file) is refused and changes nothing.
-pub fn downgrade(path: &Path, to: i64) -> Result<(), StoreError> {
+/// Takes the database at `path` down from its version to `to`, one step per down file, in one transaction, keeping
+/// every record, set and account: each newer version only added a table. Needs the server lock, so it never runs
+/// under a running server. Anything else (a version above this server's, a target at or above the current version, a
+/// step without a down file, no file) is refused and changes nothing.
+pub fn downgrade(path: &Path, to: i64, _lock: &ServerLock) -> Result<(), StoreError> {
     if !path.is_file() {
         return Err(StoreError::Migration(format!(
             "no database at {}",
@@ -168,18 +171,32 @@ pub fn downgrade(path: &Path, to: i64) -> Result<(), StoreError> {
     }
     let mut conn = Connection::open(path)?;
     let current = schema_version(&conn)?;
-    let sql = DOWNGRADES
-        .iter()
-        .find(|(from, _)| *from == current && current == SCHEMA_VERSION && to == current - 1)
-        .map(|(_, sql)| *sql)
-        .ok_or_else(|| {
-            StoreError::Migration(format!(
-                "cannot go from version {current} to {to}: only {SCHEMA_VERSION} to {} is known",
-                SCHEMA_VERSION - 1
-            ))
-        })?;
+    let refuse = || {
+        StoreError::Migration(format!(
+            "cannot go from version {current} to {to}: this server goes down from {SCHEMA_VERSION} to {} at most",
+            DOWNGRADES
+                .iter()
+                .map(|(from, _)| from - 1)
+                .min()
+                .unwrap_or(SCHEMA_VERSION)
+        ))
+    };
+    if current > SCHEMA_VERSION || to >= current {
+        return Err(refuse());
+    }
+    let mut steps = Vec::new();
+    for from in (to + 1..=current).rev() {
+        let sql = DOWNGRADES
+            .iter()
+            .find(|(f, _)| *f == from)
+            .map(|(_, sql)| *sql)
+            .ok_or_else(refuse)?;
+        steps.push(sql);
+    }
     let tx = conn.transaction()?;
-    tx.execute_batch(sql)?;
+    for sql in steps {
+        tx.execute_batch(sql)?;
+    }
     tx.execute_batch(&format!("PRAGMA user_version = {to}"))?;
     tx.commit()?;
     Ok(())
@@ -288,6 +305,28 @@ mod tests {
         drop(la);
         drop(lb);
         assert_eq!(select_one(&a), 1);
+    }
+
+    #[test]
+    fn downgrade_needs_the_lock() {
+        let dir = std::env::temp_dir().join(format!(
+            "workoutd-downgrade-{}-{}",
+            std::process::id(),
+            random_hex(4)
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let path = dir.join("workout.db");
+        drop(Store::open(&path).unwrap());
+        // A running server holds the lock: no second lock, so no downgrade.
+        let server = ServerLock::take(&dir).unwrap();
+        assert!(matches!(ServerLock::take(&dir), Err(LockError::Running)));
+        drop(server);
+        let lock = ServerLock::take(&dir).unwrap();
+        downgrade(&path, SCHEMA_VERSION - 1, &lock).unwrap();
+        let c = Connection::open(&path).unwrap();
+        assert_eq!(schema_version(&c).unwrap(), SCHEMA_VERSION - 1);
+        drop(c);
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

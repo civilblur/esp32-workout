@@ -11,7 +11,7 @@ use workoutd::slices::db::StoreError;
 use workoutd::slices::db::backup::{
     Backup, backup_if_changed, private_files, private_or_safe_dir, prune,
 };
-use workoutd::slices::db::{Store, downgrade};
+use workoutd::slices::db::{LockError, ServerLock, Store, downgrade};
 use workoutd::slices::{HaConfig, Slices};
 
 const BACKUP_EVERY: Duration = Duration::from_secs(24 * 60 * 60);
@@ -36,7 +36,14 @@ async fn main() -> Result<(), Box<dyn Error>> {
     // (server/README.md "Restore"). It does that and exits, serving nothing.
     if let Some(to) = downgrade_arg(std::env::args().skip(1))? {
         let path = config.db_path();
-        match downgrade(&path, to) {
+        let lock = match ServerLock::take(&config.data_dir) {
+            Ok(lock) => lock,
+            Err(e) => {
+                eprintln!("downgrade of {} refused: {e}", path.display());
+                std::process::exit(1);
+            }
+        };
+        match downgrade(&path, to, &lock) {
             Ok(()) => {
                 println!("database {} is now version {to}", path.display());
                 std::process::exit(0);
@@ -54,6 +61,14 @@ async fn main() -> Result<(), Box<dyn Error>> {
         eprintln!("{line}");
     }
     private_or_safe_dir(&config.data_dir)?;
+    // Held until `main` returns: a restore or a downgrade refuses while the server runs.
+    let _lock = match ServerLock::take(&config.data_dir) {
+        Ok(lock) => lock,
+        Err(LockError::Running) => {
+            return Err("another workoutd holds the server lock on this data folder".into());
+        }
+        Err(e) => return Err(e.into()),
+    };
     private_files(&config.db_path(), &config.backup_dir())?;
     let clock = Arc::new(SystemClock);
     let today = Day::from_ms_utc(clock.now_ms()).to_string();
