@@ -85,8 +85,8 @@ export function useUnsentGuard(): void {
  * Stays at the foot of the page while the server does not answer the replica, saying what waits in this browser (with
  * no worker: to keep the page open until it is sent), and while it holds writes the server refused. At the foot of the
  * window on a short page too (`mt-auto` in the frame's column). `top`: the session page below the wide width puts it
- * over its list instead, where its coming moves only the list's top, never the form or LOG SET under a finger (the UX
- * review of wave A, the same risk as F01).
+ * in the room over LOG SET instead, before its list, where its coming moves neither the form nor LOG SET under a finger
+ * (the UX review of wave A, the same risk as F01; `SessionForm`'s `banner`).
  */
 export function ServerBanner({ placement = 'foot' }: { placement?: 'foot' | 'top' }) {
   const replica = useReplica();

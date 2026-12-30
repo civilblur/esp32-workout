@@ -31,6 +31,8 @@ let browser: Browser;
 let paths: string[] = [];
 /** The session logged for these checks: running, one set in it. */
 let sessionPath = '';
+/** The running session and an exercise of it: a set logged now starts a rest. */
+let running = { sessionId: '', exerciseId: '' };
 
 const SIZES = [
   { width: 1280, height: 800 },
@@ -82,6 +84,7 @@ test.beforeAll(async () => {
   });
   expect(logged.ok(), await logged.text()).toBe(true);
   sessionPath = `/sessions/${id}`;
+  running = { sessionId: id, exerciseId: exercise! };
   await context.close();
   const other = changes.records.find((r) => r.kind === 'routine' && !r.hidden && r.id !== routine.id)!;
   paths = [
@@ -476,7 +479,8 @@ test('the set editor is a panel at 908 px, and beside the list at 1024 px', asyn
   await beside.close();
 });
 
-// Phones upright and on their side, and a phone with its keyboard or a browser's bars taking half the height.
+// Phones upright and on their side, a phone with its keyboard or a browser's bars taking half the height, and wide
+// windows (the foot banner over the sticky form card, re-review R3).
 for (const size of [
   { width: 390, height: 844 },
   { width: 390, height: 620 },
@@ -485,30 +489,59 @@ for (const size of [
   { width: 667, height: 375 },
   // As tall as it takes for the list and the form to have just over 27rem, where they stop scrolling as one.
   { width: 390, height: 'threshold' as const },
+  { width: 1280, height: 800 },
+  // The narrowest wide width at the wide sizes' shortest height.
+  { width: 908, height: 800 },
 ]) {
-  test(`at ${size.width} × ${size.height} the offline banner leaves LOG SET whole, on one scroll`, async () => {
+  test(`at ${size.width} × ${size.height} the offline banner leaves LOG SET whole, on one scroll, and moves no control`, async () => {
     const height = size.height === 'threshold' ? 844 : size.height;
     const context = await signedIn({ width: size.width, height });
-    // Without the wake lock, as over plain HTTP: the page's tallest, with the line that says so.
-    await context.addInitScript(`delete Object.getPrototypeOf(navigator).wakeLock`);
+    // A set logged now: its rest runs, with the line that asks for a tap, the page's tallest.
+    const logged = await context.request.post('/api/v1/records', {
+      data: {
+        records: [
+          {
+            id: randomBytes(16).toString('hex'),
+            kind: 'set',
+            hidden: false,
+            base_change_no: 0,
+            data: { session_id: running.sessionId, exercise_id: running.exerciseId, set_no: 2, weight_g: 10_000, reps: 8, logged_at_ms: Date.now() },
+          },
+        ],
+      },
+    });
+    expect(logged.ok(), await logged.text()).toBe(true);
     const page = await context.newPage();
     await page.goto('/session');
     const logName = new RegExp(`^${copy.session.logSet(0).replace('0', '\\d+')}$`);
     const log = page.getByRole('button', { name: logName });
     await expect(log).toBeVisible();
+    await expect(page.getByRole('timer')).toBeVisible();
     await page.waitForLoadState('networkidle');
+    // What the list and the form share: the box around their scroller.
+    const room = page.locator('[data-layout="stacked"] > :first-child');
+    if (size.height === 'threshold') {
+      // The banner comes inside this room, so the room is the same with it or without.
+      const just = 27 * 16 + 4;
+      const taller = just - (await room.boundingBox())!.height;
+      await page.setViewportSize({ width: size.width, height: Math.round(height + taller) });
+      await expect.poll(async () => Math.abs((await room.boundingBox())!.height - just)).toBeLessThan(2);
+    }
+    const reps = page.locator('[data-component="SbStepper"]').filter({
+      has: page.getByRole('spinbutton', { name: copy.session.reps, exact: true }),
+    });
+    const repsBefore = (await reps.boundingBox())!;
+    const logBefore = (await log.boundingBox())!;
     await page.route('**/api/**', (route) => route.abort());
     // The app asks again when the tab shows: with no answer the banner comes.
     await page.evaluate(`document.dispatchEvent(new Event('visibilitychange'))`);
     const banner = page.getByRole('alert');
     await expect(banner).toBeVisible();
+    // Nothing under a finger moves when it comes (the UX review of wave A, re-review R2).
+    expect(Math.abs((await reps.boundingBox())!.y - repsBefore.y), 'REPS moved when the banner came').toBeLessThanOrEqual(0.5);
+    expect(Math.abs((await log.boundingBox())!.y - logBefore.y), 'LOG SET moved when the banner came').toBeLessThanOrEqual(0.5);
     if (size.height === 'threshold') {
-      // What the list and the form share: the box around their scroller.
-      const room = page.locator('[data-layout="stacked"] > :first-child');
-      const just = 27 * 16 + 4;
-      const taller = just - (await room.boundingBox())!.height;
-      await page.setViewportSize({ width: size.width, height: Math.round(height + taller) });
-      await expect.poll(async () => Math.abs((await room.boundingBox())!.height - just)).toBeLessThan(2);
+      expect(Math.abs((await room.boundingBox())!.height - 27 * 16 - 4)).toBeLessThan(2);
     }
     await expect(log).toBeInViewport({ ratio: 1 });
     const button = (await log.boundingBox())!;
@@ -516,7 +549,7 @@ for (const size of [
       `document.elementFromPoint(${button.x + button.width / 2}, ${button.y + button.height / 2})?.closest('button')?.textContent ?? ''`,
     );
     expect(hit, 'LOG SET is covered').toMatch(logName);
-    // The banner stands over the list (UX review of wave A): LOG SET is clear of it, above or below.
+    // LOG SET is clear of the banner, above or below it.
     const shown = (await banner.boundingBox())!;
     const clear = button.y + button.height <= shown.y || button.y >= shown.y + shown.height;
     expect(clear, 'LOG SET reaches the banner').toBe(true);

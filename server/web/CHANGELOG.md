@@ -290,9 +290,10 @@
 
 ### Fixed
 
-- The offline banner no longer moves the session page's controls (UX review of wave A): below the wide width it
-  stands over the exercise list, so its coming moves only the list's top, never the form or LOG SET under a finger.
-  On every other page, and wide, it stands at the window's foot, a short page (Dashboard) too.
+- The offline banner no longer moves the session page's controls (UX review of wave A, re-review R2): below the wide
+  width it comes inside the room over LOG SET, before the exercise list (over the list in a tall window, under the
+  form in a short one, a phone on its side), so neither that room nor the form or LOG SET moves under a finger. On
+  every other page, and wide, it stands at the window's foot, a short page (Dashboard) too.
 - Wide, the session form is as high as its content and stays under the header, so LOG SET stays in view beside a long
   routine (1280 × 800, twelve exercises).
 - The first tap on REPS or WEIGHT −/+ while "Tap anywhere to hear the rest alarm." showed was lost on a phone: the line

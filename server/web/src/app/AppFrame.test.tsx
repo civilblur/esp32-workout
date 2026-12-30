@@ -249,14 +249,16 @@ test('below 900 px the session page has the banner over its list, so its coming 
   await act(() => replica.refresh().catch(() => {}));
   const page = document.querySelector('[data-component="SbPage"]')!;
   expect(page).toHaveAttribute('data-height', 'full');
-  // One banner, inside the page, before the list and the form: none at the foot under LOG SET.
+  // One banner, inside the room over LOG SET, before the list: none at the foot under LOG SET.
   const banners = document.querySelectorAll('[data-placement]');
   expect(banners).toHaveLength(1);
   const banner = banners[0]!;
   expect(banner).toHaveAttribute('data-placement', 'top');
   expect(page.contains(banner)).toBe(true);
   const stacked = page.querySelector('[data-layout="stacked"]')!;
-  expect(banner.compareDocumentPosition(stacked) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(stacked.firstElementChild!.contains(banner)).toBe(true);
+  const list = screen.getByRole('list', { name: copy.session.exercisesLabel });
+  expect(banner.compareDocumentPosition(list) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(banner).not.toHaveClass('sticky');
 });
 

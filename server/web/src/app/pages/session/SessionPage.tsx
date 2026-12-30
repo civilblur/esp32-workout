@@ -81,14 +81,12 @@ export function SessionPage({ route }: { route: SessionRoute }) {
           <SessionForm {...formProps} wide />
         </div>
       ) : (
-        <>
-          <ServerBanner placement="top" />
-          <SessionForm
-            {...formProps}
-            wide={false}
-            list={<SessionList rows={model.rows} selected={model.selected} onSelect={model.select} wide={false} />}
-          />
-        </>
+        <SessionForm
+          {...formProps}
+          wide={false}
+          list={<SessionList rows={model.rows} selected={model.selected} onSelect={model.select} wide={false} />}
+          banner={<ServerBanner placement="top" />}
+        />
       )}
       {exercise && model.form && (
         <>
