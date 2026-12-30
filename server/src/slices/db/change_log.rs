@@ -86,7 +86,10 @@ impl ChangeLog {
         let log_id = crate::ids::random_hex(16);
         let dir = changes_dir.join(&log_id);
         // The log's place in the order of logs: never the clock (it can step back), and never pruned.
-        let generation = highest_generation(changes_dir).map_err(io)? + 1;
+        let generation = highest_generation(changes_dir)
+            .map_err(io)?
+            .checked_add(1)
+            .ok_or_else(|| StoreError::Internal("no change log generation is left".into()))?;
         private_dir_synced(&dir).map_err(io)?;
         write_generation(&dir, generation).map_err(io)?;
         let mut log = ChangeLog::resume(&dir, &log_id, 0, 0, None);
@@ -404,8 +407,8 @@ fn write_generation(dir: &Path, generation: u64) -> std::io::Result<()> {
     sync_dir(dir)
 }
 
-/// The highest generation among the log folders in `changes_dir` (0 when there is none). A folder whose generation
-/// cannot be read is left out here: a new log then may share a generation with it, which `newest_log` refuses.
+/// The highest generation among the log folders in `changes_dir` (0 when there is none). Fails closed: a folder whose
+/// generation cannot be read is an error naming it, so a new log never reuses or undercuts its number.
 fn highest_generation(changes_dir: &Path) -> std::io::Result<u64> {
     let entries = match std::fs::read_dir(changes_dir) {
         Ok(e) => e,
@@ -415,9 +418,14 @@ fn highest_generation(changes_dir: &Path) -> std::io::Result<u64> {
     let mut highest = 0;
     for entry in entries {
         let entry = entry?;
-        if entry.file_type()?.is_dir()
-            && let Ok(g) = generation_of(&entry.path())
-        {
+        if entry.file_type()?.is_dir() {
+            let g = generation_of(&entry.path()).map_err(|e| {
+                std::io::Error::other(format!(
+                    "change log folder {} has no readable generation ({e}): a new log cannot be numbered; \
+                     move that folder out of changes/",
+                    entry.path().display()
+                ))
+            })?;
             highest = highest.max(g);
         }
     }
@@ -1493,6 +1501,18 @@ mod start_tests {
             newest_log(&changes).unwrap().as_deref(),
             Some(second.log_id.as_str())
         );
+    }
+
+    #[test]
+    fn a_new_log_beside_an_unreadable_generation_is_refused() {
+        let dir = temp_dir("badgen");
+        let changes = dir.join("changes");
+        ChangeLog::start_new(&changes, "w", None, "new database", T0).unwrap();
+        let other = changes.join("3333333333333333");
+        std::fs::create_dir_all(&other).unwrap();
+        std::fs::write(other.join(GENERATION_FILE), "x\n").unwrap();
+        let err = ChangeLog::start_new(&changes, "w", None, "partial restore", T0).unwrap_err();
+        assert!(err.to_string().contains("3333333333333333"), "{err}");
     }
 
     #[test]

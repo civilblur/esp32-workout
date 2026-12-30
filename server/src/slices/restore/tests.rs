@@ -606,7 +606,15 @@ async fn an_unreadable_log_folder_makes_the_copy_uncovered() {
         restore(req(&dir, &copy, Mode::Default)),
         Err(RestoreError::Refused(_))
     ));
-    let report = restore(req(&dir, &copy, Mode::NoReplay)).unwrap();
-    assert!(!report.covered);
-    assert!(report.mcp_tokens.is_empty());
+    // --no-replay starts a new log, which cannot be numbered beside that folder: nothing changes.
+    let before = sha(&dir.join(DB_FILE));
+    let Err(RestoreError::BeforeSwap { error, .. }) = restore(req(&dir, &copy, Mode::NoReplay))
+    else {
+        panic!("swapped")
+    };
+    assert!(
+        error.contains("ffffffffffffffffffffffffffffffff"),
+        "{error}"
+    );
+    assert_eq!(sha(&dir.join(DB_FILE)), before);
 }
