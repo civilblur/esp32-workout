@@ -138,6 +138,8 @@ export class Replica {
   private unanswered = false;
   private failedLoad = false;
   private readonly exchangeListeners = new Set<() => void>();
+  /** A refresh asked for and not begun yet: another ask joins it, so a server that hangs gets no queue of them (I1). */
+  private queuedRefresh: Promise<void> | null = null;
   /** Counts the clears: what was asked for before the last one no longer lands. */
   private epoch = 0;
   /** From a `clear` to the next `load` or `restore`: nothing is pulled, taken or written to the cache. */
@@ -190,10 +192,16 @@ export class Replica {
     });
   }
 
-  /** What changed since the last pull. */
+  /** What changed since the last pull. One asked for while another waits its turn is that one. */
   refresh(): Promise<void> {
+    if (this.queuedRefresh !== null) return this.queuedRefresh;
     const at = this.epoch;
-    return this.inTurn(at, () => this.pullNew(at));
+    const queued = this.inTurn(at, () => {
+      if (this.queuedRefresh === queued) this.queuedRefresh = null;
+      return this.pullNew(at);
+    });
+    this.queuedRefresh = queued;
+    return queued;
   }
 
   /**
@@ -204,6 +212,7 @@ export class Replica {
   clear(): Promise<boolean> {
     this.epoch += 1;
     this.closed = true;
+    this.queuedRefresh = null;
     this.records = new Map();
     this.cursor = 0;
     this.dbId = null;

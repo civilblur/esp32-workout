@@ -1,6 +1,6 @@
 import { fakeFetch, type FakeReply } from '../../test/fakeFetch';
 import { resetServerClockForTest, serverOffset } from '../model/serverClock';
-import { ApiError, createApiClient, pictureUrl, type ApiClient } from './client';
+import { ApiError, createApiClient, pictureUrl, REPLY_TIMEOUT_MS, type ApiClient } from './client';
 import type { PulledRecord, WebWrite } from './types';
 
 const ID = '0123456789abcdef0123456789abcdef';
@@ -224,4 +224,29 @@ test('a refused picture is an ApiError', async () => {
 
 test('a picture’s URL', () => {
   expect(pictureUrl(ID)).toBe(`/api/v1/pictures/${ID}`);
+});
+
+test('the records and the stats with no answer in 8 s are offline; other routes wait (I1)', async () => {
+  vi.useFakeTimers();
+  const aborted: string[] = [];
+  // A server whose address can't be reached: nothing answers until the request is aborted.
+  const hanging: typeof fetch = (input, init) =>
+    new Promise((_, reject) => {
+      init?.signal?.addEventListener('abort', () => {
+        aborted.push(String(input));
+        reject(new DOMException('aborted', 'AbortError'));
+      });
+    });
+  const api = createApiClient({ fetch: hanging });
+  const changes = rejection(api.changes(0));
+  const write = rejection(api.writeRecords([]));
+  const stats = rejection(api.trainingDays({ range: '4w', today: '2026-12-30' }));
+  let me = false;
+  void api.me().catch(() => (me = true));
+  await vi.advanceTimersByTimeAsync(REPLY_TIMEOUT_MS - 1);
+  expect(aborted).toEqual([]);
+  await vi.advanceTimersByTimeAsync(1);
+  for (const error of await Promise.all([changes, write, stats])) expect(error).toMatchObject({ status: 0, code: 'offline' });
+  await vi.advanceTimersByTimeAsync(60_000);
+  expect(me).toBe(false);
 });

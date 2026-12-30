@@ -304,6 +304,30 @@ test('no 15 s refresh while the stream is open; the 60 s and visibility ones sta
   expect(changes).toHaveBeenCalledTimes(4);
 });
 
+test('a server that never answers gets one pull at a time, and one pull when it is back, not a backlog (I1)', async () => {
+  vi.useFakeTimers();
+  vi.spyOn(document, 'visibilityState', 'get').mockReturnValue('visible');
+  const { changes, replica, at } = await withStream();
+  await act(async () => FakeSocket.last().open());
+  changes.mockRejectedValueOnce(new ApiError(0, 'offline', 'no answer'));
+  await act(async () => FakeSocket.last().drop());
+  expect(replica.offline()).toBe(true);
+  // Now every request hangs.
+  let answer: (page: ChangesPage) => void = () => {};
+  changes.mockImplementation(() => new Promise<ChangesPage>((resolve) => (answer = resolve)));
+  await act(() => vi.advanceTimersByTimeAsync(10 * OFFLINE_PROBE_MS));
+  expect(changes).toHaveBeenCalledTimes(2);
+  // Other asks meanwhile (a visible tab, the 60 s refresh) join the one queued: at most one more after it.
+  await act(async () => showPage('visible'));
+  await act(async () => showPage('visible'));
+  await act(() => vi.advanceTimersByTimeAsync(60_000));
+  changes.mockResolvedValue(at(10));
+  await act(async () => answer(at(10)));
+  await act(() => vi.advanceTimersByTimeAsync(0));
+  expect(changes.mock.calls.length).toBeLessThanOrEqual(3);
+  expect(replica.offline()).toBe(false);
+});
+
 describe('offline is said within 2 s and taken back within 2 s (F18)', () => {
   const offline = () => new ApiError(0, 'offline', 'no answer');
 

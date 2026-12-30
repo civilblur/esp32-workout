@@ -102,17 +102,27 @@ export function ReplicaProvider({ replica, children }: { replica: Replica; child
   const stream = useRef<ChangesStream | null>(null);
   const fast = quick > 0 && (!live || behind);
   /** Every pull the provider asks for. */
-  const pull = useCallback(
-    () =>
-      replica.refresh().then(
+  /** Pulls of the provider's own not yet answered: a probe never starts beside one (I1). */
+  const pulling = useRef(0);
+  const pull = useCallback(() => {
+    pulling.current += 1;
+    return replica
+      .refresh()
+      .then(
         () => setBehind(false),
         (error: unknown) => {
           setBehind(true);
           throw error;
         },
-      ),
-    [replica],
-  );
+      )
+      .finally(() => {
+        pulling.current -= 1;
+      });
+  }, [replica]);
+  /** A probe: asks whether the server answers, unless a pull is already out asking. */
+  const probe = useCallback(() => {
+    if (pulling.current === 0) void pull().catch(() => {});
+  }, [pull]);
 
   // The provider is there only while logged in, and so is the stream.
   useEffect(() => {
@@ -130,9 +140,7 @@ export function ReplicaProvider({ replica, children }: { replica: Replica; child
       grace = window.setTimeout(() => haFeed.reset(), HA_GRACE_MS);
       // The stream ending (or failing to open) is the first sign of a server gone: asked now, the banner is up within
       // a moment instead of at the next refresh (F18). Not while it is known gone (the probe asks), nor hidden.
-      if (ended && replica.loaded() && !replica.offline() && document.visibilityState === 'visible') {
-        void pull().catch(() => {});
-      }
+      if (ended && replica.loaded() && !replica.offline() && document.visibilityState === 'visible') probe();
     };
     const close = followChanges(replica, pull, onLive, (message) => haFeed.take(message));
     stream.current = close;
@@ -143,7 +151,7 @@ export function ReplicaProvider({ replica, children }: { replica: Replica; child
       setLive(false);
       haFeed.reset();
     };
-  }, [replica, pull, haFeed]);
+  }, [replica, pull, probe, haFeed]);
 
   useEffect(() => {
     // A failed one is left to the next; a lost session is the API client's to report.
@@ -176,10 +184,10 @@ export function ReplicaProvider({ replica, children }: { replica: Replica; child
   useEffect(() => {
     if (!offline) return;
     const timer = window.setInterval(() => {
-      if (document.visibilityState === 'visible') void pull().catch(() => {});
+      if (document.visibilityState === 'visible') probe();
     }, OFFLINE_PROBE_MS);
     return () => window.clearInterval(timer);
-  }, [offline, pull]);
+  }, [offline, probe]);
 
   // Answered again: the stream opens at once rather than at its next try, which may be 30 s away.
   const wasOffline = useRef(false);

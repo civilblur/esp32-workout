@@ -134,20 +134,39 @@ function noteReplyTime(response: Response, sentAt: number): void {
   if (Number.isFinite(serverMs)) noteServerTime(serverMs, sentAt, Date.now());
 }
 
-/** A request to the server's API: JSON in and out, its errors as `ApiError`s. */
-export type ApiRequest = <T>(method: Method, path: string, body?: unknown) => Promise<T>;
+/**
+ * The records and the stats get no longer than this for an answer: a server whose address can't be reached (the phone
+ * on another network) leaves a request hanging until the system gives up, a minute or two. Without an answer by then
+ * it is offline, so the banner says so and an editor's SAVE says "Not saved: offline" instead of spinning.
+ */
+export const REPLY_TIMEOUT_MS = 8_000;
+
+/** A request to the server's API: JSON in and out, its errors as `ApiError`s. `timeoutMs`: offline past it. */
+export type ApiRequest = <T>(method: Method, path: string, body?: unknown, timeoutMs?: number) => Promise<T>;
 
 /** Sends to `/api/v1` with the session cookie; a 401 `unauthorized` calls `onUnauthorized`. */
 export function createApiRequest(options: ApiClientOptions = {}): {
   request: ApiRequest;
-  exchange: <T>(method: Method, path: string, content: Pick<RequestInit, 'headers' | 'body'>) => Promise<T>;
+  exchange: <T>(
+    method: Method,
+    path: string,
+    content: Pick<RequestInit, 'headers' | 'body'>,
+    timeoutMs?: number,
+  ) => Promise<T>;
 } {
   const base = `${options.baseUrl ?? ''}/api/v1`;
   // Looked up per call, and never called as a method of `options` (a browser's `fetch` refuses that).
   const send: typeof fetch = options.fetch ?? ((input, init) => fetch(input, init));
 
-  async function exchange<T>(method: Method, path: string, content: Pick<RequestInit, 'headers' | 'body'>): Promise<T> {
-    const init: RequestInit = { method, credentials: 'same-origin', ...content };
+  async function exchange<T>(
+    method: Method,
+    path: string,
+    content: Pick<RequestInit, 'headers' | 'body'>,
+    timeoutMs?: number,
+  ): Promise<T> {
+    const abort = timeoutMs === undefined ? undefined : new AbortController();
+    const init: RequestInit = { method, credentials: 'same-origin', ...content, signal: abort?.signal };
+    const timer = abort && setTimeout(() => abort.abort(), timeoutMs);
     let response: Response;
     let text: string;
     try {
@@ -157,6 +176,8 @@ export function createApiRequest(options: ApiClientOptions = {}): {
       text = await response.text();
     } catch {
       throw new ApiError(0, 'offline', 'the server did not answer');
+    } finally {
+      clearTimeout(timer);
     }
     const reply = text === '' ? undefined : parseJson(text);
     if (!response.ok) {
@@ -168,11 +189,12 @@ export function createApiRequest(options: ApiClientOptions = {}): {
     return reply as T;
   }
 
-  const request: ApiRequest = <T>(method: Method, path: string, body?: unknown) =>
+  const request: ApiRequest = <T>(method: Method, path: string, body?: unknown, timeoutMs?: number) =>
     exchange<T>(
       method,
       path,
       body === undefined ? {} : { headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) },
+      timeoutMs,
     );
 
   return { request, exchange };
@@ -182,6 +204,9 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
   const { request, exchange } = createApiRequest(options);
 
   const get = <T>(path: string) => request<T>('GET', path);
+  /** The records and the stats: offline once `REPLY_TIMEOUT_MS` passes without an answer. */
+  const timed = <T>(path: string, body?: unknown) =>
+    request<T>(body === undefined ? 'GET' : 'POST', path, body, REPLY_TIMEOUT_MS);
   const post = <T>(path: string, body?: unknown) => request<T>('POST', path, body);
   const remove = (path: string) => request<void>('DELETE', path);
 
@@ -204,12 +229,12 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
     createMcpToken: (name) => post('/mcp-tokens', { name }),
     removeMcpToken: (id) => remove(`/mcp-tokens/${id}`),
     issuePairingCode: () => post('/pairing-codes'),
-    changes: (since, limit) => get(`/changes?since=${since}${limit === undefined ? '' : `&limit=${limit}`}`),
-    writeRecords: (records) => post('/records', { records }),
+    changes: (since, limit) => timed(`/changes?since=${since}${limit === undefined ? '' : `&limit=${limit}`}`),
+    writeRecords: (records) => timed('/records', { records }),
     uploadPicture: (jpeg) => exchange('POST', '/pictures', { headers: { 'content-type': 'image/jpeg' }, body: jpeg }),
-    trainingDays: (q) => get(`/stats/training-days${statsQuery(q)}`),
-    muscleGroups: (q) => get(`/stats/muscle-groups${statsQuery(q)}`),
-    exerciseList: (q) => get(`/stats/exercises${statsQuery(q)}`),
-    exerciseSeries: (id, q) => get(`/stats/exercises/${encodeURIComponent(id)}${statsQuery(q)}`),
+    trainingDays: (q) => timed(`/stats/training-days${statsQuery(q)}`),
+    muscleGroups: (q) => timed(`/stats/muscle-groups${statsQuery(q)}`),
+    exerciseList: (q) => timed(`/stats/exercises${statsQuery(q)}`),
+    exerciseSeries: (id, q) => timed(`/stats/exercises/${encodeURIComponent(id)}${statsQuery(q)}`),
   };
 }
