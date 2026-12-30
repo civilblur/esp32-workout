@@ -10,6 +10,7 @@ pub mod backup;
 pub mod change_log;
 mod credential;
 mod error;
+pub(in crate::slices) mod files;
 mod lock;
 pub mod seams;
 #[cfg(test)]

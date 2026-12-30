@@ -83,7 +83,8 @@ pub const OWNERS: &[(&str, &str)] = &[
 
 /// Files that may read every table and write none: the daily backup's digest reads every table (its SQL is built
 /// from `sqlite_schema`) to tell whether anything changed since the newest copy (spec rule 3).
-pub const READ_ALL: &[&str] = &["src/slices/db/backup.rs"];
+/// `db/files.rs` reads a copy's counts (records, sets, pictures, accounts) for the restore's list and summary.
+pub const READ_ALL: &[&str] = &["src/slices/db/backup.rs", "src/slices/db/files.rs"];
 
 /// Rule 3's keywords: a table name comes after one of them.
 const TABLE_KEYWORDS: &[&str] = &["FROM", "INTO", "UPDATE", "JOIN", "TABLE", "EXISTS"];

@@ -363,7 +363,7 @@ pub(in crate::slices) fn sync_dir(dir: &Path) -> std::io::Result<()> {
 }
 
 /// The place a copy holds in `change_log_state`, if it has one (a copy from before v4 has none).
-fn stored_place(copy: &Path) -> Result<Option<Place>, StoreError> {
+pub(in crate::slices) fn stored_place(copy: &Path) -> Result<Option<Place>, StoreError> {
     let c = super::backup::open_immutable(copy)?;
     let has_state: i64 = c.query_row(
         "SELECT count(*) FROM sqlite_schema WHERE type = 'table' AND name = 'change_log_state'",
