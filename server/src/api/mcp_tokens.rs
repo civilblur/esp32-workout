@@ -25,6 +25,11 @@ fn access_error(e: AccessError) -> ApiError {
             "bad_name",
             "name: 1-64 characters, no control characters",
         ),
+        AccessError::NameTaken => ApiError::new(
+            StatusCode::CONFLICT,
+            "name_taken",
+            "a live MCP token has this name; choose another",
+        ),
         AccessError::TooMany => ApiError::new(
             StatusCode::CONFLICT,
             "too_many_tokens",

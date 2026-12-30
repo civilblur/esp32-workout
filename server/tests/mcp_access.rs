@@ -31,8 +31,13 @@ async fn a_token_is_its_prefix_and_64_hex() {
     let made = access.create(&who, "Claude").unwrap();
     assert!(is_token_form(&made.token), "{}", made.token);
     assert_eq!(made.created_at_ms, T0);
-    let other = access.create(&who, "Claude").unwrap();
+    let other = access.create(&who, "Claude 2").unwrap();
     assert_ne!(made.token, other.token);
+    // A live token's name is not taken twice.
+    assert!(matches!(
+        access.create(&who, "Claude"),
+        Err(AccessError::NameTaken)
+    ));
     let auth = access.authenticate(&made.token).unwrap().unwrap();
     assert_eq!(auth.token_id(), made.id);
 }

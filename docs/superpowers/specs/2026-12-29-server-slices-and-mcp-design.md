@@ -367,14 +367,15 @@ requests are ever needed.
   `is_live` looks the row up by hash and needs the same id, so a row that goes (with its account) and an id given to
   another token never make an old credential live. `AUTOINCREMENT` keeps ids, and so `mcp:<id>` scopes and the record
   ids derived from them, from ever repeating. The down file also clears the table's `sqlite_sequence` row.
-- Name: 1–64 characters after trimming, no control characters; else `422 bad_name`. At most 20 live: `409
-  too_many_tokens`.
+- Name: 1–64 characters after trimming, no control characters; else `422 bad_name`. Not the name of a live token
+  (exactly, after trimming; UX review 2026-12-29: two rows of one name can't be told apart): `409 name_taken`. At most
+  20 live: `409 too_many_tokens`.
 - Routes (web session only; a device or MCP token is `401`); documented as rows of `protocol/README.md` "Endpoints":
 
   | Endpoint | Request → reply | Errors |
   | --- | --- | --- |
   | `GET /api/v1/mcp-tokens` | → `{"tokens":[{"id","name","created_by","created_at_ms","last_used_ms"}]}` (live, oldest first) | |
-  | `POST /api/v1/mcp-tokens` | `{"name"}`, body ≤ 4 KiB → 201 `{"id","name","token","created_at_ms"}`, `Cache-Control: no-store` | 422 `bad_name`; 409 `too_many_tokens` |
+  | `POST /api/v1/mcp-tokens` | `{"name"}`, body ≤ 4 KiB → 201 `{"id","name","token","created_at_ms"}`, `Cache-Control: no-store` | 422 `bad_name`; 409 `name_taken`; 409 `too_many_tokens` |
   | `DELETE /api/v1/mcp-tokens/{id}` | → 204 (also when already removed) | 404 `not_found` |
 
 - `/mcp` itself is documented in its own section "MCP endpoint" of `protocol/README.md`, not as Endpoints rows (its

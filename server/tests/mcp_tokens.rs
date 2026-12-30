@@ -133,6 +133,42 @@ async fn twenty_one_is_409() {
 }
 
 #[tokio::test]
+async fn a_name_in_use_is_409_until_that_token_is_removed() {
+    let app = TestApp::new();
+    let cookie = app.account_cookie().await;
+    let (id, _) = app.mcp_token(&cookie, "Claude Code").await;
+    let make = |name: &'static str| {
+        let cookie = cookie.clone();
+        let app = &app;
+        async move {
+            app.call(
+                "POST",
+                "/api/v1/mcp-tokens",
+                Some(json!({ "name": name })),
+                &Auth::Cookie(cookie),
+            )
+            .await
+        }
+    };
+    // The name as stored: trimmed first.
+    let r = make("  Claude Code ").await;
+    assert_eq!(r.status, 409, "{}", r.text);
+    assert_eq!(r.json["error"], "name_taken");
+    // Another case is another name.
+    assert_eq!(make("claude code").await.status, 201);
+    let r = app
+        .call(
+            "DELETE",
+            &format!("/api/v1/mcp-tokens/{id}"),
+            None,
+            &Auth::Cookie(cookie.clone()),
+        )
+        .await;
+    assert_eq!(r.status, 204, "{}", r.text);
+    assert_eq!(make("Claude Code").await.status, 201);
+}
+
+#[tokio::test]
 async fn a_name_body_over_4_kib_is_413() {
     let app = TestApp::new();
     let cookie = Auth::Cookie(app.account_cookie().await);

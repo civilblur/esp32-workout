@@ -278,7 +278,7 @@ A at the end, Routine B after the shoulder press).
 | `GET /api/v1/devices` | web | → `{"devices":[{"id","name","created_at_ms","last_seen_ms","revoked"}]}` | |
 | `DELETE /api/v1/devices/{id}` | web | → 204 (also when already revoked) | 404 `not_found` |
 | `GET /api/v1/mcp-tokens` | web | → `{"tokens":[{"id","name","created_by","created_at_ms","last_used_ms"}]}` (live tokens, oldest first, `created_by` the user name that made it; never the token itself) | |
-| `POST /api/v1/mcp-tokens` | web | `{"name"}`, body ≤ 4 KiB → 201 `{"id","name","token","created_at_ms"}`, `Cache-Control: no-store`; see "MCP tokens" | 422 `bad_name` (not 1–64 characters after trimming, or a control character); 409 `too_many_tokens` (20 live) |
+| `POST /api/v1/mcp-tokens` | web | `{"name"}`, body ≤ 4 KiB → 201 `{"id","name","token","created_at_ms"}`, `Cache-Control: no-store`; see "MCP tokens" | 422 `bad_name` (not 1–64 characters after trimming, or a control character); 409 `name_taken` (a live token has this name, exactly after trimming); 409 `too_many_tokens` (20 live) |
 | `DELETE /api/v1/mcp-tokens/{id}` | web | → 204 (also when already removed); the token opens nothing from then on | 404 `not_found` |
 | `POST /api/v1/sync` | device | `{"writer","sent_at_ms","records":[…]}` → `{"acked_seq","stored","kept","future","server_time_ms","db_id"}` | see "Push" |
 | `GET /api/v1/changes?since&limit&exclude_writer` | either | → `{"records":[…+change_no],"next","more","db_id"}` | 400 `bad_since`, `bad_limit`, `bad_writer`; see "Pull" |

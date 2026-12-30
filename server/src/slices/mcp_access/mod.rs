@@ -98,6 +98,8 @@ fn live(r: &Reader<'_>) -> Result<Vec<TokenRow>, StoreError> {
 pub enum AccessError {
     /// The name is not 1–64 characters after trimming, or holds a control character.
     BadName,
+    /// A live token has this name already (exactly, after trimming): the list could not tell them apart.
+    NameTaken,
     /// `MAX_TOKENS` are live already.
     TooMany,
     /// The web session ended.
@@ -135,7 +137,11 @@ impl McpAccess {
         let Some(account) = account_stamp(&r, who.account_id())? else {
             return Err(AccessError::Unauthorized);
         };
-        if live(&r)?.len() >= MAX_TOKENS {
+        let live = live(&r)?;
+        if live.iter().any(|t| t.name == name) {
+            return Err(AccessError::NameTaken);
+        }
+        if live.len() >= MAX_TOKENS {
             return Err(AccessError::TooMany);
         }
         let id = store::create(
