@@ -148,10 +148,13 @@ transaction.
   `invalid_record` `bad_set`. Only web writes check this; a device push is never refused for it.
 - **Content rules** (the records owner's, for web writes and the MCP endpoint's, never a device push): every string
   at any depth holds no control character (only `\n`, in an exercise's `how` and an exercise's or routine's `note`),
-  else 422 `invalid_record` `bad_text`; an `exercise` has `name` text of 1–40 bytes, `short` null or at most 5
+  and in an `exercise` or a `routine` no invisible one either (U+200B, U+200E, U+200F, U+202A–202E, U+2066–2069,
+  U+2028, U+2029, U+FEFF; the joiners U+200C and U+200D are allowed), else 422 `invalid_record` `bad_text` (the web
+  turns a tab or a line break in a one-line field into a space and drops the rest before it sends); an `exercise` has
+  `name` text of 1–40 bytes with no white space at either end, `short` null or at most 5
   characters, `note` at most 160 bytes, `primary` null or a muscle group, `secondary` distinct muscle groups without
   `primary`, `equipment` one of the four, `dumbbells` null or 1–10, `weight_g` 0–500000, `sets` 1–10, `reps` 1–100,
-  `rest_s` 0–600, `picture_upload` and `handle_id` null or 32 hex; a `routine` has `name` 1–40 bytes, `short` as
+  `rest_s` 0–600, `picture_upload` and `handle_id` null or 32 hex; a `routine` has `name` as an exercise's, `short` as
   above, `type` 1–32 bytes, `note` at most 160 bytes, `items` at most 50, each `{"exercise_id": <32 hex>, …}` with
   `sets`, `reps`, `rest_s` in those ranges when present, or `{"variant_block":true}` at most once, and `variants` at
   most 9 lists of at most 50 such exercise items, non-empty ones only with a block; a `rotation`'s `routine_ids` are
@@ -194,7 +197,7 @@ Checks run in this order and the first fault is returned:
 | `duplicate_id` | the id is earlier in the batch |
 | `kind_mismatch` | the id is stored with another kind |
 | `logged_record` | the id is a stored `set` whose `data` would change, or a stored `session` whose `data` would change outside `variant` and `rest` |
-| `bad_text` | a changed key's text holds a control character (`field` names the key) |
+| `bad_text` | a changed key's text holds a control character, or (exercise, routine) an invisible one (`field` names the key) |
 | `bad_value` | a changed key is outside its content rule (`field` names the key) |
 
 ## MCP tokens
@@ -587,9 +590,11 @@ writer id, so the board pulls them as any web edit.
 - **Request id** (GLOSSARY "Request id"): 1–64 characters of `[A-Za-z0-9_-]` (`bad_request_id`). A record a call
   creates gets the id `sha256("<tool>/<what>\n" + <the token's scope mcp:<id>> + "\n" + request_id)[..32]`
   (`log_set/set`, `log_set/session`, `correct_set/set`, `save_exercise/exercise`, `save_routine/routine`). When that id
-  is stored, the call is a retry only if the stored record matches it (`log_set`: `exercise_id`, `weight_g`, `reps`;
-  `correct_set`: `corrects` and the numbers; `save_*`: every given field) and comes within 15 minutes of the stored
-  version's `changed_at_ms`: then it answers with the stored record and `repeated: true` and writes nothing. Else
+  is stored, the call is a retry only if the stored record matches it (`log_set`: `exercise_id`, `weight_g`, `reps`,
+  and against the session the set went into `routine_id`, a given `day`, and `variant` when the call started that
+  session; `correct_set`: `corrects` and the numbers; `save_*`: every given field, names trimmed) and comes within 15
+  minutes of the making (a set's `logged_at_ms`; else the stored version's `changed_at_ms`), and the record is not
+  hidden: then it answers with the stored record and `repeated: true` and writes nothing. Else
   `request_id_used` ("this request_id already made <id> at <time>; send a new one").
 
 **Errors.** An unknown tool is JSON-RPC `-32602`. Everything else is a tool result with `isError: true` and

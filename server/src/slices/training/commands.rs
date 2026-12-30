@@ -474,7 +474,8 @@ fn exercise_fields(cmd: &ExerciseEdit) -> Map<String, Value> {
             m.insert(key.to_string(), v);
         }
     };
-    put("name", cmd.name.as_ref().map(|v| json!(v)));
+    // Trimmed as the web trims a name; an empty one is the records owner's bad_value.
+    put("name", cmd.name.as_ref().map(|v| json!(v.trim())));
     put("short", cmd.short.as_ref().map(|v| json!(v)));
     put("primary", cmd.primary.as_ref().map(|v| json!(v)));
     put("secondary", cmd.secondary.as_ref().map(|v| json!(v)));
@@ -578,7 +579,7 @@ fn routine_fields(
 ) -> Result<Map<String, Value>, Fail> {
     let mut m = Map::new();
     if let Some(v) = &cmd.name {
-        m.insert("name".into(), json!(v));
+        m.insert("name".into(), json!(v.trim()));
     }
     if let Some(v) = &cmd.short {
         m.insert("short".into(), json!(v));

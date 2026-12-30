@@ -1215,3 +1215,40 @@ fn the_retry_window_counts_from_the_logging_and_a_hidden_set_is_no_retry() {
         "request_id_used"
     );
 }
+
+#[test]
+fn names_are_trimmed_and_an_empty_one_is_refused() {
+    let f = fixture();
+    let who = TestWho::live();
+    let saved = f
+        .training
+        .save_exercise(&who, new_exercise("fly-1", "  Cable fly \t"))
+        .unwrap();
+    let stored = f.records.get(&saved.id).unwrap().unwrap();
+    assert_eq!(stored.record.data["name"], "Cable fly");
+    // The retry with the same untrimmed name is the same call.
+    assert!(
+        f.training
+            .save_exercise(&who, new_exercise("fly-1", "  Cable fly \t"))
+            .unwrap()
+            .repeated
+    );
+    match f
+        .training
+        .save_exercise(&who, new_exercise("fly-2", "   "))
+        .unwrap_err()
+    {
+        CommandError::Write(WriteError::Invalid(i)) => {
+            assert_eq!((i.code, i.field.as_deref()), ("bad_value", Some("name")));
+        }
+        other => panic!("{other:?}"),
+    }
+    let routine = RoutineEdit {
+        request_id: Some("r-1".into()),
+        name: Some(" Upper day ".into()),
+        ..Default::default()
+    };
+    let saved = f.training.save_routine(&who, routine).unwrap();
+    let stored = f.records.get(&saved.id).unwrap().unwrap();
+    assert_eq!(stored.record.data["name"], "Upper day");
+}

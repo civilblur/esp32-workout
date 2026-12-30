@@ -270,12 +270,16 @@ checked, as today: the web and the board may leave any key out.
 - Every kind, every string at any depth under a checked key: no control character (`char::is_control`), except
   `\n` in an exercise's `how` and in the `note` of an exercise or a routine (both are text areas on the web; the
   board takes the note as text, shows it as a paragraph in the how-to layer and as one line on the edit row:
-  `exercise_record.cpp`, `how_to_layer.cpp`, `exercise_edit_page.cpp` `to_one_line`).
-- `exercise`: `name` text 1–40 bytes; `short` null or ≤ 5 characters; `note` ≤ 160 bytes; `how` as today (`bad_how`);
+  `exercise_record.cpp`, `how_to_layer.cpp`, `exercise_edit_page.cpp` `to_one_line`). In an `exercise` or a
+  `routine` also no invisible character (U+200B, U+200E, U+200F, U+202A–202E, U+2066–2069, U+2028, U+2029, U+FEFF;
+  the joiners U+200C and U+200D stay; plan 2 review finding 2); other kinds carry Home Assistant's names. The web
+  turns a tab or line break in a one-line field into a space and drops the other refused characters before it sends
+  (finding 1).
+- `exercise`: `name` text 1–40 bytes, no white space at either end (MCP trims it, as the web does; finding 3); `short` null or ≤ 5 characters; `note` ≤ 160 bytes; `how` as today (`bad_how`);
   `primary` null or a muscle group key; `secondary` distinct keys without `primary`; `equipment` one of the four;
   `dumbbells` null or 1–10; `weight_g` 0–500000; `sets` 1–10; `reps` 1–100; `rest_s` 0–600; `picture_upload`,
   `handle_id` null or 32 hex.
-- `routine`: `name` 1–40 bytes; `short` null or ≤ 5 characters; `type` 1–32 bytes (a user may add one, GLOSSARY
+- `routine`: `name` as an exercise's; `short` null or ≤ 5 characters; `type` 1–32 bytes (a user may add one, GLOSSARY
   "Routine type"); `note` ≤ 160 bytes; `items` ≤ 50, each `{exercise_id: 32 hex, sets 1–10, reps 1–100, rest_s
   0–600, …}` or `{variant_block: true}`, at most one block; `variants` ≤ 9 lists of ≤ 50 exercise items, only with a
   block.
