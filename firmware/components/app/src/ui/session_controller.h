@@ -12,6 +12,7 @@
 #include "app/app.h"
 #include "app/service/ha_settings_controller.h"
 #include "app/service/rest_minute.h"
+#include "app/model/session_follow.h"
 #include "app/service/shown_live_state.h"
 #include "app/ui/trigger_taps.h"
 #include "copy/copy.h"
@@ -55,6 +56,10 @@ class SessionController {
   bool open();
   // The store or Home Assistant's status changed: the media bar (its WORKOUT MUSIC button, why there is no player).
   void refresh_media() { update_media(); }
+  // The store or the shown live state changed (a pull, a live message, an own write): the shown variant unless an own
+  // variant write is in flight, the selection moved to the shown next exercise after another device's later set
+  // (app::SessionFollow), the media bar, a redraw.
+  void refresh();
 
  private:
   struct Values {
@@ -122,6 +127,8 @@ class SessionController {
   int32_t variant_index_;
   int64_t hold_off_until_ms_;
   Hooks hooks_;
+  SessionFollow follow_;
+  bool is_variant_write_pending_ = false;
   std::shared_ptr<bool> alive_ = std::make_shared<bool>(true);
   lv_obj_t* screen_ = nullptr;  // until it is deleted
   lv_obj_t* media_bar_ = nullptr;  // on screen_, and gone with it

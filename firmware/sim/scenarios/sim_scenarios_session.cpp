@@ -3,6 +3,7 @@
 //   session.rest        one set logged: the rest counts down, +1 MIN makes it longer and HOME and back keeps that
 //   session.rest_synced the web app's +1 MIN pulled in (a rest change): the countdown grows by a minute on the next
 //                       tick; +1 MIN on top of it adds one more; the web's minute taken back takes only its own
+//   session.follow      another device's set pulled in: the selection moves to what comes next, without a tap
 //   session.rest_over   past the rest: the time over it, no +1 MIN
 //   session.menu        the split button's menu (over +1 MIN whole) and UNDO
 //   session.double_tap  two taps on LOG log one set, also with HOME and back between them
@@ -36,6 +37,7 @@
 //   session.howto_long_name  the exercise's longest name: the layer's title on two lines
 //   session.howto_no_picture  an exercise without a picture: its muscle icon
 //   session.hidden_exercise   a deleted exercise has no row
+#include <cctype>
 #include <algorithm>
 #include <array>
 #include <cstdlib>
@@ -276,6 +278,41 @@ void open_rest_synced() {
   pull_rest_change(last.changed_at_ms + 2, true);  // the web's minute taken back; the board's stays
   grown = read_rest_left() - before;
   expect(grown >= -62 && grown <= -60, "a taken-back change moved the readout by " + std::to_string(grown) + " s");
+}
+
+// Another device's set pulled into the running session moves the selection to what comes next, without a tap.
+void open_follow() {
+  open_session({});
+  tap("Log set 1");
+  advance_sim_app(1'000);
+  settle();
+  history::TrainingStore& training = *get_sim_training();
+  const session::LoggedSet own = training.get_state().sets.back();
+  const session::Session* running = training.get_state().find_session(own.session_id);
+  const routines::Routine* routine = running->routine_id ? training.get_state().find_routine(*running->routine_id) : nullptr;
+  expect(routine != nullptr && routine->entries.size() >= 2, "the session's routine has fewer than two exercises");
+  if (has_sim_failure()) return;
+  const exercises::Exercise* other = training.get_state().find_exercise(routine->entries[1].exercise_id);
+  tap(other->name.c_str());  // the screen now shows another exercise
+  // The iPad's set of the first exercise, pulled.
+  session::LoggedSet ipad = own;
+  ipad.id = journal::RecordId::parse_hex("5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e").value();
+  ipad.logged_at_ms = own.logged_at_ms + 5'000;
+  ipad.set_number = 2;
+  ipad.seq = 0;
+  journal::Record record = make_newer(ipad.id, journal::RecordKind::set, session::encode_set_data(ipad));
+  record.kind_name = "set";
+  record.changed_at_ms = ipad.logged_at_ms;
+  record.writer = journal::RecordId::parse_hex("eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee").value();
+  training.store_pulled({record}, [](shared::Result<int32_t>) {});
+  advance_sim_app(1'000);
+  settle();
+  const exercises::Exercise* first = training.get_state().find_exercise(own.exercise_id);
+  std::string title = first->name;
+  for (char& c : title) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+  expect(std::string(lv_label_get_text(get_title())) == title, "the selection did not move to the pulled set's next");
+  expect_text("Log set 3");
+  check_state("session follow");
 }
 
 void open_rest_over() {
@@ -1123,6 +1160,7 @@ void add_sim_scenarios_session(std::vector<SimScenario>& scenarios) {
   add_sim_scenario(scenarios, "session", open_first);
   add_sim_scenario(scenarios, "session.rest", open_rest);
   add_sim_scenario(scenarios, "session.rest_synced", open_rest_synced);
+  add_sim_scenario(scenarios, "session.follow", open_follow);
   add_sim_scenario(scenarios, "session.rest_over", open_rest_over);
   add_sim_scenario(scenarios, "session.menu", open_menu_and_undo);
   add_sim_scenario(scenarios, "session.double_tap", open_double_tap);

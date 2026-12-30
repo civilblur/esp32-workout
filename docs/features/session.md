@@ -22,7 +22,13 @@ The web app's port of this screen and its rules: `web-session.md`.
   at once too. The rest on screen is the shown live state's (`docs/features/sync.md`, "What the screens show"): +1 MIN
   names its set, and LOG SET joins its session when the routine matches, so a tap right after another device's set acts
   on that set even before its pull lands. The readout uses the wall clock to the ms and redraws 15 ms after its turn of
-  the second. A +1 MIN tapped while another write is in flight (a sync pull's) is written when that
+  the second.
+- The open screen follows the shown live state (`app::SessionFollow`; spec "Following what was done on another
+  device"): its running session is the shown session when that is this routine's (its twins' sets count with it, and it
+  ends at the shown `ends_at_ms`); it redraws on every store change and every `live` message; it takes the shown
+  variant unless its own variant write is in flight; and after another device's later set (pulled, or not here yet) the
+  selection moves to the shown next exercise. Opening, an undo here and an own set move nothing; typed values stay with
+  their exercise (sim `session.follow`). A +1 MIN tapped while another write is in flight (a sync pull's) is written when that
   write has ended: one minute is kept, so further taps during the same write add nothing, and it is dropped if another
   set is logged or undone first, or the screen is left. While the journal refuses writes +1 MIN adds nothing and the
   rest stays as it was: a read-only or unavailable journal already shows the storage line, a full one says so on the
@@ -66,7 +72,7 @@ stepper, dumbbell drawing). Host tests: `tests/host/session/`.
 
 ## Sim scenarios
 
-`session`, `session.rest`, `session.rest_synced`, `session.rest_over`, `session.menu`, `session.double_tap`,
+`session`, `session.rest`, `session.rest_synced`, `session.follow`, `session.rest_over`, `session.menu`, `session.double_tap`,
 `session.busy_variant`,
 `session.journal_unavailable`, `session.journal_read_only`, `session.other_write`, `session.other_write_tap`, `session.full`, `session.ended`, `session.hidden_exercise`,
 `session.long_name`, `session.dumbbell`, `session.dumbbell_short`, `session.dumbbell_heavy`,

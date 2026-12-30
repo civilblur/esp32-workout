@@ -743,7 +743,7 @@ void AppController::apply_training_change() {
   if (trigger_settings_) trigger_settings_->refresh();
   if (rest_alarm_) rest_alarm_->refresh();
   if (music_) music_->refresh();  // the TRIGGERS row, the chosen player
-  if (session_) session_->refresh_media();
+  if (session_) session_->refresh();  // also after a live message (ShownLiveState::on_changed posts here)
 }
 
 app_shell::FrameView AppController::make_frame_view() {

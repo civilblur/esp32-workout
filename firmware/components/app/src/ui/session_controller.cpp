@@ -26,7 +26,6 @@ namespace {
 
 constexpr uint32_t kRestTickMs = 1000;
 constexpr uint32_t kWritePollMs = 100;
-constexpr int64_t kMinuteMs = 60'000;
 
 }  // namespace
 
@@ -59,6 +58,7 @@ bool SessionController::open() {
   // The first exercise with sets left.
   const auto open_item = std::ranges::find_if(now.items, [](const Item& item) { return item.done < item.entry.sets; });
   selected_ = (open_item != now.items.end() ? *open_item : now.items.front()).exercise->id;
+  follow_.seed(get_live(now));  // what is shown now was seen: opening moves nothing
   const int64_t left_ms = hold_off_until_ms_ - ports_.wall_clock.get_uptime_ms();
   if (left_ms > 0) hold_off(left_ms);
   screen_ = session::ui::open_session_screen(make_view(now));
@@ -141,16 +141,22 @@ SessionController::Now SessionController::read() const {
   now.time = ports_.record_time();
   const history::TrainingState& state = ports_.training.get_state();
   now.routine = routine_id_ ? state.find_routine(*routine_id_) : nullptr;
-  // Not HOME's whole summary: this runs at every tap and every second of a rest.
-  const int64_t gap_ms = state.settings.session_gap_min * kMinuteMs;
-  const auto running = session::find_running_session(state.sessions, state.sets, now.time.unix_ms, gap_ms);
-  const session::Session* session = running ? state.find_session(*running) : nullptr;
-  if (session != nullptr && session->routine_id == routine_id_) now.session_id = running;
+  // The shown live state's session, when it is this routine's (it ends at the shown ends_at_ms): its twins' sets count
+  // with it. Not HOME's whole summary: this runs at every tap and every second of a rest.
+  const session::LiveState live = get_live(now);
+  const session::LiveState::Session* shown = find_screen_session(live, routine_id_);
+  std::vector<journal::RecordId> group;
+  if (shown != nullptr) {
+    now.session_id = shown->id;
+    group.push_back(shown->id);
+    group.insert(group.end(), shown->twins.begin(), shown->twins.end());
+  }
+  const auto is_in_group = [&group](const journal::RecordId& id) { return std::ranges::find(group, id) != group.end(); };
   const auto add_item = [&](const exercises::Exercise* exercise, const routines::RoutineEntry& entry, bool is_variant) {
     // A deleted exercise is offered no more; the sets it has still count.
     if (exercise == nullptr || exercise->is_hidden) return;
-    const int32_t done =
-        now.session_id ? session::count_sets_done(state.sets, *now.session_id, exercise->id) : 0;
+    int32_t done = 0;
+    for (const journal::RecordId& id : group) done += session::count_sets_done(state.sets, id, exercise->id);
     now.items.push_back({exercise, entry, is_variant, done});
   };
   if (now.routine != nullptr) {
@@ -171,11 +177,11 @@ SessionController::Now SessionController::read() const {
   if (now.session_id) {
     // The sets are in the order they were logged.
     for (const session::LoggedSet& set : std::views::reverse(state.sets)) {
-      if (set.session_id != *now.session_id || !history::is_set_counted(state, set)) continue;
+      if (!is_in_group(set.session_id) || !history::is_set_counted(state, set)) continue;
       now.last = &set;
       break;
     }
-    if (now.last != nullptr) now.session_ends_at_ms = now.last->logged_at_ms + gap_ms;
+    if (now.last != nullptr) now.session_ends_at_ms = shown->ends_at_ms;
   }
   return now;
 }
@@ -225,6 +231,17 @@ int64_t SessionController::get_rest_end_ms(const Now& now) const {
   const session::Session* session = state.find_session(now.last->session_id);
   const std::optional<session::RestEnd> legacy = session != nullptr ? session->rest : std::nullopt;
   return session::get_rest_end_ms(legacy, state.find_rest_changes(now.last->id), *now.last, get_rest_s(now));
+}
+
+void SessionController::refresh() {
+  update_media();
+  if (screen_ == nullptr) return;
+  const Now now = read();
+  const session::LiveState live = get_live(now);
+  if (const auto variant = take_shown_variant(live, routine_id_, is_variant_write_pending_)) variant_index_ = *variant;
+  // Another device's later set: the selection moves to what comes next (typed values stay with their exercise).
+  if (const auto next = follow_.take_selection(live, ports_.training.get_state())) selected_ = *next;
+  update();
 }
 
 session::LiveState SessionController::get_live(const Now& now) const {
@@ -370,10 +387,12 @@ void SessionController::set_variant(int32_t variant_index) {
   error_.reset();
   // A journal that takes nothing: the tags only change what is looked at.
   if (now.session_id && ports_.training.get_status().state == journal::JournalState::ok) {
+    is_variant_write_pending_ = true;  // the shown variant waits for this write
     ports_.training.set_session_variant(
         *now.session_id, variant_index, now.time,
         [this, alive = std::weak_ptr<bool>(alive_), previous](shared::Result<void> written) {
           if (alive.expired()) return;
+          is_variant_write_pending_ = false;
           if (!written) {
             variant_index_ = previous;  // the screen says what the session's record says
             return fail(written.error());
