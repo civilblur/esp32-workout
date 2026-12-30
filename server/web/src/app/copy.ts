@@ -826,6 +826,9 @@ export const copy = {
   banner: {
     offline: "Can't reach the server.",
     waiting: (n: number) => `Can't reach the server. ${n} waiting on this browser.`,
+    /** Over plain HTTP no worker keeps the app: a reload without the server would not open it again (F03). */
+    waitingKeepOpen: (n: number) =>
+      `Can't reach the server. ${n} waiting on this browser: keep this page open until ${n === 1 ? 'it is' : 'they are'} sent.`,
     refused: (n: number) => `${n} refused by the server, kept on this browser.`,
     retry: 'RETRY',
   },

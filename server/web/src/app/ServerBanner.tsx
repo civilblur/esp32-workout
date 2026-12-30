@@ -1,8 +1,9 @@
 /** How the app says that something went wrong with the server. */
-import { useCallback, useSyncExternalStore, type ReactNode } from 'react';
+import { useCallback, useEffect, useSyncExternalStore, type ReactNode } from 'react';
 
 import { SbBox, SbButton, SbIcon, SbText } from '../ds';
 import { useOutboxState, useReplica } from '../model/ReplicaProvider';
+import { opensWithoutServer } from '../pwa/register';
 import { copy } from './copy';
 
 /** A warning line, announced when it appears. */
@@ -41,14 +42,33 @@ export function LoadFailed() {
 }
 
 /**
- * Stays at the foot of the page while the server does not answer the replica, saying what waits in this browser, and
- * while it holds writes the server refused.
+ * While writes wait to be sent, the browser asks before a reload or a close (F03): over plain HTTP no worker keeps the
+ * app, so without the server it would not open again until the server is back, and a browser that keeps no outbox
+ * (`durable` false) would lose them. A page the worker serves, with the outbox on disk, opens again with them: no
+ * question.
+ */
+export function useUnsentGuard(): void {
+  const { waiting, durable } = useOutboxState();
+  const ask = waiting > 0 && !(durable && opensWithoutServer());
+  useEffect(() => {
+    if (!ask) return;
+    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener('beforeunload', warn);
+    return () => window.removeEventListener('beforeunload', warn);
+  }, [ask]);
+}
+
+/**
+ * Stays at the foot of the page while the server does not answer the replica, saying what waits in this browser (with
+ * no worker: to keep the page open until it is sent), and while it holds writes the server refused.
  */
 export function ServerBanner() {
   const replica = useReplica();
   const offline = useServerOffline();
   const { waiting, refused } = useOutboxState();
+  useUnsentGuard();
   if (!offline && refused === 0) return null;
+  const waitingText = opensWithoutServer() ? copy.banner.waiting : copy.banner.waitingKeepOpen;
   return (
     // The line spans the page; the words and RETRY stay in the pages' content column (`SbPage`'s padding and width).
     <SbBox
@@ -61,7 +81,7 @@ export function ServerBanner() {
       <SbBox direction="column" gap="xs" className="mx-auto w-full max-w-sb-page">
         {offline && (
           <OfflineNotice
-            text={waiting > 0 ? copy.banner.waiting(waiting) : copy.banner.offline}
+            text={waiting > 0 ? waitingText(waiting) : copy.banner.offline}
             onRetry={() => void replica.refresh().catch(() => {})}
           />
         )}
