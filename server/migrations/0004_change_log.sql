@@ -1,0 +1,1 @@
+CREATE TABLE change_log_state (id INTEGER PRIMARY KEY CHECK (id = 1), log_id TEXT NOT NULL, n INTEGER NOT NULL);

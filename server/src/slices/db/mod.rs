@@ -7,6 +7,7 @@
 //! recovered. One thread never takes the store twice: `lock` panics instead of deadlocking.
 
 pub mod backup;
+pub mod change_log;
 mod credential;
 mod error;
 mod lock;
@@ -14,32 +15,47 @@ pub mod seams;
 #[cfg(test)]
 pub(in crate::slices) mod test_support;
 
+pub use change_log::{Change, LoggedChange, Owner};
 pub(in crate::slices) use credential::sealed;
 pub use credential::{Credential, Reader};
 pub use error::StoreError;
 pub use lock::{LOCK_FILE, LockError, ServerLock};
 
 use crate::ids::random_hex;
-use rusqlite::{Connection, OptionalExtension};
+use change_log::ChangeLog;
+use rusqlite::hooks::{AuthAction, AuthContext, Authorization};
+use rusqlite::{Connection, OptionalExtension, Transaction};
 use std::cell::RefCell;
 use std::ops::{Deref, DerefMut};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::{Mutex, MutexGuard};
 
-pub const SCHEMA_VERSION: i64 = 3;
+pub const SCHEMA_VERSION: i64 = 4;
+
+/// Whether the connection is `PRAGMA query_only` outside the change log's helpers (`Locked::write`, `replay`,
+/// `bookkeeping`) and the db slice's own init, migrations and copies (spec D9). On once every owner writes through
+/// the helpers.
+pub(in crate::slices) const ENFORCE_QUERY_ONLY: bool = false;
 
 const MIGRATIONS: &[(i64, &str)] = &[
     (1, include_str!("../../../migrations/0001_init.sql")),
     (2, include_str!("../../../migrations/0002_pictures.sql")),
     (3, include_str!("../../../migrations/0003_mcp_tokens.sql")),
+    (4, include_str!("../../../migrations/0004_change_log.sql")),
 ];
 
 /// The way back from a version (to the one below it), each only removing what its migration added: the copy of the
 /// SQL lives beside the migration, so no table name is in a Rust string (boundary rule 3).
-const DOWNGRADES: &[(i64, &str)] = &[(
-    3,
-    include_str!("../../../migrations/0003_mcp_tokens.down.sql"),
-)];
+const DOWNGRADES: &[(i64, &str)] = &[
+    (
+        3,
+        include_str!("../../../migrations/0003_mcp_tokens.down.sql"),
+    ),
+    (
+        4,
+        include_str!("../../../migrations/0004_change_log.down.sql"),
+    ),
+];
 
 thread_local! {
     /// The stores (their addresses) this thread holds the lock of.
@@ -47,25 +63,238 @@ thread_local! {
 }
 
 pub struct Store {
-    conn: Mutex<Connection>,
+    inner: Mutex<Inner>,
+}
+
+// Used from Task 4 on (the owners write through it); the allow goes in Task 6.
+#[allow(dead_code)]
+/// What the store's one mutex guards: the connection and the change log it appends to, so an append is under the
+/// store lock by construction.
+struct Inner {
+    conn: Connection,
+    log: Option<ChangeLog>,
+    #[cfg(test)]
+    fail_next_commit: bool,
 }
 
 /// The locked connection. Not `Send`, so it cannot be held across an `.await` in a handler.
 pub struct Locked<'a> {
-    conn: MutexGuard<'a, Connection>,
+    inner: MutexGuard<'a, Inner>,
     key: usize,
 }
 
 impl Deref for Locked<'_> {
     type Target = Connection;
     fn deref(&self) -> &Connection {
-        &self.conn
+        &self.inner.conn
     }
 }
 
 impl DerefMut for Locked<'_> {
     fn deref_mut(&mut self) -> &mut Connection {
-        &mut self.conn
+        &mut self.inner.conn
+    }
+}
+
+/// The transaction a `Locked::write` or `Locked::replay` closure writes in.
+pub struct WriteTx<'a> {
+    tx: Transaction<'a>,
+}
+
+impl<'a> Deref for WriteTx<'a> {
+    type Target = Transaction<'a>;
+    fn deref(&self) -> &Transaction<'a> {
+        &self.tx
+    }
+}
+
+/// The connection inside `Locked::bookkeeping`: an authorizer allows writes only to the bookkeeping tables and
+/// columns while it lives.
+pub struct Bookkeeping<'a> {
+    conn: &'a Connection,
+}
+
+impl Deref for Bookkeeping<'_> {
+    type Target = Connection;
+    fn deref(&self) -> &Connection {
+        self.conn
+    }
+}
+
+impl Drop for Bookkeeping<'_> {
+    fn drop(&mut self) {
+        self.conn
+            .authorizer(None::<fn(AuthContext<'_>) -> Authorization>);
+    }
+}
+
+/// Turns `query_only` off while it lives when it was on, and back on when dropped (also on a panic).
+pub(in crate::slices) struct Writable<'c> {
+    conn: &'c Connection,
+    was_on: bool,
+}
+
+impl<'c> Writable<'c> {
+    pub(in crate::slices) fn on(conn: &'c Connection) -> Result<Writable<'c>, StoreError> {
+        let was_on: bool = conn.query_row("PRAGMA query_only", [], |r| r.get(0))?;
+        if was_on {
+            conn.execute_batch("PRAGMA query_only = 0")?;
+        }
+        Ok(Writable { conn, was_on })
+    }
+}
+
+impl Drop for Writable<'_> {
+    fn drop(&mut self) {
+        if self.was_on
+            && let Err(e) = self.conn.execute_batch("PRAGMA query_only = 1")
+        {
+            eprintln!("store: cannot turn query_only back on: {e}");
+        }
+    }
+}
+
+// Used from Task 4 on (the owners write through it); the allow goes in Task 6.
+#[allow(dead_code)]
+/// The bookkeeping authorizer: reads and transactions pass; a write passes only on a bookkeeping table or column.
+fn bookkeeping_only(ctx: AuthContext<'_>) -> Authorization {
+    use backup::{BOOKKEEPING_COLUMNS, BOOKKEEPING_TABLES};
+    let table_ok = |t: &str| BOOKKEEPING_TABLES.contains(&t);
+    match ctx.action {
+        AuthAction::Insert { table_name } | AuthAction::Delete { table_name } => {
+            if table_ok(table_name) {
+                Authorization::Allow
+            } else {
+                Authorization::Deny
+            }
+        }
+        AuthAction::Update {
+            table_name,
+            column_name,
+        } => {
+            if table_ok(table_name) || BOOKKEEPING_COLUMNS.contains(&(table_name, column_name)) {
+                Authorization::Allow
+            } else {
+                Authorization::Deny
+            }
+        }
+        AuthAction::Read { .. }
+        | AuthAction::Select
+        | AuthAction::Function { .. }
+        | AuthAction::Transaction { .. }
+        | AuthAction::Savepoint { .. }
+        | AuthAction::Recursive => Authorization::Allow,
+        _ => Authorization::Deny,
+    }
+}
+
+// Used from Task 4 on (the owners write through it); the allow goes in Task 6.
+#[allow(dead_code)]
+impl Locked<'_> {
+    /// A committed change through the change log (spec "Writing"): `f` writes in one transaction and returns what it
+    /// changed; when it changed rows it must name at least one change ("unlogged write" otherwise). The changes are
+    /// appended and `fsync`ed before the commit, and `change_log_state.n` moves in the same transaction. A failed
+    /// append rolls back; a failed commit leaves a pending `void`, and logged writes fail until it is written.
+    pub(in crate::slices) fn write<T, E, F>(&mut self, now_ms: i64, f: F) -> Result<T, E>
+    where
+        E: From<StoreError>,
+        F: FnOnce(&WriteTx<'_>) -> Result<(T, Vec<Change>), E>,
+    {
+        let inner: &mut Inner = &mut self.inner;
+        let conn = &inner.conn;
+        let _writable = Writable::on(conn)?;
+        let tx = WriteTx {
+            tx: conn.unchecked_transaction().map_err(StoreError::from)?,
+        };
+        let before = conn.total_changes();
+        let (value, changes) = f(&tx)?;
+        if changes.is_empty() {
+            if conn.total_changes() != before {
+                return Err(StoreError::Internal("unlogged write".into()).into());
+            }
+            tx.tx.commit().map_err(StoreError::from)?;
+            return Ok(value);
+        }
+        let numbers = match inner.log.as_mut() {
+            Some(log) => {
+                let numbers = log.append(now_ms, &changes)?;
+                if let Some(last) = numbers.last() {
+                    tx.execute("UPDATE change_log_state SET n = ?1 WHERE id = 1", [last])
+                        .map_err(StoreError::from)?;
+                }
+                numbers
+            }
+            None => Vec::new(),
+        };
+        #[cfg(test)]
+        let committed = if std::mem::take(&mut inner.fail_next_commit) {
+            // The commit fails, and so does the `void` tried at once after it.
+            if let Some(log) = inner.log.as_mut() {
+                log.fail_next_appends = log.fail_next_appends.max(1);
+            }
+            drop(tx);
+            Err(StoreError::Internal("test: commit refused".into()))
+        } else {
+            tx.tx.commit().map_err(StoreError::from)
+        };
+        #[cfg(not(test))]
+        let committed = tx.tx.commit().map_err(StoreError::from);
+        if let Err(e) = committed {
+            if let (Some(log), Some(first), Some(last)) =
+                (inner.log.as_mut(), numbers.first(), numbers.last())
+            {
+                log.void_later(*first, *last);
+                let _ = log.write_pending_void(now_ms);
+            }
+            return Err(e.into());
+        }
+        Ok(value)
+    }
+
+    /// Commits an entry already in the log (a restore's replay): `query_only` off, no unlogged-write guard, nothing
+    /// appended, `change_log_state.n` set to `n` in the same transaction.
+    pub(in crate::slices) fn replay<E, F>(&mut self, n: i64, f: F) -> Result<(), E>
+    where
+        E: From<StoreError>,
+        F: FnOnce(&WriteTx<'_>) -> Result<(), E>,
+    {
+        let conn = &self.inner.conn;
+        let _writable = Writable::on(conn)?;
+        let tx = WriteTx {
+            tx: conn.unchecked_transaction().map_err(StoreError::from)?,
+        };
+        f(&tx)?;
+        tx.execute("UPDATE change_log_state SET n = ?1 WHERE id = 1", [n])
+            .map_err(StoreError::from)?;
+        tx.tx.commit().map_err(StoreError::from)?;
+        Ok(())
+    }
+
+    /// Bookkeeping writes (never logged): only the backup digest's `BOOKKEEPING_TABLES` and `BOOKKEEPING_COLUMNS`,
+    /// enforced by an SQLite authorizer installed for this call and removed after it.
+    pub(in crate::slices) fn bookkeeping<T>(
+        &mut self,
+        f: impl FnOnce(&Bookkeeping<'_>) -> Result<T, StoreError>,
+    ) -> Result<T, StoreError> {
+        let conn = &self.inner.conn;
+        let _writable = Writable::on(conn)?;
+        conn.authorizer(Some(bookkeeping_only));
+        let b = Bookkeeping { conn };
+        f(&b)
+    }
+
+    /// The folder of the attached change log.
+    pub(in crate::slices) fn log_dir(&self) -> Option<PathBuf> {
+        self.inner.log.as_ref().map(|l| l.dir().to_path_buf())
+    }
+
+    pub(in crate::slices) fn log_mut(&mut self) -> Option<&mut ChangeLog> {
+        self.inner.log.as_mut()
+    }
+
+    #[cfg(test)]
+    pub(in crate::slices) fn fail_next_commit_for_tests(&mut self) {
+        self.inner.fail_next_commit = true;
     }
 }
 
@@ -84,11 +313,54 @@ impl Drop for Locked<'_> {
 
 impl Store {
     pub fn open(path: &Path) -> Result<Store, StoreError> {
-        Store::init(Connection::open(path)?)
+        Store::init(Connection::open(path)?, ENFORCE_QUERY_ONLY)
     }
 
     pub fn open_in_memory() -> Result<Store, StoreError> {
-        Store::init(Connection::open_in_memory()?)
+        Store::init(Connection::open_in_memory()?, ENFORCE_QUERY_ONLY)
+    }
+
+    /// A store on `path` with `query_only` enforced and a new change log in `changes_dir` (the guard tests).
+    #[cfg(test)]
+    pub(in crate::slices) fn open_enforcing_with_new_log(
+        path: &Path,
+        changes_dir: &Path,
+        now_ms: i64,
+    ) -> Result<Store, StoreError> {
+        let s = Store::init(Connection::open(path)?, true)?;
+        s.start_log(changes_dir, None, "new database", now_ms)?;
+        Ok(s)
+    }
+
+    /// An in-memory store with `query_only` enforced and no log.
+    #[cfg(test)]
+    pub(in crate::slices) fn enforcing_for_tests() -> Result<Store, StoreError> {
+        Store::init(Connection::open_in_memory()?, true)
+    }
+
+    // Used from Task 4 on (the owners write through it); the allow goes in Task 6.
+    #[allow(dead_code)]
+    /// Starts a new change log for this database: its folder, entry 1 `log/started`, and the `change_log_state` row.
+    pub(in crate::slices) fn start_log(
+        &self,
+        changes_dir: &Path,
+        covers_copy: Option<&str>,
+        reason: &str,
+        now_ms: i64,
+    ) -> Result<(), StoreError> {
+        let mut l = self.lock();
+        let writer = server_writer_in(&l)?;
+        let log = ChangeLog::start_new(changes_dir, &writer, covers_copy, reason, now_ms)?;
+        {
+            let _w = Writable::on(&l)?;
+            l.execute(
+                "INSERT INTO change_log_state (id, log_id, n) VALUES (1, ?1, ?2) \
+                 ON CONFLICT(id) DO UPDATE SET log_id = excluded.log_id, n = excluded.n",
+                rusqlite::params![log.log_id(), log.last_n()],
+            )?;
+        }
+        l.inner.log = Some(log);
+        Ok(())
     }
 
     /// `open` for the server: before the first migration of a database that already has a schema
@@ -106,10 +378,10 @@ impl Store {
                 copy.display()
             );
         }
-        Store::init(conn)
+        Store::init(conn, ENFORCE_QUERY_ONLY)
     }
 
-    fn init(mut conn: Connection) -> Result<Store, StoreError> {
+    fn init(mut conn: Connection, enforce: bool) -> Result<Store, StoreError> {
         // journal_mode answers with a row, so read it back (in-memory databases stay "memory").
         let _: String = conn.query_row("PRAGMA journal_mode = WAL", [], |r| r.get(0))?;
         conn.execute_batch("PRAGMA synchronous = FULL; PRAGMA foreign_keys = ON;")?;
@@ -125,10 +397,24 @@ impl Store {
             tx.execute_batch(&format!("PRAGMA user_version = {n}"))?;
             tx.commit()?;
         }
-        // Made here when absent: a new database, or a restored backup copy (which holds none).
-        db_id_in(&conn)?;
+        // Made here when absent (a new database, or a restored backup copy, which holds no `db_id`), never later: the
+        // accessors only read, so no write path changes a `meta` row behind the change log.
+        if meta_get(&conn, "db_id")?.is_none() {
+            meta_set(&conn, "db_id", &random_hex(16))?;
+        }
+        if meta_get(&conn, "server_writer")?.is_none() {
+            meta_set(&conn, "server_writer", &random_hex(16))?;
+        }
+        if enforce {
+            conn.execute_batch("PRAGMA query_only = 1")?;
+        }
         Ok(Store {
-            conn: Mutex::new(conn),
+            inner: Mutex::new(Inner {
+                conn,
+                log: None,
+                #[cfg(test)]
+                fail_next_commit: false,
+            }),
         })
     }
 
@@ -142,9 +428,9 @@ impl Store {
                 panic!("store lock taken twice on one thread");
             }
         });
-        let conn = self.conn.lock().unwrap_or_else(|e| e.into_inner());
+        let inner = self.inner.lock().unwrap_or_else(|e| e.into_inner());
         HELD.with(|held| held.borrow_mut().push(key));
-        Locked { conn, key }
+        Locked { inner, key }
     }
 
     /// The database's random id, sent in the sync replies: a device that meets another one syncs again from the start.
@@ -226,24 +512,15 @@ pub(in crate::slices) fn meta_set(
     Ok(())
 }
 
-/// `Store::server_writer` on a connection already locked.
+/// `Store::server_writer` on a connection already locked. Made at open; only read here.
 pub(in crate::slices) fn server_writer_in(c: &Connection) -> Result<String, StoreError> {
-    if let Some(w) = meta_get(c, "server_writer")? {
-        return Ok(w);
-    }
-    let w = random_hex(16);
-    meta_set(c, "server_writer", &w)?;
-    Ok(w)
+    meta_get(c, "server_writer")?
+        .ok_or_else(|| StoreError::Internal("the database has no server writer".into()))
 }
 
-/// `Store::db_id` on a connection already locked.
+/// `Store::db_id` on a connection already locked. Made at open; only read here.
 pub(in crate::slices) fn db_id_in(c: &Connection) -> Result<String, StoreError> {
-    if let Some(id) = meta_get(c, "db_id")? {
-        return Ok(id);
-    }
-    let id = random_hex(16);
-    meta_set(c, "db_id", &id)?;
-    Ok(id)
+    meta_get(c, "db_id")?.ok_or_else(|| StoreError::Internal("the database has no db_id".into()))
 }
 
 #[cfg(test)]
@@ -265,7 +542,7 @@ mod tests {
         })
         .join();
         assert!(r.is_err());
-        assert!(s.conn.is_poisoned());
+        assert!(s.inner.is_poisoned());
         assert_eq!(select_one(&s), 1);
     }
 
@@ -327,6 +604,39 @@ mod tests {
         assert_eq!(schema_version(&c).unwrap(), SCHEMA_VERSION - 1);
         drop(c);
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn the_store_runs_with_synchronous_full() {
+        // The change log's crash reasoning depends on it (spec D8).
+        let dir = std::env::temp_dir().join(format!(
+            "workoutd-sync-{}-{}",
+            std::process::id(),
+            random_hex(4)
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let sync = |s: &Store| -> i64 {
+            s.lock()
+                .query_row("PRAGMA synchronous", [], |r| r.get(0))
+                .unwrap()
+        };
+        assert_eq!(sync(&Store::open(&dir.join("a.db")).unwrap()), 2);
+        let s =
+            Store::open_for_server(&dir.join("b.db"), &dir.join("backup"), "2026-12-30").unwrap();
+        assert_eq!(sync(&s), 2);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn db_id_and_writer_are_made_at_open() {
+        let s = Store::enforcing_for_tests().unwrap();
+        let l = s.lock();
+        assert!(meta_get(&l, "db_id").unwrap().is_some());
+        assert!(meta_get(&l, "server_writer").unwrap().is_some());
+        let before = l.total_changes();
+        db_id_in(&l).unwrap();
+        server_writer_in(&l).unwrap();
+        assert_eq!(l.total_changes(), before, "reading them changes no row");
     }
 
     #[test]

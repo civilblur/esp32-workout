@@ -4,9 +4,11 @@
 use super::{Store, StoreError};
 use rusqlite::Connection;
 
-/// Runs `f` on the locked connection.
+/// Runs `f` on the locked connection, writable (a test may write what no owner would).
 pub fn with_connection<T>(s: &Store, f: impl FnOnce(&Connection) -> T) -> T {
-    f(&s.lock())
+    let l = s.lock();
+    let _w = super::Writable::on(&l).expect("query_only off for the seam");
+    f(&l)
 }
 
 pub fn meta_get(s: &Store, key: &str) -> Result<Option<String>, StoreError> {
@@ -14,7 +16,9 @@ pub fn meta_get(s: &Store, key: &str) -> Result<Option<String>, StoreError> {
 }
 
 pub fn meta_set(s: &Store, key: &str, value: &str) -> Result<(), StoreError> {
-    super::meta_set(&s.lock(), key, value)
+    let l = s.lock();
+    let _w = super::Writable::on(&l)?;
+    super::meta_set(&l, key, value)
 }
 
 pub fn schema_version(s: &Store) -> Result<i64, StoreError> {

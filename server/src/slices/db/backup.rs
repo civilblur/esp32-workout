@@ -139,7 +139,10 @@ pub(super) fn copy_named(c: &Connection, dir: &Path, name: &str) -> Result<PathB
             "backup path is not UTF-8",
         ))
     })?;
-    c.execute("VACUUM INTO ?1", [target])?;
+    {
+        let _w = super::Writable::on(c)?;
+        c.execute("VACUUM INTO ?1", [target])?;
+    }
     // The copy carries no database id, so every restore of it makes a new one and devices notice.
     // The last close checkpoints, so no `-wal` stays beside the `.tmp`.
     Connection::open(&tmp)?.execute("DELETE FROM meta WHERE key = 'db_id'", [])?;
@@ -217,8 +220,8 @@ fn backup_digest(path: &Path) -> Result<[u8; 32], StoreError> {
 /// when a device sends the same options again (the options themselves, `body`, count). `mcp_tokens.last_used_ms`: set
 /// on every MCP call. The `meta` row `db_id` is
 /// left out too: a backup copy holds none.
-const BOOKKEEPING_TABLES: &[&str] = &["web_sessions"];
-const BOOKKEEPING_COLUMNS: &[(&str, &str)] = &[
+pub const BOOKKEEPING_TABLES: &[&str] = &["web_sessions", "change_log_state"];
+pub const BOOKKEEPING_COLUMNS: &[(&str, &str)] = &[
     ("devices", "last_seen_ms"),
     ("ha_options", "updated_at_ms"),
     ("mcp_tokens", "last_used_ms"),
