@@ -34,7 +34,9 @@ pub(super) fn too_large(e: ApiError) -> ApiError {
 pub(super) fn invalid(inv: Invalid) -> ApiError {
     let status = StatusCode::from_u16(inv.status).unwrap_or(StatusCode::UNPROCESSABLE_ENTITY);
     match inv.index {
-        Some(i) => ApiError::new(status, "invalid_record", inv.code).with_index(i),
+        Some(i) => ApiError::new(status, "invalid_record", inv.code)
+            .with_index(i)
+            .with_field(inv.field),
         None => ApiError::new(status, inv.code, inv.detail),
     }
 }

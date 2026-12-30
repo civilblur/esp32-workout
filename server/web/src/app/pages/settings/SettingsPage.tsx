@@ -1,8 +1,7 @@
 /**
  * The settings (`WebSettings.dc.html`). TRAINING and REST ALARM (the `settings` record, and the rest alarm's
  * `ha_settings` choices) and HOME ASSISTANT's choices (the `ha_settings` and `trigger` records) share the page's SAVE,
- * one batch; devices, accounts and the Home Assistant
- * login act at once.
+ * one batch; devices, MCP tokens, accounts and the Home Assistant login act at once.
  */
 import { useState } from 'react';
 
@@ -30,6 +29,7 @@ import { useLeaveGuard } from '../../useLeaveGuard';
 import { AccountsSection } from './AccountsSection';
 import { DevicesSection } from './DevicesSection';
 import { HomeAssistantSection } from './HomeAssistantSection';
+import { McpTokensSection } from './McpTokensSection';
 import { RestAlarmSection } from './RestAlarmSection';
 import { headsUpMax, TrainingSection } from './TrainingSection';
 import { useHaLists } from './useHaLists';
@@ -88,6 +88,8 @@ export function SettingsPage({ username }: { username: string }) {
   // Home Assistant's status and lists, read once for REST ALARM's and HOME ASSISTANT's pickers.
   const haStatus = useHaStatus();
   const lists = useHaLists(haStatus.reply?.status === 'connected');
+  // Bumped when ACCOUNTS removed MCP tokens on the server: MCP TOKENS reads its list again.
+  const [tokensRead, setTokensRead] = useState(0);
   const draft = held.edit?.draft ?? snapshot.settings;
   const haWrites = (s = snapshot): WebWrite[] => [
     ...(haChanged(readHaSettings(s), haChange) ? [writeHaSettings(s, haChange)] : []),
@@ -166,7 +168,8 @@ export function SettingsPage({ username }: { username: string }) {
           </SbBox>
           <SbBox direction="column" gap="lg" className="min-w-0 grow basis-[20rem]">
             <DevicesSection />
-            <AccountsSection username={username} />
+            <McpTokensSection key={tokensRead} username={username} />
+            <AccountsSection username={username} onTokensRemoved={() => setTokensRead((n) => n + 1)} />
           </SbBox>
         </SbBox>
       </SbBox>

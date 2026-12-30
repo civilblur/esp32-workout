@@ -42,7 +42,8 @@ writer, through its entry points; the HTTP handlers only parse, call one entry p
 | --- | --- |
 | `clock`, `day`, `ids`, `protocol` | Kernel: the time source, calendar days, random ids and hashes, the wire types and limits. No SQL, no feature rule, names no slice |
 | `config` | The environment variables and the paths under the data dir (adapter side: it names Home Assistant's login types) |
-| `api/` | The HTTP adapter: the router, `extract` (rejections in the API's error shape), `auth` (the session cookie, the bearer header, the `WebSession`, `DeviceAuth` and `AnyAuth` extractors), `error` (`ApiError`), one file per route group (`accounts`, `pairing`, `sync`, `records`, `pictures`, `stream`, `stats`, `sounds`, `ha`, `health`, `web`) |
+| `api/` | The HTTP adapter: the router, `extract` (rejections in the API's error shape), `auth` (the session cookie, the bearer header, the `WebSession`, `DeviceAuth` and `AnyAuth` extractors), `error` (`ApiError`, with a `field` for the content rules), one file per route group (`accounts`, `pairing`, `sync`, `records`, `pictures`, `stream`, `stats`, `sounds`, `ha`, `mcp_tokens`, `health`, `web`); mounts `/mcp` |
+| `mcp/` | The MCP adapter (`docs/features/mcp.md`): `/mcp` with its own state (`McpState`: `mcp_access`, `training`, `stats` only), the checks in order (Origin, bearer, JSON, size, parse, era), `rpc` (hand-rolled JSON-RPC 2.0, the header sentinel), `era` (modern 2026-07-28 per-request `_meta` and headers; legacy `initialize` 2025-11-25 and 2025-06-18), `tools` (the twelve tools, their schemas, refusals as `isError` results) |
 | `slices/mod.rs` | `Slices`: builds every slice once and holds their handles (`AppState.slices`) |
 
 Slices (`server/src/slices/<slice>/`: `mod.rs` the public face, `model.rs` pure rules, `store.rs` the only file with
@@ -50,8 +51,10 @@ SQL, `seams.rs` helpers for the integration tests only):
 
 | Slice | Owns | Entry points (writes **bold**) |
 | --- | --- | --- |
-| `db` | `meta`, the schema and migrations, the database file, the daily backups (`backup`: a copy only when something changed, 7 kept, oldest first; the private directories) | `Store::open`, `open_in_memory`, `db_id`, `server_writer`, `backup_once`, `backup_if_changed`, `prune`; for slices only: `lock`, `Reader`, the sealed `Credential` |
-| `records` | `records`, the changes channel | **`push`**, **`write_web`**, **`edit`**, **`apply_seed`**; `changes`, `get`, `all_of_kinds`, `max_change_no`, `count`, `subscribe_changes`. The conflict rule (`wins`, `Version`), the shape checks, the seed |
+| `db` | `meta`, the schema and migrations (version 3: `mcp_tokens`; each with a down file), the database file, the daily backups (`backup`: a copy only when something changed, 7 kept, oldest first; the private directories) | `Store::open`, `open_for_server` (a `workout-pre-v<N>-<day>.db` copy before a migration), `downgrade` (`--downgrade-to`), `open_in_memory`, `db_id`, `server_writer`, `backup_once`, `backup_if_changed`, `prune`; for slices only: `lock`, `Reader`, the sealed `Credential` |
+| `records` | `records`, the changes channel | **`push`**, **`write_web`**, **`edit`**, **`apply_seed`**; `changes`, `get`, `all_of_kinds`, `max_change_no`, `count`, `subscribe_changes`. The conflict rule (`wins`, `Version`), the shape checks, the content rules (`model::check_content`: no control characters, the editors' limits; web and MCP writes only, never a board push), the seed |
+| `training` | nothing (writes through `records.edit`) | Views for the MCP tools: `exercises`, `routines`, `sessions`, `session`, `settings`; commands: **`log_set`**, **`correct_set`**, **`set_hidden`**, **`save_exercise`**, **`save_routine`**, **`save_rotation`**; the retry-safe created ids (`model::created_id`, `RETRY_WINDOW_MS`), the running session, `DAY_SLACK` (Q5) |
+| `mcp_access` | `mcp_tokens` | **`create`** (a web session, under the lock; ≤ 20 live, no name twice), `list`, **`revoke`**, `authenticate` → `McpAuth` (the exact token: its id and hash; its account's password stamp, so a password change or a removed account ends it) |
 | `stats` | nothing | `training_days`, `muscle_groups`, `exercise_list`, `exercise_series` (four kinds through one `records.all_of_kinds`, computed after the lock) |
 | `accounts` | `accounts`, `web_sessions`, the login limiter, the setup token | `needs_setup`, **`setup`**, **`login`**, **`logout`**, `authenticate` → `WebSession`, `list`, **`create`**, **`change_password`**, **`remove`**; argon2 off the lock |
 | `devices` | `devices`, the pairing code (memory) | **`issue_code`**, **`pair`**, `authenticate` → `DeviceAuth`, `name`, `list`, **`revoke`** |
@@ -63,8 +66,9 @@ SQL, `seams.rs` helpers for the integration tests only):
 Who may use whom (arrows point down; checked by `server/tests/slice_boundaries.rs`):
 
 ```
-adapters:  api ──► every slice
+adapters:  api ──► every slice              mcp ──► mcp_access, training, stats
 slices:    stats ──► records, db            home_assistant ──► records, accounts, sounds, db
+           training ──► records, stats, db  mcp_access ──► accounts, db
            devices ──► accounts, streams, db accounts ──► streams, db
            records ──► db   pictures ──► db   streams ──► db   sounds ──► (none)   db ──► (none)
 kernel:    names no slice and no adapter
@@ -72,7 +76,8 @@ kernel:    names no slice and no adapter
 
 A write checks its shape before the lock; then, under one lock (and one transaction), the credential again
 (`Credential::is_live`: the web session or device still there, a session not expired), what is stored, the conflict
-rule, the save, and (records) the changes channel. Board `POST /sync` and `PUT /ha-options` keep no re-check.
+rule, the save, and (records) the changes channel. Board `POST /sync` and `PUT /ha-options` keep no re-check. An MCP
+write is a few records in one `records.edit` under the token's `McpAuth`, written under the server's writer id.
 
 Lock order (also at the top of `slices/db/mod.rs`): Home Assistant's `pending` login slot → the store → one of {the
 stream hub, the pairing code, Home Assistant's session-file lock}. No lock across an `.await`; a poisoned lock is
@@ -93,7 +98,7 @@ replies and records, `conflicts.json`), read by the server's tests and the firmw
 | `ds/` | The design system, prefix `Sb`: `foundation/`, `tokens/`, `locales/`, `components/SbX/`, the development `showcase/`; `index.ts` is the only entry the app imports |
 | `api/` | The typed HTTP client |
 | `model/` | Records, the replica and its cache, the web outbox, the server clock and the rules (session, suggestion, dumbbell plan, summary, days, kg) |
-| `app/` | Copy, router, login, the frame, pages (the session page: `pages/session/`, `docs/features/web-session.md`), app graphics and picture conversion |
+| `app/` | Copy, router, login, the frame, pages (the session page: `pages/session/`, `docs/features/web-session.md`; Settings' MCP TOKENS card: `pages/settings/McpTokensSection.tsx`, `McpTokenLayer.tsx`), app graphics and picture conversion |
 | `pwa/` | The service worker and its registration |
 
 Beside it in `server/web/`: `scripts/` (token generator, layer, style and build checks), `test/` (setup, fakes and the

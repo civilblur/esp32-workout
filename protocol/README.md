@@ -146,6 +146,19 @@ transaction.
   old set and writes a new one with `corrects`.
 - A **new** `set` (base 0) has a `weight_g` that is an integer 0–500000 and `reps` an integer 0–100, else 422
   `invalid_record` `bad_set`. Only web writes check this; a device push is never refused for it.
+- **Content rules** (the records owner's, for web writes and the MCP endpoint's, never a device push): every string
+  at any depth holds no control character (only `\n`, in an exercise's `how` and an exercise's or routine's `note`),
+  else 422 `invalid_record` `bad_text`; an `exercise` has `name` text of 1–40 bytes, `short` null or at most 5
+  characters, `note` at most 160 bytes, `primary` null or a muscle group, `secondary` distinct muscle groups without
+  `primary`, `equipment` one of the four, `dumbbells` null or 1–10, `weight_g` 0–500000, `sets` 1–10, `reps` 1–100,
+  `rest_s` 0–600, `picture_upload` and `handle_id` null or 32 hex; a `routine` has `name` 1–40 bytes, `short` as
+  above, `type` 1–32 bytes, `note` at most 160 bytes, `items` at most 50, each `{"exercise_id": <32 hex>, …}` with
+  `sets`, `reps`, `rest_s` in those ranges when present, or `{"variant_block":true}` at most once, and `variants` at
+  most 9 lists of at most 50 such exercise items, non-empty ones only with a block; a `rotation`'s `routine_ids` are
+  at most 20 distinct 32-hex ids. Else 422 `invalid_record` `bad_value`. Both carry `field`, the top-level data key:
+  `{"error":"invalid_record","detail":"bad_text","index":0,"field":"name"}`. A key whose value equals the stored
+  version's is not checked (a record stored before these rules, or by the board, stays editable), a rule between
+  two keys (`primary`/`secondary`, `items`/`variants`) runs when either changed, and an absent key is not checked.
 - Web writes reach the devices through the normal pull: a device's `exclude_writer` is its own writer, never the
   server's.
 
@@ -163,7 +176,9 @@ Checks run in this order and the first fault is returned:
 3. record count: 0 → 422 `empty_batch`; more than 100 → 413 `batch_too_large`;
 4. each record by index: `bad_id`, `bad_kind`, `bad_data`, `data_too_large`, `data_too_deep`, `bad_how`, `bad_set`,
    `bad_base`, `duplicate_id`, as 422 `{"error":"invalid_record","detail":"<code>","index":N}`;
-5. against the store, by index (a repeated write passes): 409 `{"error":"stale","detail":"the record changed since it was read","index":N}`;
+5. the content rules, by index, against the stored version: 422 `invalid_record` `bad_text`, `bad_value` with
+   `index` and `field`;
+6. against the store, by index (a repeated write passes): 409 `{"error":"stale","detail":"the record changed since it was read","index":N}`;
    422 `invalid_record` `kind_mismatch`, then `logged_record`, with `index`.
 
 | code in `detail` | meaning |
@@ -179,6 +194,19 @@ Checks run in this order and the first fault is returned:
 | `duplicate_id` | the id is earlier in the batch |
 | `kind_mismatch` | the id is stored with another kind |
 | `logged_record` | the id is a stored `set` whose `data` would change, or a stored `session` whose `data` would change outside `variant` and `rest` |
+| `bad_text` | a changed key's text holds a control character (`field` names the key) |
+| `bad_value` | a changed key is outside its content rule (`field` names the key) |
+
+## MCP tokens
+
+An MCP token is what an AI assistant sends to the MCP endpoint (`/mcp`, see "MCP endpoint"):
+`Authorization: Bearer sibyl_mcp_<64 lower-case hex>`. It is made from a web session (`POST /api/v1/mcp-tokens`)
+with a name the owner picks ("Claude Code"), shown in that reply only (the server keeps its SHA-256), listed without
+it, and removed with `DELETE` (from any web session); a removed token keeps its row but opens nothing. A token
+belongs to the account that made it: removing that account removes its tokens, and changing its password ends them
+(as it ends the account's other web sessions). At most 20 are live. An MCP token opens no `/api/v1` route (device
+and "either" routes take only a 64-hex device token; web routes only the cookie), and `/mcp` takes nothing else: not
+the cookie, not a device token.
 
 ## Pictures
 
@@ -249,6 +277,9 @@ A at the end, Routine B after the shoulder press).
 | `GET /api/v1/device` | device | → `{"device_id","name"}` (the device checks it is still paired) | |
 | `GET /api/v1/devices` | web | → `{"devices":[{"id","name","created_at_ms","last_seen_ms","revoked"}]}` | |
 | `DELETE /api/v1/devices/{id}` | web | → 204 (also when already revoked) | 404 `not_found` |
+| `GET /api/v1/mcp-tokens` | web | → `{"tokens":[{"id","name","created_by","created_at_ms","last_used_ms"}]}` (live tokens, oldest first, `created_by` the user name that made it; never the token itself) | |
+| `POST /api/v1/mcp-tokens` | web | `{"name"}`, body ≤ 4 KiB → 201 `{"id","name","token","created_at_ms"}`, `Cache-Control: no-store`; see "MCP tokens" | 422 `bad_name` (not 1–64 characters after trimming, or a control character); 409 `name_taken` (a live token has this name, exactly after trimming); 409 `too_many_tokens` (20 live) |
+| `DELETE /api/v1/mcp-tokens/{id}` | web | → 204 (also when already removed); the token opens nothing from then on | 404 `not_found` |
 | `POST /api/v1/sync` | device | `{"writer","sent_at_ms","records":[…]}` → `{"acked_seq","stored","kept","future","server_time_ms","db_id"}` | see "Push" |
 | `GET /api/v1/changes?since&limit&exclude_writer` | either | → `{"records":[…+change_no],"next","more","db_id"}` | 400 `bad_since`, `bad_limit`, `bad_writer`; see "Pull" |
 | `GET /api/v1/stream` (WebSocket upgrade) | either | → 101, then server messages; see "Changes channel" | before the upgrade: 401 `unauthorized`; 403 `bad_origin` (web); 400 or 426 `not_websocket`; 503 `busy` |
@@ -461,7 +492,8 @@ Auth is checked before the query and the body.
 | 503 | `busy` | a route that checks or sets a password waited 5 s for its turn to hash; try again |
 | 500 | `internal` | the server failed; safe to retry a `/sync` batch |
 
-A known path with the wrong method answers 405 `method_not_allowed`. A `GET` outside `/api` serves the web page.
+A known path with the wrong method answers 405 `method_not_allowed`. A `GET` outside `/api` serves the web page,
+but `/.well-known/…`, which answers JSON 404 `not_found` (an MCP client's OAuth discovery gets a plain "not found").
 
 ### Stats replies
 
@@ -489,6 +521,92 @@ older clients ignore them.
   `best` = heavier than every earlier session's top set (the first is not one). More than 100 sessions in the range →
   `bucket` `month`: one point per calendar month (`day` = its first day, top set of the month, summed volume, `best`
   if any session in it was). `bucket` `month` has at most 121 points. Unknown exercise → 404 `not_found`.
+
+## MCP endpoint
+
+`POST /mcp` serves the Model Context Protocol (modelcontextprotocol.io) to an AI assistant, statelessly, JSON
+replies only, in both eras, decided per request:
+
+- **Modern (2026-07-28)** when `params._meta["io.modelcontextprotocol/protocolVersion"]` is there. The request also
+  carries `MCP-Protocol-Version` equal to it, `Mcp-Method` equal to `method` and, on `tools/call`, `Mcp-Name` equal
+  to `params.name` (plain ASCII, or `=?base64?<standard base64 of UTF-8>?=`); missing, different or malformed is
+  400 with JSON-RPC `-32020`. `_meta` needs `io.modelcontextprotocol/clientCapabilities` (an object): else 400,
+  `-32602`. Another version is 400, `-32022`, `data: {"supported": ["2026-07-28", "2025-11-25", "2025-06-18"],
+  "requested": <v>}`. Methods: `server/discover` (`supportedVersions`, `capabilities: {"tools": {}}`,
+  `instructions`), `tools/list`, `tools/call`; another (`ping`, `initialize`, `resources/list` …) is 404, `-32601`.
+  Every result has `"resultType": "complete"` and `_meta: {"io.modelcontextprotocol/serverInfo": {"name":
+  "sibyl-workoutd", "version"}}`; `server/discover` and `tools/list` add `"ttlMs": 3600000, "cacheScope": "private"`.
+- **Legacy (2025-11-25, 2025-06-18)** otherwise. `initialize` answers the client's `protocolVersion` when it is one
+  of those two, else `2025-11-25`, with `capabilities: {"tools": {"listChanged": false}}`, `serverInfo` and
+  `instructions`; no header needed. Every other request needs `MCP-Protocol-Version` `2025-11-25` or `2025-06-18`:
+  missing or another is 400 `-32022` with the same `data` (on purpose, not "assume 2025-03-26": that revision is not
+  served). Methods: `ping` (`{}`), `tools/list`, `tools/call`; another is 200 with `-32601`. No `Mcp-Session-Id` is
+  ever sent.
+- **Both:** checks in this order: an `Origin` header → 403 (a JSON-RPC error without `id`; no browser has a reason
+  to call `/mcp`); no live MCP token as `Authorization: Bearer` (scheme in any case) → 401 `unauthorized` in the
+  API's error shape with `WWW-Authenticate: Bearer`; a body not sent as JSON → 415 `not_json`; over 64 KiB → 413
+  `too_large`; not JSON → 400, `-32700`, `id` null; a batch (array), an `id` of null (or not a string or number), no
+  `"jsonrpc": "2.0"`, no method, or `params` not an object → 400, `-32600`; then the era's rules. A notification
+  (no `id`, such as `notifications/initialized`, whatever its header) gets 202 with no body. `GET` and `DELETE
+  /mcp` are 405. `tools/call` of an unknown tool is 200 with `-32602`.
+- Logged per call: `mcp: <method or tool> by token <id>: ok|<code>`; never the arguments, never the token.
+
+### Tools
+
+`tools/list` gives these, in this order, each with `title`, `description`, an `inputSchema` (`additionalProperties:
+false`) and `annotations` (the reads `readOnlyHint: true`; the writes `readOnlyHint: false`, `destructiveHint: false`,
+`idempotentHint: true`). Every record a tool returns has its `id` and `change_no`; a change to a stored record takes
+`base_change_no` (0 for a new one). Weights in grams, days `YYYY-MM-DD`, times Unix ms.
+
+| Tool | Arguments | Result (`structuredContent`) |
+| --- | --- | --- |
+| `list_exercises` | `include_hidden?` (false) | `{"exercises":[{id, change_no, hidden, name, short, primary, secondary, equipment, dumbbells, weight_g, sets, reps, rest_s, note, how}]}` by name |
+| `list_routines` | `include_hidden?` | `{"routines":[{id, change_no, hidden, name, short, type, note, items:[{exercise_id, exercise_name, sets, reps, rest_s} \| {variant_block:true}], variants:[[…]]}], "rotation":{id, change_no, routine_ids}}` |
+| `list_sessions` | `from_day?`, `to_day?`, `limit?` (1–100, 20) | `{"sessions":[{id, change_no, hidden, day, started_at_ms, routine_id, routine_name, variant, set_count, running}]}` newest first (dated sessions, hidden ones marked) |
+| `get_session` | `session_id` | `{"session":{…}, "sets":[{id, change_no, hidden, exercise_id, exercise_name, set_no, weight_g, reps, logged_at_ms, corrects}]}` by `logged_at_ms` |
+| `get_settings` | none | `{"settings":{change_no, weekly_target, remind_after_days, heads_up_days, session_gap_min, rest_alarm, rest_alarm_stop_s}}` (read only) |
+| `get_stats` | `view` (`training_days`, `muscle_groups`, `exercises`, `exercise`), `range?` (12w), `today?`, `exercise_id?` | the matching `/api/v1/stats/*` reply |
+| `log_set` | `request_id`, `exercise_id`, `weight_g` (0–500000), `reps` (0–100), `day?`, `routine_id?`, `variant?` | `{"session_id","set_id","set_no","started_session","repeated","change_no"}` |
+| `correct_set` | `request_id`, `set_id`, `base_change_no`, `weight_g`, `reps` | `{"hidden_set_id","set_id","repeated","change_no"}` |
+| `set_hidden` | `kind` (`exercise`, `routine`, `session`, `set`), `id`, `hidden`, `base_change_no` | `{"id","hidden","change_no"}` |
+| `save_exercise` | `id` or `request_id`, `base_change_no`, any of `name, short, primary, secondary, equipment, dumbbells, weight_g, sets, reps, rest_s, note, how` | `{"id","repeated","change_no"}` |
+| `save_routine` | `id` or `request_id`, `base_change_no`, any of `name, short, type, note, items, variants` | `{"id","repeated","change_no"}` |
+| `save_rotation` | `routine_ids`, `base_change_no` | `{"id","change_no"}` |
+
+The writes go through the records owner exactly as a web write does (the conflict rule, the content rules of "Web
+writes", a logged set never changed in place): each is a few records in one edit, written by the server under its own
+writer id, so the board pulls them as any web edit.
+
+- **`log_set`** joins the running session (GLOSSARY "Running session") when its `routine_id` is the given one (none
+  for none); then `variant` is ignored and a `day` other than the session's is `bad_day`. Else it starts a session in
+  the same edit, which needs `day` within one day of the server's UTC date (`bad_day`; no logging for a past day).
+  `set_no` is the exercise's shown sets in the session + 1; the set and a new session are logged at the server's now.
+  The exercise must be stored, shown and readable (`bad_exercise`); `routine_id` a stored routine (`bad_routine`);
+  `variant` (1-based) one of its variants (`bad_variant`).
+- **`correct_set`** hides the stored, shown set (`already_hidden` when it is not) and writes a new one: the old
+  set's data with `weight_g`, `reps` and `corrects` (the old id) replaced, every other key kept.
+- **`save_exercise`, `save_routine`**: patch semantics (given fields replace, the rest stays, unknown keys too; an item
+  keeps the keys of the stored item at its place when that names the same exercise; a new item starts from the
+  exercise's own sets, reps and rest). A new exercise needs `name`, `primary`, `equipment` (`missing_field`) and
+  takes `secondary` `[]`, `weight_g` 0, `sets` 3, `reps` 10, `rest_s` 90, `note` `""` and null `how`, `short`,
+  `dumbbells`, `picture`, `picture_upload`, `handle_id`; a new routine needs `name` and takes type `full_body`. Items
+  name stored exercises (`bad_exercise`); empty variants are dropped, and the block with the last one. `short`,
+  `dumbbells` and `how` take `null` to clear. Exactly one of `id` and `request_id` (`bad_request_id`).
+- **`save_rotation`** writes the seed rotation (`rotation` `main`) with stored routines only (`bad_routine`).
+- **Request id** (GLOSSARY "Request id"): 1–64 characters of `[A-Za-z0-9_-]` (`bad_request_id`). A record a call
+  creates gets the id `sha256("<tool>/<what>\n" + <the token's scope mcp:<id>> + "\n" + request_id)[..32]`
+  (`log_set/set`, `log_set/session`, `correct_set/set`, `save_exercise/exercise`, `save_routine/routine`). When that id
+  is stored, the call is a retry only if the stored record matches it (`log_set`: `exercise_id`, `weight_g`, `reps`;
+  `correct_set`: `corrects` and the numbers; `save_*`: every given field) and comes within 15 minutes of the stored
+  version's `changed_at_ms`: then it answers with the stored record and `repeated: true` and writes nothing. Else
+  `request_id_used` ("this request_id already made <id> at <time>; send a new one").
+
+**Errors.** An unknown tool is JSON-RPC `-32602`. Everything else is a tool result with `isError: true` and
+`structuredContent` `{"error": <code>, "detail": <words>, "field"?: <data key>}` (the text item the same JSON), so the
+assistant can correct itself: `bad_arguments` (the arguments do not fit the schema, unknown fields included; `detail`
+says which), the codes above, `not_found`, `stale` ("the record changed since it was read: read it again"),
+`bad_text` and `bad_value` with `field` (the content rules), `logged_record`, `kind_mismatch`, `unauthorized` (the
+token was removed while the call waited: nothing is written), `bad_range`, `bad_today`, and `internal`.
 
 ## Rest alarm sounds
 

@@ -94,7 +94,27 @@ container): give the address, such as `http://192.168.1.20:8123`.
 
 ## Restore
 
-A backup is a whole database. From the repo root, with the date of the copy you want:
+### Back to an older server (nothing lost)
+
+A server that brings a new database version copies the database first, to
+`/data/backup/workout-pre-v<N>-<YYYY-MM-DD>.db` (never pruned). To go back to the server before it, keep the
+database and take it down a version instead: every record, set and account stays. Version 3 (MCP tokens) goes back
+to 2, in this order, from the repo root:
+
+```
+docker compose -f server/compose.yaml stop workoutd
+docker compose -f server/compose.yaml run --rm --no-deps workoutd --downgrade-to 2   # with the current image
+git checkout <older commit> && server/tools/docker-build.sh
+docker compose -f server/compose.yaml up -d
+```
+
+The downgrade runs with the image that knows version 3, before the older one is built into the same tag. It
+refuses (and changes nothing) unless the database is at version 3. The MCP tokens are gone after it.
+
+### From a backup (a damaged database only)
+
+A restore loses what was synced since the copy (the board has dropped those sets from its journal), so use it only
+for a damaged file. A backup is a whole database. From the repo root, with the date of the copy you want:
 
 ```
 docker compose -f server/compose.yaml stop workoutd
@@ -142,6 +162,26 @@ curl -b cookies.txt -X POST http://<server>:8787/api/v1/pairing-codes      # {"c
 
 The device then calls `POST /api/v1/pair` with `{"code","name"}`. List and revoke devices with `GET /api/v1/devices` and
 `DELETE /api/v1/devices/{id}`.
+
+## Connecting an assistant (MCP)
+
+An AI assistant (Claude Code, or another MCP client that sends a fixed `Authorization` header) reads and writes the
+training records through the MCP endpoint, `http://<server>:8787/mcp` (`protocol/README.md` "MCP endpoint"):
+
+1. In the web app: Settings → MCP TOKENS → NEW TOKEN, a name ("Claude Code"). The token is shown once: copy it.
+2. In Claude Code:
+
+   ```
+   claude mcp add --transport http workout http://<server>:8787/mcp --header "Authorization: Bearer <token>"
+   ```
+
+The assistant sees the exercises, routines, sessions, settings and stats, and can log and correct sets, hide or show
+records and save exercises, routines and the rotation, with the same rules as the web app (a stale change is refused,
+a logged set is never lost). It never reaches accounts, devices, Home Assistant or the tokens. REMOVE in Settings cuts
+it off at once; removing the account that made a token, or changing its password, ends the token too.
+
+Plain HTTP, as for the board: use it on the home network, and Tailscale from away. claude.ai's remote connectors
+(internet, OAuth) are not supported.
 
 ## Test
 

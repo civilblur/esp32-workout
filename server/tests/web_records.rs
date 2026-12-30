@@ -1017,3 +1017,105 @@ async fn two_writes_on_one_base_store_one() {
         replies[0].json["records"][0]["data"]
     );
 }
+
+#[tokio::test]
+async fn a_web_write_with_a_control_character_is_422() {
+    let app = TestApp::new();
+    let cookie = app.account_cookie().await;
+    let before = max_no(&app);
+    let base = stored(&app, BENCH).change_no;
+    let r = write(
+        &app,
+        &cookie,
+        vec![wr(
+            BENCH,
+            "exercise",
+            bench_named(&app, "Bench\u{0000}"),
+            base,
+        )],
+    )
+    .await;
+    assert_eq!(r.status, 422, "{}", r.text);
+    assert_eq!(
+        r.json,
+        json!({"error": "invalid_record", "detail": "bad_text", "index": 0, "field": "name"})
+    );
+    assert_eq!(max_no(&app), before);
+    // An out-of-range field is bad_value with its field.
+    let mut d = stored(&app, BENCH).record.data;
+    d["sets"] = json!(11);
+    let r = write(&app, &cookie, vec![wr(BENCH, "exercise", d, base)]).await;
+    assert_eq!(r.status, 422, "{}", r.text);
+    assert_eq!(
+        r.json,
+        json!({"error": "invalid_record", "detail": "bad_value", "index": 0, "field": "sets"})
+    );
+}
+
+#[tokio::test]
+async fn an_unchanged_old_field_is_not_checked() {
+    let app = TestApp::new();
+    let cookie = app.account_cookie().await;
+    let id = hex_id(77);
+    let mut old = stored(&app, BENCH).record.data;
+    old["name"] = json!("N".repeat(60));
+    // Stored before the rules (as the board may store it): by the conflict rule alone.
+    workoutd::slices::records::seams::apply_versions(
+        &app.state.slices.records,
+        &[rec("exercise", &id, T0, W_DEV, 1, old.clone())],
+    )
+    .unwrap();
+    let base = stored(&app, &id).change_no;
+    let mut note = old.clone();
+    note["note"] = json!("seat at 4");
+    let r = write(&app, &cookie, vec![wr(&id, "exercise", note, base)]).await;
+    assert_eq!(r.status, 200, "{}", r.text);
+    let base = stored(&app, &id).change_no;
+    let mut renamed = stored(&app, &id).record.data;
+    renamed["name"] = json!("M".repeat(60));
+    let r = write(&app, &cookie, vec![wr(&id, "exercise", renamed, base)]).await;
+    assert_eq!(r.status, 422, "{}", r.text);
+    assert_eq!(r.json["detail"], "bad_value");
+    assert_eq!(r.json["field"], "name");
+}
+
+#[tokio::test]
+async fn a_board_push_is_not_checked() {
+    let app = TestApp::new();
+    let token = app.device_token("board").await;
+    let mut data = stored(&app, BENCH).record.data;
+    data["name"] = json!("N".repeat(60));
+    data["note"] = json!("tab\there");
+    let id = hex_id(78);
+    let r = push(
+        &app,
+        &token,
+        &batch(W_DEV, vec![rec("exercise", &id, T0, W_DEV, 1, data)]),
+    )
+    .await;
+    assert_eq!(r.status, 200, "{}", r.text);
+    assert_eq!(r.json["stored"], 1);
+    assert_eq!(stored(&app, &id).record.data["name"], "N".repeat(60));
+}
+
+#[tokio::test]
+async fn a_hide_of_an_old_record_is_not_checked() {
+    let app = TestApp::new();
+    let cookie = app.account_cookie().await;
+    let id = hex_id(79);
+    let mut old = stored(&app, BENCH).record.data;
+    old["note"] = json!("tab\there");
+    workoutd::slices::records::seams::apply_versions(
+        &app.state.slices.records,
+        &[rec("exercise", &id, T0, W_DEV, 1, old.clone())],
+    )
+    .unwrap();
+    let base = stored(&app, &id).change_no;
+    let r = write(
+        &app,
+        &cookie,
+        vec![json!({"id": id, "kind": "exercise", "hidden": true, "data": old, "base_change_no": base})],
+    )
+    .await;
+    assert_eq!(r.status, 200, "{}", r.text);
+}

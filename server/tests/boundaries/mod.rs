@@ -37,7 +37,8 @@ pub const ALLOWED: &[(&str, &[&str])] = &[
         ],
     ),
     ("mcp", &["mcp_access", "training", "stats"]),
-    ("training", &["records", "stats"]),
+    // `db` beside `records` and `stats`: its entry points take a `Credential` and answer `StoreError` (plan 2 Task 5).
+    ("training", &["records", "stats", "db"]),
     // `db` beside `records`: the stats entry points answer `StoreError` (plan 1 Task 8).
     ("stats", &["records", "db"]),
     // `sounds`: a SEND TEST checks the sound's name with `sounds::sound_name`.
@@ -475,12 +476,18 @@ fn rule2(path: &str, role: Role<'_>, code: &str, out: &mut Vec<String>) {
             fail("an alias of crate");
         }
     }
-    // `use crate::{slices, …}` and `use crate::{…, slices::x}`.
+    // `use crate::{slices, …}`, `use crate::{…, slices::x}` and `use crate::{self as c}`.
     for at in find_word(code, "crate::{") {
         let inner = &code[at + "crate::{".len()..];
-        let end = inner.find('}').unwrap_or(inner.len());
-        if !find_word(&inner[..end], "slices").is_empty() {
+        let inner = &inner[..inner.find('}').unwrap_or(inner.len())];
+        if !find_word(inner, "slices").is_empty() {
             fail("a grouped slice import crate::{slices…}");
+        }
+        for s in find_word(inner, "self") {
+            let rest = inner[s + "self".len()..].trim_start();
+            if rest.starts_with("as") && !rest[2..].starts_with(is_ident) {
+                fail("an alias of crate");
+            }
         }
     }
     if matches!(role, Role::Slice(_) | Role::SlicesRoot) {
@@ -534,16 +541,41 @@ fn keyword_ends(lit: &str, keyword: &str) -> Vec<usize> {
         .collect()
 }
 
+/// The table name at the start of `text` (after a keyword): one leading quote (`"`, `\"` as a Rust literal holds
+/// it, `` ` ``, `[`) and a `main.` or `temp.` schema are skipped, so `FROM "devices"` and `FROM main.devices` count.
+fn table_at(text: &str) -> String {
+    let unquote = |t: &str| -> String {
+        let t = t.trim_start();
+        let t = t
+            .strip_prefix("\\\"")
+            .or_else(|| t.strip_prefix(['"', '`', '[']))
+            .unwrap_or(t);
+        t.to_string()
+    };
+    let mut t = unquote(text);
+    let name = ident_at(&t).to_ascii_lowercase();
+    if (name == "main" || name == "temp") && t[name.len()..].starts_with('.') {
+        t = unquote(&t[name.len() + 1..]);
+    }
+    ident_at(&t).to_ascii_lowercase()
+}
+
 /// Rule 3: a table name after `FROM`, `INTO`, `UPDATE`, `JOIN`, `TABLE`, `EXISTS` only in its owner's store (the
 /// backup may read every table).
 fn rule3(path: &str, literals: &[String], out: &mut Vec<String>) {
     for lit in literals {
-        // SQLite reads keywords and table names in any case. ASCII upper case keeps the byte offsets.
+        // SQLite reads keywords and table names in any case. ASCII upper case keeps the byte offsets. A keyword
+        // written in lower or mixed case counts only in a literal that is SQL (rule 4), so "sets come from records"
+        // stays prose.
         let upper = lit.to_ascii_uppercase();
         let reads_only = upper.trim_start().starts_with("SELECT ");
+        let sql = is_sql(lit.trim_start());
         for kw in TABLE_KEYWORDS {
             for end in keyword_ends(&upper, kw) {
-                let table = ident_at(lit[end..].trim_start()).to_ascii_lowercase();
+                if !sql && &lit[end - kw.len()..end] != *kw {
+                    continue;
+                }
+                let table = table_at(&lit[end..]);
                 let Some(owner) = owner_of(&table) else {
                     continue;
                 };
@@ -579,8 +611,9 @@ fn may_run_sql(path: &str) -> bool {
 }
 
 /// A literal that is SQL: an upper-case statement keyword followed by whitespace or the end, or a statement's shape
-/// in any case (`select … from`, `insert into`, `update x set`, `delete from`, `create table`, a bare `begin`, …).
-/// Prose that starts with such a word ("Update the list", "updated_at_ms", "create_entry") is not.
+/// in any case (`select … from`, `insert into`, `update x set y =`, `delete from`, `create table`, a bare `begin`,
+/// …). Prose that starts with such a word ("Update the list", "update a set by hiding it", "End of the list",
+/// "updated_at_ms", "create_entry") is not: in lower or mixed case a keyword counts only with SQL around it.
 fn is_sql(lit: &str) -> bool {
     let first = ident_at(lit);
     let rest = &lit[first.len()..];
@@ -592,16 +625,38 @@ fn is_sql(lit: &str) -> bool {
         return true;
     }
     let upper = lit.to_ascii_uppercase();
-    let words: Vec<&str> = upper
-        .split_whitespace()
+    let upper = upper.trim_end().trim_end_matches(';').trim_end();
+    let raw: Vec<&str> = upper.split_whitespace().collect();
+    let words: Vec<&str> = raw
+        .iter()
         .map(|w| w.trim_matches(|c: char| !is_ident(c)))
         .collect();
     let word = |i: usize| words.get(i).copied().unwrap_or("");
+    let is_name = |w: &str| !w.is_empty() && w.chars().all(is_ident);
+    // The words after the first, exactly one of `forms` (each a list of optional-free word patterns; "_" is a name).
+    let alone = |forms: &[&[&str]]| {
+        forms.iter().any(|f| {
+            f.len() == raw.len() - 1
+                && f.iter()
+                    .zip(&raw[1..])
+                    .all(|(p, w)| if *p == "_" { is_name(w) } else { p == w })
+        })
+    };
     match word(0) {
-        "SELECT" => words[1..].contains(&"FROM"),
+        "SELECT" => match words[1..].iter().position(|w| *w == "FROM") {
+            // The list before FROM: one item, or one with `*`, `,` or `(` (prose has several bare words).
+            Some(at) => {
+                let list = &raw[1..1 + at];
+                list.len() == 1 || list.iter().any(|w| w.contains(['*', ',', '(']))
+            }
+            None => false,
+        },
         "INSERT" => matches!(word(1), "INTO" | "OR"),
         "REPLACE" => word(1) == "INTO",
-        "UPDATE" => word(1) == "OR" || word(2) == "SET",
+        // `update [or <x>] <name> set <column> = …`.
+        "UPDATE" => {
+            (word(2) == "SET" || (word(1) == "OR" && word(4) == "SET")) && upper.contains('=')
+        }
         "DELETE" => word(1) == "FROM",
         "CREATE" | "DROP" | "ALTER" => matches!(
             word(1),
@@ -613,9 +668,35 @@ fn is_sql(lit: &str) -> bool {
                     .iter()
                     .any(|w| matches!(*w, "SELECT" | "INSERT" | "UPDATE" | "DELETE"))
         }
-        "BEGIN" | "COMMIT" | "END" | "ROLLBACK" | "SAVEPOINT" | "RELEASE" | "VACUUM" | "PRAGMA" => {
-            true
+        "BEGIN" => alone(&[
+            &[],
+            &["TRANSACTION"],
+            &["DEFERRED"],
+            &["IMMEDIATE"],
+            &["EXCLUSIVE"],
+            &["DEFERRED", "TRANSACTION"],
+            &["IMMEDIATE", "TRANSACTION"],
+            &["EXCLUSIVE", "TRANSACTION"],
+        ]),
+        "COMMIT" | "END" => alone(&[&[], &["TRANSACTION"]]),
+        "ROLLBACK" => alone(&[
+            &[],
+            &["TRANSACTION"],
+            &["TO", "_"],
+            &["TO", "SAVEPOINT", "_"],
+            &["TRANSACTION", "TO", "_"],
+            &["TRANSACTION", "TO", "SAVEPOINT", "_"],
+        ]),
+        "SAVEPOINT" => alone(&[&["_"]]),
+        "RELEASE" => alone(&[&["_"], &["SAVEPOINT", "_"]]),
+        // `PRAGMA <name>` followed by the end, `=` or `(`.
+        "PRAGMA" => {
+            let after = upper["PRAGMA".len()..].trim_start();
+            let name = ident_at(after);
+            let tail = after[name.len()..].trim_start();
+            !name.is_empty() && (tail.is_empty() || tail.starts_with(['=', '(']))
         }
+        "VACUUM" => raw.len() == 1 || word(1) == "INTO",
         _ => false,
     }
 }

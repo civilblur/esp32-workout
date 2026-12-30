@@ -45,6 +45,12 @@
   (`POST /api/v1/ha/rest-alarm-test/stop`, `HaApi.restAlarmTestStop`), then `Stopped.`.
 - SEND TEST plays 3 s of the sound (`testRingS`: never longer than ALARM STOPS AFTER; owner 2026-12-29: "keep the
   test short only then like 3s or so"), not ALARM STOPS AFTER.
+- Settings → MCP TOKENS (`WebSettings.dc.html`, the mcp tweak; GLOSSARY "MCP token"): the tokens an AI assistant sends
+  to the server's MCP endpoint, each with who made it and when it was last used; REMOVE asks first; NEW TOKEN makes
+  one from a name and shows it once, with COPY TOKEN, the ready `claude mcp add` command (COPY COMMAND) and the address
+  (COPY ADDRESS). Without a browser clipboard (plain HTTP) a COPY selects the text instead. The API client gains
+  `mcpTokens`, `createMcpToken`, `removeMcpToken` and the types `McpTokenRow`, `NewMcpToken`. ACCOUNTS says that a
+  password change and a removed account remove MCP tokens, and MCP TOKENS reads its list again after either.
 
 - Settings → HOME ASSISTANT: PLAYBACK CONTROL and VOLUME CONTROL on a row of their own with MEDIA PLAYER, and ALARM
   SPEAKER beside REST ALARM ON HOME ASSISTANT's SPEAKER (owner 2026-12-29; GLOSSARY "Media entities", "Alarm
