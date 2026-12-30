@@ -1,0 +1,14 @@
+{
+  "id": "c0000000000000000000000000000001",
+  "kind": "rest_change",
+  "changed_at_ms": 1797872530000,
+  "approx": false,
+  "writer": "d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1d1",
+  "seq": 4,
+  "hidden": false,
+  "data": {
+    "session_id": "51000000000000000000000000000001",
+    "set_id": "5e000000000000000000000000000001",
+    "add_ms": 60000
+  }
+}

@@ -31,6 +31,12 @@ const session::Session* TrainingState::find_session(const journal::RecordId& id)
   return find_by_id(sessions, id);
 }
 
+std::span<const session::RestChange> TrainingState::find_rest_changes(const journal::RecordId& set_id) const {
+  const auto found = rest_changes.find(set_id);
+  if (found == rest_changes.end()) return {};
+  return found->second;
+}
+
 bool is_set_counted(const TrainingState& state, const session::LoggedSet& set) {
   if (set.is_hidden || state.find_exercise(set.exercise_id) == nullptr) return false;
   const session::Session* session = state.find_session(set.session_id);

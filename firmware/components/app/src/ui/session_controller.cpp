@@ -214,8 +214,11 @@ int32_t SessionController::get_rest_s(const Now& now) const {
 
 // When the running rest ends; only with a last set.
 int64_t SessionController::get_rest_end_ms(const Now& now) const {
-  const session::Session* session = ports_.training.get_state().find_session(*now.session_id);
-  return session::get_rest_end_ms(session->rest, *now.last, get_rest_s(now));
+  // L3: legacy `rest` is read from the last set's own session; the changes are the set's.
+  const history::TrainingState& state = ports_.training.get_state();
+  const session::Session* session = state.find_session(now.last->session_id);
+  const std::optional<session::RestEnd> legacy = session != nullptr ? session->rest : std::nullopt;
+  return session::get_rest_end_ms(legacy, state.find_rest_changes(now.last->id), *now.last, get_rest_s(now));
 }
 
 session::ui::SessionView SessionController::make_view(const Now& now) {

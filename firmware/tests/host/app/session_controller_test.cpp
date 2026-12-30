@@ -43,7 +43,7 @@ struct Workout {
   }
   const session::Session& session() const { return store.get_state().sessions.at(0); }
   const session::LoggedSet& last() const { return store.get_state().sets.back(); }
-  int64_t rest_end() const { return session::get_rest_end_ms(session().rest, last(), kRestS); }
+  int64_t rest_end() const { return session::get_rest_end_ms(session().rest, {}, last(), kRestS); }
   int32_t readout(int64_t now_ms) const {
     return session::get_rest(rest_end(), session::get_rest_total_s(rest_end(), last()), now_ms).seconds;
   }

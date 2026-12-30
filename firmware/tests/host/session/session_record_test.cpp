@@ -205,3 +205,28 @@ TEST_CASE("session_record.rest_of_another_shape_is_kept") {
     CHECK(has_same_value(data, session::encode_session_data(*session), "rest"));
   }
 }
+
+TEST_CASE("session_record.rest_change_round_trips") {
+  test_support::check_round_trip(journal::RecordKind::rest_change, session::decode_rest_change,
+                                 session::encode_rest_change_data);
+  journal::Record record;
+  record.id = journal::RecordId::parse_hex("c0000000000000000000000000000001").value();
+  record.kind = journal::RecordKind::rest_change;
+  record.changed_at_ms = 7;
+  record.is_hidden = true;
+  record.data = R"({"session_id":"51000000000000000000000000000001","set_id":"5e000000000000000000000000000001",)"
+                R"("add_ms":60000})";
+  const auto change = session::decode_rest_change(record);
+  REQUIRE(change.has_value());
+  CHECK(change->id == record.id);
+  CHECK(change->set_id.to_hex() == "5e000000000000000000000000000001");
+  CHECK(change->session_id.to_hex() == "51000000000000000000000000000001");
+  CHECK(change->add_ms == 60'000);
+  CHECK(change->is_hidden);
+  CHECK(change->changed_at_ms == 7);
+  // Without a set id or an add_ms: refused (the store counts it as ignored).
+  record.data = R"({"session_id":"51000000000000000000000000000001","add_ms":60000})";
+  CHECK_FALSE(session::decode_rest_change(record).has_value());
+  record.data = R"({"session_id":"51000000000000000000000000000001","set_id":"5e000000000000000000000000000001"})";
+  CHECK_FALSE(session::decode_rest_change(record).has_value());
+}

@@ -10,13 +10,21 @@ constexpr int64_t kMaxOverS = 599;
 
 }  // namespace
 
-int64_t get_rest_end_ms(const std::optional<RestEnd>& rest, const LoggedSet& last, int32_t rest_s) {
-  if (rest && rest->set_id == last.id) return rest->ends_at_ms;
-  return last.logged_at_ms + int64_t{rest_s} * 1000;
+int64_t get_rest_end_ms(const std::optional<RestEnd>& legacy, std::span<const RestChange> changes,
+                        const LoggedSet& last, int32_t rest_s) {
+  // Every term is bounded (a set time within +-2^53 ms, a rest to 600 s, changes to 600 s each): no overflow for any
+  // count a journal can hold.
+  int64_t end = last.logged_at_ms + int64_t{std::clamp(rest_s, 0, kMaxRestS)} * 1000;
+  for (const RestChange& change : changes) {
+    if (change.is_hidden || change.set_id != last.id) continue;
+    end += std::clamp(change.add_ms, kMinAddMs, kMaxAddMs);
+  }
+  if (legacy && legacy->set_id == last.id) end = std::max(end, legacy->ends_at_ms);
+  return end;
 }
 
 RestEnd add_rest_step(const std::optional<RestEnd>& rest, const LoggedSet& last, int32_t rest_s) {
-  return {last.id, get_rest_end_ms(rest, last, rest_s) + int64_t{kRestStepS} * 1000};
+  return {last.id, get_rest_end_ms(rest, {}, last, rest_s) + int64_t{kRestStepS} * 1000};
 }
 
 int32_t get_rest_total_s(int64_t ends_at_ms, const LoggedSet& last) {

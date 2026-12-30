@@ -48,7 +48,9 @@ std::optional<RunningRest> find_running_rest(const history::TrainingState& state
   const routines::Routine* routine = session->routine_id ? state.find_routine(*session->routine_id) : nullptr;
   const int32_t rest_s = get_rest_s(state, routine, session->variant_index, last->exercise_id);
   // The session screen's end: the record's rest while it names this set (+1 MIN here or on the web), else the rest.
-  const int64_t ends_at_ms = session::get_rest_end_ms(session->rest, *last, rest_s);
+  // L3: legacy is read from the last set's own session (the running one: the set is its newest).
+  const int64_t ends_at_ms =
+      session::get_rest_end_ms(session->rest, state.find_rest_changes(last->id), *last, rest_s);
   if (ends_at_ms <= last->logged_at_ms) return std::nullopt;
   RunningRest rest{.set_id = last->id, .ends_at_ms = ends_at_ms};
 

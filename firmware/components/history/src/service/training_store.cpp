@@ -14,8 +14,21 @@ namespace {
 
 constexpr int64_t kMinuteMs = 60'000;
 
+// L2: by logged_at_ms, then id, on every device alike (a seq is only the writer's own).
 bool is_logged_before(const session::LoggedSet& a, const session::LoggedSet& b) {
-  return std::tie(a.logged_at_ms, a.seq) < std::tie(b.logged_at_ms, b.seq);
+  return std::tie(a.logged_at_ms, a.id) < std::tie(b.logged_at_ms, b.id);
+}
+
+// Over the version with its id, wherever it was (a newer version may name another set).
+bool put_rest_change(std::map<journal::RecordId, std::vector<session::RestChange>>& by_set,
+                     shared::Result<session::RestChange> change) {
+  if (!change) return false;
+  for (auto it = by_set.begin(); it != by_set.end();) {
+    std::erase_if(it->second, [&](const session::RestChange& kept) { return kept.id == change->id; });
+    it = it->second.empty() ? by_set.erase(it) : std::next(it);
+  }
+  by_set[change->set_id].push_back(std::move(*change));
+  return true;
 }
 
 // Puts a decoded value over the one with its id, or at the end.
@@ -68,6 +81,8 @@ bool can_decode(const journal::Record& record) {
       return session::decode_session(record).has_value();
     case journal::RecordKind::set:
       return session::decode_set(record).has_value();
+    case journal::RecordKind::rest_change:
+      return session::decode_rest_change(record).has_value();
     case journal::RecordKind::ha_settings:
     case journal::RecordKind::trigger:
       return true;
@@ -133,6 +148,8 @@ bool TrainingStore::apply_data(const journal::Record& record) {
       put_set(std::move(*set));
       return true;
     }
+    case journal::RecordKind::rest_change:
+      return put_rest_change(state_.rest_changes, session::decode_rest_change(record));
     case journal::RecordKind::ha_settings:
       return put_ha_settings(state_.ha_settings, record);
     case journal::RecordKind::trigger:

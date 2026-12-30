@@ -7,6 +7,7 @@
 
 #include <doctest/doctest.h>
 
+#include <algorithm>
 #include <memory>
 #include <optional>
 #include <string>
@@ -22,6 +23,7 @@
 #include "history_test_support.h"
 #include "journal/service/inline_journal_writer.h"
 #include "journal/service/journal.h"
+#include "live_fixture_support.h"
 #include "session/model/rest_timer.h"
 #include "session/model/session_record.h"
 
@@ -365,6 +367,17 @@ struct StoreRig {
   const session::LoggedSet& last() const { return store.get_state().sets.back(); }
 
   // The session as the web app wrote it: another writer's version of this device's record, pulled by sync.
+  // The web's +1 MIN as a rest change for the last set; `is_hidden`: a newer version that takes it back.
+  void pull_rest_change(int64_t changed_at_ms, bool is_hidden) {
+    const session::RestChange change{.id = test_support::make_id(77), .session_id = session().id, .set_id = last().id,
+                                     .add_ms = 60'000};
+    journal::Record record{.id = change.id, .kind = journal::RecordKind::rest_change, .changed_at_ms = changed_at_ms,
+                           .writer = make_writer('e'), .is_hidden = is_hidden,
+                           .data = session::encode_rest_change_data(change)};
+    record.kind_name = "rest_change";
+    store.store_pulled({record}, [](auto) {});
+    scheduler.run_due();
+  }
   void pull_rest(int64_t ends_at_ms) {
     session::Session changed = session();
     changed.rest = session::RestEnd{last().id, ends_at_ms};
@@ -404,15 +417,27 @@ TEST_CASE("rest_alarm_watch: a pulled rest end (the web's +1 MIN) moves the alar
   CHECK(rig.screen.alert_lengths.size() == 1);
 }
 
-TEST_CASE("rest_alarm_watch: a pulled rest end sooner than the alarm's wait moves it sooner") {
+// L3: a legacy rest end only lengthens; a rest change taken back (a newer hidden version) is how a rest gets shorter.
+TEST_CASE("rest_alarm_watch: a pulled rest change taken back moves the alarm sooner") {
   StoreRig rig;
   rig.advance(10'000);
-  rig.pull_rest(rig.now_ms + 5'000);  // the web app's rest, shortened by a newer version
-  rig.advance(4'999);
-  CHECK(rig.screen.alert_lengths.empty());
+  rig.pull_rest_change(rig.now_ms, false);  // the web app's +1 MIN
+  rig.advance(rig.first_end_ms - rig.now_ms);
+  CHECK(rig.screen.alert_lengths.empty());  // moved a minute on
+  rig.pull_rest_change(rig.now_ms, true);  // taken back: the end is the first one, already passed
   rig.advance(1);
   CHECK(rig.screen.alert_lengths.size() == 1);
-  rig.advance(rig.first_end_ms - rig.now_ms + 1);  // the rest's own end: not a second time
+  rig.advance(60'000);  // the minute it had: not a second time
+  CHECK(rig.screen.alert_lengths.size() == 1);
+}
+
+TEST_CASE("rest_alarm_watch: a pulled legacy rest end sooner than the rest is not read") {
+  StoreRig rig;
+  rig.advance(10'000);
+  rig.pull_rest(rig.now_ms + 5'000);  // an old web app's rest, shortened by a newer version
+  rig.advance(5'000);
+  CHECK(rig.screen.alert_lengths.empty());
+  rig.advance(rig.first_end_ms - rig.now_ms);
   CHECK(rig.screen.alert_lengths.size() == 1);
 }
 
@@ -431,4 +456,53 @@ TEST_CASE("rest_alarm_watch: +1 MIN on the board (the record's rest end) moves t
   CHECK(rig.screen.alert_lengths.empty());
   rig.advance(60'000);
   CHECK(rig.screen.alert_lengths.size() == 1);
+}
+
+// The shared live state fixture's end cases (L3), as the server and the web app run them: a session without a routine,
+// one exercise whose rest is the case's, the case's sets and rest changes; the end at the last shown set + 1 ms.
+TEST_CASE("rest_end.protocol_fixture_end_cases") {
+  using namespace live_fixture;
+  const cJSON* item = nullptr;
+  cJSON_ArrayForEach(item, get(get_fixture(), "end_cases")) {
+    CAPTURE(get_text(item, "name"));
+    World world;
+    const std::string e1 = hex("e", 1);
+    const std::string s1 = hex("5", 1);
+    world.store.apply(make_record(R"({"id":")" + e1 + R"(","kind":"exercise","changed_at_ms":1,"data":{"name":"Bench",)"
+                                  R"("primary":"chest","secondary":[],"equipment":"barbell","sets":3,"reps":10,"rest_s":)" +
+                                  std::to_string(get_ms(item, "rest_s")) + "}}"));
+    std::string legacy;
+    if (!is_null(item, "legacy")) legacy = R"(,"rest":)" + shared::to_json_text(*get(item, "legacy"));
+    world.store.apply(make_record(R"({"id":")" + s1 + R"(","kind":"session","changed_at_ms":1,"data":{"routine_id":null,)"
+                                  R"("variant":null,"started_at_ms":)" + std::to_string(kT0) +
+                                  R"(,"day":"2026-12-21")" + legacy + "}}"));
+    int64_t last_ms = 0;
+    const cJSON* set = nullptr;
+    cJSON_ArrayForEach(set, get(item, "sets")) {
+      const int64_t at = get_ms(set, "logged_at_ms");
+      const bool hidden = cJSON_IsTrue(get(set, "hidden"));
+      if (!hidden) last_ms = std::max(last_ms, at);
+      world.store.apply(make_record(R"({"id":")" + get_text(set, "id") + R"(","kind":"set","changed_at_ms":)" +
+                                    std::to_string(at) + R"(,"hidden":)" + (hidden ? "true" : "false") +
+                                    R"(,"data":{"session_id":")" + s1 + R"(","exercise_id":")" + e1 +
+                                    R"(","set_no":1,"weight_g":50000,"reps":10,"logged_at_ms":)" + std::to_string(at) +
+                                    "}}"));
+    }
+    const cJSON* change = nullptr;
+    cJSON_ArrayForEach(change, get(item, "changes")) {
+      world.store.apply(make_record(
+          R"({"id":")" + get_text(change, "id") + R"(","kind":"rest_change","changed_at_ms":)" +
+          std::to_string(get_ms(change, "changed_at_ms")) + R"(,"hidden":)" +
+          (cJSON_IsTrue(get(change, "hidden")) ? "true" : "false") + R"(,"data":{"session_id":")" +
+          get_text(change, "session_id") + R"(","set_id":")" + get_text(change, "set_id") + R"(","add_ms":)" +
+          std::to_string(get_ms(change, "add_ms")) + "}}"));
+    }
+    const auto rest = app::find_running_rest(world.finish(), last_ms + 1);
+    if (is_null(item, "end_ms")) {
+      CHECK_FALSE(rest.has_value());
+    } else {
+      REQUIRE(rest.has_value());
+      CHECK(rest->ends_at_ms == get_ms(item, "end_ms"));
+    }
+  }
 }

@@ -33,6 +33,19 @@ struct Session {
   bool operator==(const Session&) const = default;
 };
 
+// GLOSSARY "Rest change": one `+1 MIN` tap, insert-only. It counts for the rest after `set_id` only.
+struct RestChange {
+  journal::RecordId id;
+  journal::RecordId session_id;
+  journal::RecordId set_id;
+  int32_t add_ms = 0;
+  bool is_hidden = false;
+  int64_t changed_at_ms = 0;
+  std::string other_keys = "{}";
+
+  bool operator==(const RestChange&) const = default;
+};
+
 struct LoggedSet {
   journal::RecordId id;
   journal::RecordId session_id;

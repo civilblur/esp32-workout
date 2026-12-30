@@ -36,6 +36,7 @@ enum class RecordKind {
   set,
   ha_settings,
   trigger,
+  rest_change,
   other
 };
 

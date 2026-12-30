@@ -3,6 +3,7 @@
 // moves the end, which the session record carries to the web app and back.
 #include <cstdint>
 #include <optional>
+#include <span>
 
 #include "session/model/session.h"
 
@@ -17,9 +18,17 @@ struct RestView {
   int32_t permille = 0;  // elapsed; 1000 when over
 };
 
-// When the rest after `last`, the session's last counted set, ends: `rest`'s end when it names that set, else the
-// set's time plus its exercise's rest.
-int64_t get_rest_end_ms(const std::optional<RestEnd>& rest, const LoggedSet& last, int32_t rest_s);
+// The records rules' ranges (protocol/README.md): a rest of 0-600 s, a rest change of 1000-600000 ms. A pushed record is
+// never content-checked, so the end reads its numbers within them, as the server and the web app do.
+inline constexpr int32_t kMaxRestS = 600;
+inline constexpr int32_t kMinAddMs = 1'000;
+inline constexpr int32_t kMaxAddMs = 600'000;
+
+// L3 (GLOSSARY "Rest end"): when the rest after `last`, the newest counted set, ends: its time, plus its exercise's
+// rest, plus every shown rest change for it (`changes`: its set's, newest versions); the legacy `rest` of `last`'s own
+// session counts only above that and only while it names `last`.
+int64_t get_rest_end_ms(const std::optional<RestEnd>& legacy, std::span<const RestChange> changes,
+                        const LoggedSet& last, int32_t rest_s);
 
 // What `+1 MIN` writes: the current end and a step.
 RestEnd add_rest_step(const std::optional<RestEnd>& rest, const LoggedSet& last, int32_t rest_s);
