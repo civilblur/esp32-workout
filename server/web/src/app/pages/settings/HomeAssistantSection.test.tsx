@@ -23,6 +23,7 @@ import { pick } from '../../../../test/select';
 const refusal = (http: number, code: string, detail = '') => new ApiError(http, code, detail);
 const field = (name: string) => within(section()).getByLabelText(name);
 const button = (name: string) => within(section()).getByRole('button', { name });
+const alarmButton = (name: string) => within(alarmSection()).getByRole('button', { name });
 const optionRows = () =>
   screen.getAllByRole('option').map((row) => row.querySelector('[data-part="label"]')?.textContent ?? '');
 
@@ -43,7 +44,7 @@ test('connected: STATUS, URL, USER NAME, LOG OUT and the lists', async () => {
   expect(button(words.logOut)).toBeEnabled();
   expect(within(ha).getByText(words.updated('07:30'))).toBeInTheDocument();
   expect(picker(words.mediaPlayer)).toHaveTextContent('Living room speaker');
-  expect(picker(words.notifyAction)).toHaveTextContent('Phone');
+  expect(picker(words.mediaVolumeLevel)).toHaveTextContent(words.sameAsVolume);
   expect(picker(words.mediaPlayer)).toBeEnabled();
   expect(within(ha).queryByRole('form')).toBeNull();
 });
@@ -258,6 +259,7 @@ test('picking a media player and SAVE make one ha_settings write with the other 
           // An older record gains the media entities as null: the media player.
           media_control: null,
           media_volume: null,
+          media_volume_level: null,
           rest_alarm_speaker: null,
           rest_alarm_speakers: [],
         },
@@ -479,7 +481,7 @@ test('SEND TEST plays REST ALARM\'s sound (as edited) on the media player throug
   await act(async () => answer());
   // GLOSSARY "Stop test": it rings now.
   expect(within(alarmSection()).getByText(words.testPlaying('Living room speaker'))).toBeInTheDocument();
-  expect(button(words.stopTestLabel('Living room speaker'))).toHaveTextContent(words.stopTest);
+  expect(alarmButton(words.stopTestLabel('Living room speaker'))).toHaveTextContent(words.stopTest);
 });
 
 // Owner 2026-12-29: "Allow to also stop the send test while it is still running".
@@ -497,7 +499,7 @@ test('STOP TEST while the test sound rings stops it on every speaker; Stopped. a
   });
   await user.click(sendTest()!);
   const names = 'Bedroom speaker and Kitchen speaker';
-  const stop = button(words.stopTestLabel(names));
+  const stop = alarmButton(words.stopTestLabel(names));
   await user.click(stop);
   expect(restAlarmTestStop).toHaveBeenCalledWith({ entity_ids: ['media_player.kitchen', 'media_player.bedroom'] });
   await act(async () => stopped());
@@ -540,7 +542,7 @@ test('an edit while the test rings keeps STOP TEST for the speakers it plays on'
   await user.click(picker(words.alarmSpeakers));
   await user.click(screen.getAllByRole('option')[0]!);  // Same as media player
   await user.keyboard('{Escape}');
-  await user.click(button(words.stopTestLabel(names)));
+  await user.click(alarmButton(words.stopTestLabel(names)));
   expect(restAlarmTestStop).toHaveBeenCalledWith({ entity_ids: ['media_player.kitchen', 'media_player.bedroom'] });
 });
 
@@ -548,9 +550,9 @@ test('STOP TEST refused says why and stays while the sound may still ring', asyn
   const restAlarmTestStop = vi.fn(() => Promise.reject(refusal(503, 'ha_unreachable')));
   const { user } = await openHa({ ha: fakeHa({ restAlarmTestStop }) });
   await user.click(sendTest()!);
-  await user.click(button(words.stopTestLabel('Living room speaker')));
+  await user.click(alarmButton(words.stopTestLabel('Living room speaker')));
   expect(within(alarmSection()).getByRole('alert')).toHaveTextContent(words.cantReach);
-  expect(button(words.stopTestLabel('Living room speaker'))).toBeEnabled();
+  expect(alarmButton(words.stopTestLabel('Living room speaker'))).toBeEnabled();
 });
 
 test.each([

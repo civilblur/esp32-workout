@@ -89,7 +89,7 @@ const button = (name: string) => screen.getByRole('button', { name });
 const save = () => button(copy.save);
 const value = (name: string) => screen.getByRole('spinbutton', { name });
 const reads = (name: string) => value(name).getAttribute('aria-valuetext') ?? value(name).textContent;
-const alarm = () => screen.getByRole('combobox', { name: words.restAlarm });
+const alarm = () => screen.getByRole('combobox', { name: words.sound });
 const stop = () => screen.getByRole('combobox', { name: words.alarmStopsAfter });
 const written = (api: ApiClient) => vi.mocked(api.writeRecords).mock.calls.map(([writes]) => writes);
 
