@@ -34,6 +34,8 @@
   counts, UNDO and the prefill take a session with its twins (`SessionGroup`). `LocalStore.removePending` takes the
   reply's `Confirmed` change number and `confirmed()` reads it; `Outbox.confirmedChangeNo()` / `confirmedSeen()`;
   `Replica.getDbId()`.
+- The session page follows a later set logged on another device or tab: the selection moves to the shown live state's
+  next exercise; not on the first load, a reload, an UNDO, its own sets or while a layer holds the row.
 - `+1 MIN` writes one `rest_change` record (`{session_id, set_id, add_ms: 60000}`), never the session, so taps on two
   devices both count. The countdown redraws 15 ms after each turn of the second, as the board does.
 

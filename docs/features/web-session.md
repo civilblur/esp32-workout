@@ -19,6 +19,9 @@ pictures (plan 5b). Terms: GLOSSARY "Session page", "Running session", "Session 
   on top until a `live` message covers them. LOG SET joins the shown session when it is this routine's (its canonical
   session, L1, which may not be pulled yet), else this routine's running session, else starts one; done counts, UNDO
   and the prefill count the session's twins with it.
+- A later set logged elsewhere (the board, another browser, another tab of this one) moves the selection to the shown
+  next exercise (spec "Following what was done on another device"). The first load, a reload, an UNDO, this page's own
+  sets and a set that arrives while a layer holds the row move nothing; what was typed stays with its exercise.
 - The **session pill** shows on every page while a session runs: the side menu's first item on a wide page, the top
   bar's end below 900 px. A phone's top bar that also holds a back link or an action shows the short form "● B1"; it is
   read out in full. The phone's session page for the running session has no pill (its header names it).

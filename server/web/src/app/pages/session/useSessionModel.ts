@@ -109,6 +109,12 @@ export function useSessionModel(route: SessionRoute): SessionModel {
   const [busy, setBusy] = useState(false);
   const [held, setHeld] = useState(false);
   useEffect(() => () => clearTimeout(holdTimer.current), []);
+  /** The ids this page enqueued: its own sets keep its own rule. */
+  const enqueued = useRef(new Set<string>());
+  /** The shown last set as last seen; `undefined` until the first render with `ready`, which seeds it. */
+  const lastSeen = useRef<{ atMs: number; id: string } | null | undefined>(undefined);
+  /** A layer holds the selected row (`pin`): a set logged elsewhere does not move it meanwhile. */
+  const pinned = useRef(false);
 
   const record = (id: string | null) => snapshot.routines.find((r) => r.id === id);
   const visible = (id: string | null) => {
@@ -141,6 +147,30 @@ export function useSessionModel(route: SessionRoute): SessionModel {
   const rest: SessionRest | null =
     session && shown?.rest ? { setId: shown.rest.setId, endMs: shown.rest.endsAtMs, totalMs: shown.rest.totalMs } : null;
 
+  // Spec "Following what was done on another device": a later set logged elsewhere (the board, another browser, another
+  // tab) moves the selection to the shown next exercise. The first load, a reload, an undo and this page's own sets
+  // move nothing; what was typed stays with its exercise.
+  const shownLastId = shown?.lastSet.id ?? null;
+  const shownLastAtMs = shown?.lastSet.loggedAtMs ?? 0;
+  const shownNext = shown?.next?.exerciseId ?? null;
+  const followed = session !== null && shown?.id === session.sessionId;
+  useEffect(() => {
+    if (!ready) return;
+    const seen = lastSeen.current;
+    const last = shownLastId === null ? null : { atMs: shownLastAtMs, id: shownLastId };
+    if (seen === undefined) {
+      lastSeen.current = last;
+      return;
+    }
+    if (last === null || (seen !== null && (last.atMs < seen.atMs || (last.atMs === seen.atMs && last.id <= seen.id)))) {
+      return;
+    }
+    lastSeen.current = last;
+    if (enqueued.current.has(last.id) || !followed || shownNext === null || pinned.current) return;
+    setTappedId(shownNext);
+    setKeptByUndo(false);
+  }, [ready, shownLastId, shownLastAtMs, shownNext, followed]);
+
   const type = (change: Partial<SessionForm>) => {
     if (!row || !form) return;
     setTyped((all) => new Map(all).set(row.exercise.id, { ...form, ...change }));
@@ -148,6 +178,7 @@ export function useSessionModel(route: SessionRoute): SessionModel {
 
   // A write the store refuses shows nothing as logged and keeps the form as it was; the console says why.
   const write = (writes: NewPendingWrite[], then: () => void = () => {}) => {
+    for (const each of writes) enqueued.current.add(each.id);
     writing.current = true;
     setBusy(true);
     outbox
@@ -246,7 +277,11 @@ export function useSessionModel(route: SessionRoute): SessionModel {
     },
     pin: () => {
       setTappedId(row?.exercise.id ?? null);
-      return () => setTappedId(tappedId);
+      pinned.current = true;
+      return () => {
+        pinned.current = false;
+        setTappedId(tappedId);
+      };
     },
     setWeight: (weightG) => type({ weightG }),
     setReps: (reps) => type({ reps }),

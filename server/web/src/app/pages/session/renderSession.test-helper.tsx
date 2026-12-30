@@ -101,7 +101,7 @@ export async function open({
   });
   const replica = new Replica(api, { store });
   await replica.load().catch(() => {});
-  render(
+  const view = render(
     <SbProvider>
       <AppServicesProvider api={api} now={() => Date.now()}>
         <ReplicaProvider replica={replica}>
@@ -112,7 +112,7 @@ export async function open({
     </SbProvider>,
   );
   await act(async () => {});
-  return { replica, user: userEvent.setup({ advanceTimers: vi.advanceTimersByTime }) };
+  return { replica, unmount: view.unmount, user: userEvent.setup({ advanceTimers: vi.advanceTimersByTime }) };
 }
 
 export const words = copy.session;
