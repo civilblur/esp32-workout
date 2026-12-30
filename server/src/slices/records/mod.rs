@@ -14,10 +14,12 @@ pub use model::data_depth;
 
 use crate::clock::Clock;
 use crate::protocol::{
-    ChangesResponse, Invalid, PulledRecord, PushRequest, PushResponse, WebWrite, WebWriteRequest,
-    WebWriteResponse,
+    ChangesResponse, Invalid, PulledRecord, PushRequest, PushResponse, Record, WebWrite,
+    WebWriteRequest, WebWriteResponse,
 };
-use crate::slices::db::{self, Credential, Locked, Reader, Store, StoreError};
+use crate::slices::db::{
+    self, Change, Credential, Locked, LoggedChange, Owner, Reader, Store, StoreError,
+};
 use std::sync::Arc;
 use tokio::sync::watch;
 
@@ -119,7 +121,11 @@ impl Records {
             }));
         }
         let db_id = db::db_id_in(&conn)?;
-        let out = store::apply_batch(&mut conn, req, now)?;
+        let by = format!("device-writer:{}", req.writer);
+        let out = conn.write(now, |tx| {
+            let (out, stored) = store::apply_batch(tx, req, now)?;
+            Ok::<_, StoreError>((out, versions_change(stored, by)))
+        })?;
         self.tell_changes(&conn);
         Ok(PushResponse {
             acked_seq: out.acked_seq,
@@ -163,55 +169,52 @@ impl Records {
     {
         let now = self.clock.now_ms();
         let mut conn = self.db.lock();
-        let tx = store::begin(&mut conn)?;
-        // The credential first: the body or a hash may have taken a while since the extractor looked.
-        if !who.is_live(&Reader::new(&tx), now)? {
-            return Err(WriteError::Unauthorized);
-        }
-        let writes = plan(&RecordsView {
-            r: Reader::new(&tx),
-        })
-        .map_err(WriteError::Refused)?;
-        if check_shape {
-            // A plan with nothing to write (a repeated call, say) is answered, not refused: nothing is stored or told.
-            if writes.is_empty() {
-                let db_id = db::db_id_in(&tx)?;
-                return Ok(WebWriteResponse {
-                    records: Vec::new(),
-                    db_id,
-                });
+        let by = who.id_scope();
+        let records = conn.write(now, |tx| {
+            // The credential first: the body or a hash may have taken a while since the extractor looked.
+            if !who.is_live(&Reader::new(tx), now)? {
+                return Err(WriteError::Unauthorized);
             }
-            model::validate_web(&writes).map_err(WriteError::Invalid)?;
-        }
-        // The content rules (web and MCP writes, never a push: spec Q6), against the stored version of each record,
-        // after every shape check and before the store's own checks (stale, kind, logged record).
-        for (index, w) in writes.iter().enumerate() {
-            let stored = store::get(&tx, &w.id)?.filter(|s| s.record.kind == w.kind);
-            model::check_content(&w.kind, &w.data, stored.as_ref().map(|s| &s.record.data))
-                .map_err(|f| {
-                    WriteError::Invalid(Invalid {
-                        status: 422,
-                        code: f.code,
-                        index: Some(index),
-                        detail: f.detail,
-                        field: Some(f.field),
-                    })
-                })?;
-        }
-        let writer = db::server_writer_in(&tx)?;
-        let db_id = db::db_id_in(&tx)?;
-        // Dropping `tx` on any refusal rolls back.
-        let records = match store::apply_web_writes(&tx, &writes, &writer, now)? {
-            store::WebWriteOutcome::Stored(records) => records,
-            store::WebWriteOutcome::Stale { index } => return Err(WriteError::Stale { index }),
-            store::WebWriteOutcome::KindMismatch { index } => {
-                return Err(WriteError::KindMismatch { index });
+            let writes = plan(&RecordsView { r: Reader::new(tx) }).map_err(WriteError::Refused)?;
+            if check_shape {
+                // A plan with nothing to write (a repeated call, say) is answered, not refused: nothing is stored or
+                // told.
+                if writes.is_empty() {
+                    return Ok((Vec::new(), Vec::new()));
+                }
+                model::validate_web(&writes).map_err(WriteError::Invalid)?;
             }
-            store::WebWriteOutcome::LoggedRecord { index } => {
-                return Err(WriteError::LoggedRecord { index });
+            // The content rules (web and MCP writes, never a push: spec Q6), against the stored version of each
+            // record, after every shape check and before the store's own checks (stale, kind, logged record).
+            for (index, w) in writes.iter().enumerate() {
+                let stored = store::get(tx, &w.id)?.filter(|s| s.record.kind == w.kind);
+                model::check_content(&w.kind, &w.data, stored.as_ref().map(|s| &s.record.data))
+                    .map_err(|f| {
+                        WriteError::Invalid(Invalid {
+                            status: 422,
+                            code: f.code,
+                            index: Some(index),
+                            detail: f.detail,
+                            field: Some(f.field),
+                        })
+                    })?;
             }
-        };
-        store::commit(tx)?;
+            let writer = db::server_writer_in(tx)?;
+            // Returning an error drops the transaction, which rolls back.
+            match store::apply_web_writes(tx, &writes, &writer, now)? {
+                store::WebWriteOutcome::Stored(records, versions) => {
+                    Ok((records, versions_change(versions, by)))
+                }
+                store::WebWriteOutcome::Stale { index } => Err(WriteError::Stale { index }),
+                store::WebWriteOutcome::KindMismatch { index } => {
+                    Err(WriteError::KindMismatch { index })
+                }
+                store::WebWriteOutcome::LoggedRecord { index } => {
+                    Err(WriteError::LoggedRecord { index })
+                }
+            }
+        })?;
+        let db_id = db::db_id_in(&conn)?;
         self.tell_changes(&conn);
         Ok(WebWriteResponse { records, db_id })
     }
@@ -223,9 +226,40 @@ impl Records {
     pub fn apply_seed(&self) -> Result<usize, StoreError> {
         let now = self.clock.now_ms();
         let mut conn = self.db.lock();
-        let (stored, _) = store::apply_records(&mut conn, &seed::seed_records(), now)?;
+        let stored = conn.write(now, |tx| {
+            let (stored, _) = store::apply_records_in(tx, &seed::seed_records(), now)?;
+            let n = stored.len();
+            Ok::<_, StoreError>((n, versions_change(stored, "seed".into())))
+        })?;
         self.tell_changes(&conn);
         Ok(stored)
+    }
+
+    /// Replays a `records/versions` change log entry (a restore): its versions by the conflict rule alone, as a push
+    /// (no credential, no content rules), `only_kinds` (when given) keeping just those kinds. Returns how many were
+    /// applied.
+    // Called by the restore slice (plan 1 Task 10); the allow goes then.
+    #[allow(dead_code)]
+    pub(in crate::slices) fn replay(
+        &self,
+        e: &LoggedChange,
+        only_kinds: Option<&[&str]>,
+    ) -> Result<usize, StoreError> {
+        let versions: Vec<Record> = serde_json::from_value(e.body["records"].clone())
+            .map_err(|err| StoreError::Internal(format!("change log entry {}: {err}", e.n)))?;
+        let versions: Vec<Record> = versions
+            .into_iter()
+            .filter(|r| only_kinds.is_none_or(|kinds| kinds.contains(&r.kind.as_str())))
+            .collect();
+        let now = self.clock.now_ms();
+        let mut conn = self.db.lock();
+        let mut applied = 0;
+        conn.replay(e.n, |tx| {
+            applied = store::apply_records_in(tx, &versions, now)?.0.len();
+            Ok::<_, StoreError>(())
+        })?;
+        self.tell_changes(&conn);
+        Ok(applied)
     }
 
     /// A pull page (R14) with the database id, under one lock.
@@ -293,6 +327,19 @@ impl Records {
     }
 }
 
+/// The change log entry for the versions a write stored (none when it stored nothing).
+fn versions_change(stored: Vec<Record>, by: String) -> Vec<Change> {
+    if stored.is_empty() {
+        return Vec::new();
+    }
+    vec![Change {
+        owner: Owner::Records,
+        kind: "versions",
+        by,
+        body: serde_json::json!({ "records": stored }),
+    }]
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -342,6 +389,144 @@ mod tests {
             data,
             base_change_no: base,
         }
+    }
+
+    /// Records on a file store with a change log (query_only enforced), and its log folder.
+    fn logged_records(name: &str) -> (Records, std::path::PathBuf) {
+        let dir = std::env::temp_dir().join(format!(
+            "workoutd-records-{name}-{}-{}",
+            std::process::id(),
+            crate::ids::random_hex(4)
+        ));
+        std::fs::create_dir_all(&dir).unwrap();
+        let db = Arc::new(
+            Store::open_enforcing_with_new_log(&dir.join("workout.db"), &dir.join("changes"), T0)
+                .unwrap(),
+        );
+        (
+            Records::new(db, Arc::new(FixedClock::new(T0))).unwrap(),
+            dir,
+        )
+    }
+
+    fn logged(r: &Records) -> Vec<crate::slices::db::LoggedChange> {
+        let dir = r.db.lock().log_dir().unwrap();
+        crate::slices::db::change_log::read_dir_entries(&dir).unwrap()
+    }
+
+    fn versions_of(e: &crate::slices::db::LoggedChange) -> Vec<Record> {
+        serde_json::from_value(e.body["records"].clone()).unwrap()
+    }
+
+    #[test]
+    fn a_push_logs_the_versions_it_stored() {
+        let (r, _dir) = logged_records("push");
+        r.push(&pushed("exercise", 1, 1, json!({"name": "Row"})))
+            .unwrap();
+        let mut batch = pushed("exercise", 2, 3, json!({"name": "Press"}));
+        let mut older = pushed("exercise", 1, 2, json!({"name": "Old"}))
+            .records
+            .remove(0);
+        older.changed_at_ms = T0 - 1;
+        batch.records.insert(0, older);
+        let out = r.push(&batch).unwrap();
+        assert_eq!((out.stored, out.kept), (1, 1));
+        let e = logged(&r);
+        assert_eq!(e.len(), 3, "started and two pushes");
+        assert_eq!(e[2].kind, "versions");
+        assert_eq!(e[2].by, format!("device-writer:{W_A}"));
+        let v = versions_of(&e[2]);
+        assert_eq!(v.len(), 1);
+        assert_eq!(v[0].id, id(2));
+        assert_eq!(v[0].seq, Some(3));
+    }
+
+    #[test]
+    fn a_repeated_push_logs_nothing() {
+        let (r, _dir) = logged_records("repeat");
+        let req = pushed("set", 1, 1, json!({"weight_g": 1, "reps": 1}));
+        r.push(&req).unwrap();
+        let before = logged(&r).len();
+        assert_eq!(r.push(&req).unwrap().stored, 0);
+        assert_eq!(logged(&r).len(), before);
+    }
+
+    #[test]
+    fn the_first_repeated_push_on_a_new_database_is_not_an_unlogged_write() {
+        // A restored copy holds no db_id: it is made at open, so a push that stores nothing writes no row.
+        let (r, dir) = logged_records("firstpush");
+        let req = pushed("set", 1, 1, json!({"weight_g": 1, "reps": 1}));
+        r.push(&req).unwrap();
+        let copy = crate::slices::db::backup::backup_once(&r.db, &dir.join("backup"), "2026-12-30")
+            .unwrap();
+        let restored = Records::new(
+            Arc::new(Store::open_enforcing_with_new_log(&copy, &dir.join("changes2"), T0).unwrap()),
+            Arc::new(FixedClock::new(T0)),
+        )
+        .unwrap();
+        assert_eq!(restored.push(&req).unwrap().stored, 0);
+    }
+
+    #[test]
+    fn a_web_write_logs_its_server_version() {
+        let (r, _dir) = logged_records("web");
+        let req = WebWriteRequest {
+            records: vec![web("exercise", 1, 0, json!({"name": "Row"}))],
+        };
+        let out = r.write_web(&req, &live()).unwrap();
+        let e = logged(&r);
+        let v = versions_of(e.last().unwrap());
+        assert_eq!(e.last().unwrap().by, "test:1");
+        assert_eq!(v.len(), 1);
+        assert_eq!(v[0].writer, r.db.server_writer().unwrap());
+        assert_eq!(v[0].changed_at_ms, out.records[0].record.changed_at_ms);
+    }
+
+    #[test]
+    fn replay_of_an_entry_stores_the_same_version() {
+        let (r, _dir) = logged_records("replay");
+        let req = WebWriteRequest {
+            records: vec![web("exercise", 1, 0, json!({"name": "Row"}))],
+        };
+        r.write_web(&req, &live()).unwrap();
+        let entry = logged(&r).pop().unwrap();
+        let fresh = records();
+        assert_eq!(fresh.replay(&entry, None).unwrap(), 1);
+        let (a, b) = (
+            r.get(&id(1)).unwrap().unwrap(),
+            fresh.get(&id(1)).unwrap().unwrap(),
+        );
+        assert_eq!(a.record, b.record);
+    }
+
+    #[test]
+    fn replay_twice_is_a_tie() {
+        let (r, _dir) = logged_records("tie");
+        r.push(&pushed("set", 1, 1, json!({"weight_g": 1, "reps": 1})))
+            .unwrap();
+        let entry = logged(&r).pop().unwrap();
+        let fresh = records();
+        assert_eq!(fresh.replay(&entry, None).unwrap(), 1);
+        let n = fresh.max_change_no().unwrap();
+        assert_eq!(fresh.replay(&entry, None).unwrap(), 0);
+        assert_eq!(fresh.max_change_no().unwrap(), n);
+    }
+
+    #[test]
+    fn replay_with_only_kinds_skips_the_others() {
+        let (r, _dir) = logged_records("kinds");
+        let req = WebWriteRequest {
+            records: vec![
+                web("exercise", 1, 0, json!({"name": "Row"})),
+                web("session", 2, 0, json!({"day": "2026-12-30"})),
+            ],
+        };
+        r.write_web(&req, &live()).unwrap();
+        let entry = logged(&r).pop().unwrap();
+        let fresh = records();
+        assert_eq!(fresh.replay(&entry, Some(&["set", "session"])).unwrap(), 1);
+        assert!(fresh.get(&id(1)).unwrap().is_none());
+        assert!(fresh.get(&id(2)).unwrap().is_some());
     }
 
     #[test]
