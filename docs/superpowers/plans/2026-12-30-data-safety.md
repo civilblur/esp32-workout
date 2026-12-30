@@ -153,7 +153,12 @@ crate, no new dependency; `Connection::authorizer`, `Connection::total_changes`)
   `a_clock_step_back_stays_in_the_newest_file` (`now_ms` a day earlier than the last entry → same file,
   `at_ms` = the last one's);
   `a_new_day_starts_a_new_file_and_fsyncs_the_folder`; `files_are_0600_and_folders_0700`;
-  `replay_sets_n_and_appends_nothing`.
+  `replay_sets_n_and_appends_nothing`;
+  `a_disk_full_append_leaves_no_partial_line` (an append that fails part way, then the next write: every line parses,
+  the void covers the lost numbers);
+  `a_cached_records_update_is_refused_in_bookkeeping` (an `UPDATE records …` prepared cached in `write`, reused in
+  `bookkeeping` → `SQLITE_AUTH`); `query_only_is_back_on_after_a_failed_write` (a closure that errors, and one that
+  panics under `catch_unwind` → a plain `execute` afterwards is `SQLITE_READONLY`).
   In `db/mod.rs`: `the_store_runs_with_synchronous_full` (`PRAGMA synchronous` = 2 after `open`, `open_for_server`);
   `db_id_and_writer_are_made_at_open` (both rows present right after `open`; reading them changes no row).
   In `tests/store_open.rs`: `a_version_3_database_opens_as_4_with_a_copy_before`; `a_newer_database_is_refused`
@@ -163,9 +168,13 @@ crate, no new dependency; `Connection::authorizer`, `Connection::total_changes`)
 - [ ] **Step 3: Implement.** Append: serialize all lines, one `write_all`, `sync_data`; `sync_all` on the folder when
   the file or folder was created. The guard compares `total_changes()` before and after the closure. Authorizer:
   allow every read; `Insert`/`Delete` only on `BOOKKEEPING_TABLES`; `Update` on a `BOOKKEEPING_TABLES` table or a
-  `(table, column)` in `BOOKKEEPING_COLUMNS`; deny other writes. Existing writers that use `lock()` directly fail at
-  runtime from here on; this task moves none of them, so their tests run in Tasks 4–6 (their `--lib` and `--test`
-  files are not run here).
+  `(table, column)` in `BOOKKEEPING_COLUMNS`; deny other writes. Before every append, cut the file back to its last `\n`; note the
+  length; on an append error `set_len(old)` and `sync_data` (best effort). The authorizer is installed on entry to
+  `bookkeeping` and removed on exit; `query_only` comes back through a drop guard. Enforcement of `query_only` sits
+  behind `pub(in crate::slices) const ENFORCE_QUERY_ONLY: bool = false;` (re-review R4): with it false the store stays
+  writable outside the helpers, so the writers that still use `lock()` directly keep working until Tasks 4–6 move
+  them; the guard tests build their store through `Store::enforcing_for_tests()` (a `#[cfg(test)]` constructor that
+  turns it on).
 - [ ] **Step 4: Run** `--lib slices::db`, `--test store_open`, `--no-run`, clippy, fmt; `git diff --exit-code
   Cargo.lock` → PASS.
 - [ ] **Step 5: Commit** `feat(server): database version 4, write-ahead change log writes, query_only and the authorizer`.
@@ -182,8 +191,8 @@ crate, no new dependency; `Connection::authorizer`, `Connection::total_changes`)
 **Interfaces:**
 - Produces: `pub fn Store::open_for_server(path: &Path, backup_dir: &Path, changes_dir: &Path, day: &str) -> Result<Store, StoreError>`;
   `pub fn Store::open_for_restore(path: &Path, changes_dir: &Path, server_writer: &str) -> Result<Store, StoreError>`
-  (migrations without a copy; `synchronous = OFF`; sets `meta.server_writer` when absent; attaches the current log
-  without the start check);
+  (migrations without a copy; `synchronous = OFF` set after `init`; sets `meta.server_writer` when absent; attaches
+  the given log without the start check);
   `pub struct Place { pub log_id: String, pub n: i64 }`;
   `pub fn place_of_copy(copy: &Path, reader: &LogReader) -> Result<Option<Place>, StoreError>` (its row, or `n` 0 when
   the log's `started.covers_copy` is this file's name);
@@ -218,7 +227,8 @@ crate, no new dependency; `Connection::authorizer`, `Connection::total_changes`)
 - Produces: `push`, `write_web`, `edit`, `apply_seed` unchanged in signature, each through `Locked::write` with one
   `Change { owner: Records, kind: "versions", by, body: {"records": [the stored versions]} }` when anything was stored
   (`by`: `device-writer:<writer>` for a push, `who.id_scope()` for web and MCP, `seed`);
-  `pub(in crate::slices) fn Records::replay(&self, e: &LoggedChange) -> Result<(), StoreError>`;
+  `pub(in crate::slices) fn Records::replay(&self, e: &LoggedChange, only_kinds: Option<&[&str]>) -> Result<usize, StoreError>`
+  (returns how many versions it applied; `None` = all);
   `store::{apply_batch, apply_records_in, apply_web_writes}` take `&WriteTx` and return the stored `Record`s.
 
 - [ ] **Step 1: Write the failing tests:** `a_push_logs_the_versions_it_stored` (a push of 2 where 1 loses → one entry
@@ -278,9 +288,10 @@ crate, no new dependency; `Connection::authorizer`, `Connection::total_changes`)
   `the_same_ha_options_log_nothing`; `changed_ha_options_log_the_body`; `replay_of_ha_options_stores_the_body`.
 - [ ] **Step 2: Run** `--lib slices::pictures`, `--lib slices::home_assistant` → FAIL.
 - [ ] **Step 3: Implement.**
-- [ ] **Step 4: Run** both `--lib` filters, `--test pictures`, `--test ha_api`, `--test backup`, `--no-run`, clippy,
-  fmt → PASS.
-- [ ] **Step 5: Commit** `feat(server): pictures and HA options commit through the change log`.
+- [ ] **Step 3b: Turn `query_only` on:** `ENFORCE_QUERY_ONLY = true` (re-review R4), now that every writer has moved.
+- [ ] **Step 4: Run** both `--lib` filters, `--lib slices`, `--test pictures`, `--test ha_api`, `--test backup`,
+  `--test sync_api`, `--test web_records`, `--test accounts`, `--test mcp_tools`, `--no-run`, clippy, fmt → PASS.
+- [ ] **Step 5: Commit** `feat(server): pictures and HA options commit through the change log; query_only on`.
 
 ### Task 7: Boundary rules 9–12
 
@@ -393,16 +404,21 @@ crate, no new dependency; `Connection::authorizer`, `Connection::total_changes`)
   `model::plan(entries: &[LoggedChange], mode: Mode, covered: bool, server_writer: &str) -> ReplayPlan`
   (pure; `apply: Vec<i64>`, `skipped_server_edits: usize`).
 - `run` follows the spec's "Restore" steps 1–6 in order; `NoReplay` and an uncovered copy start a new log
-  (`started.reason = "partial restore"`) on the build; the uncovered case revokes every MCP token.
+  (`started.reason = "partial restore"`) on the build and leave `workout-after-restore-<stamp>.db`; the uncovered case
+  revokes every MCP token. Records' replay takes a kind filter: `Records::replay(&self, e: &LoggedChange, only_kinds:
+  Option<&[&str]>)`, `Some(&["set", "session"])` for server-written entries under `NoReplay`.
 
 - [ ] **Step 1: Write the failing tests.** `model.rs`: `plan_default_replays_everything_after_the_copy`;
   `plan_no_replay_skips_only_server_written_records` (device records, pictures, accounts, devices, tokens, HA options
-  kept); `plan_uncovered_replays_nothing`. `mod.rs`: `a_running_server_is_refused`;
+  kept); `no_replay_keeps_web_and_mcp_sets` (server-written `set` and `session` versions replayed, a server-written
+  `exercise` edit not; re-review R1); `plan_uncovered_replays_nothing`. `mod.rs`: `a_running_server_is_refused`;
   `an_uncovered_copy_needs_no_replay`; `restore_after_a_crash_does_not_replay_the_uncommitted_tail` (append an entry
   above the live `n` by hand, no start → restore → that entry not applied, a `void` for it in the log);
   `an_unreadable_live_database_replays_the_tail_and_says_so`; `a_failed_entry_stops_the_swap` (a corrupt body for one
   entry → `BeforeSwap` listing it; live sha256 unchanged; no `workout.db.restore` left); `accept_partial_swaps_and_lists_it`;
   `a_failure_before_the_swap_changes_nothing` (the data folder made read-only after the safety copy);
+  `no_replay_makes_an_after_restore_copy_covered_by_the_new_log` (re-review R5);
+  `an_unreadable_live_database_names_the_log_it_replayed` (re-review R6);
   `a_copy_without_a_writer_gets_the_logs` (a copy with its `server_writer` row deleted → after the restore
   `server_writer` equals the log's `started.server_writer`); `no_replay_starts_a_new_log`;
   `uncovered_no_replay_revokes_every_mcp_token`; `the_safety_copy_restores_back`.

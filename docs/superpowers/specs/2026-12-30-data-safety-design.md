@@ -66,7 +66,8 @@ to a remote place already); a local tool is enough; plain HTTP is the normal cas
 - G2. A restore never deletes anything: the live database becomes a safety copy inside the volume; a live database
   that cannot be read is kept as its raw files.
 - G3. "Never lose a logged set" (REQUIREMENTS P1, Y3) holds through a restore: no swap happens while an entry failed
-  to replay (unless the owner says `--accept-partial`); plan 2's partial modes bring a dropped set back hidden.
+  to replay (unless the owner says `--accept-partial`); `--no-replay` still replays every `set` and `session` version
+  (re-review R1); plan 2's partial modes bring a dropped set back hidden.
 - G4. One owner writes the change log, through one entry point; a committed change of an owner is in the log or the
   write fails; enforced at runtime (D9), by the compiler and by the boundary test ("Enforcement").
 - G5. One command in Docker and with the plain binary; refuses under a running server; needs nothing on the host but
@@ -134,9 +135,13 @@ All changes that matter go through one helper of the db slice, `Locked::write(no
 3. If the closure changed rows (`Connection::total_changes()` moved) and returned no change: roll back and fail with
    `StoreError::Internal("unlogged write")`.
 4. If there are changes and the store has a log: give each the next `n`, append the lines, `fsync` the file (and its
-   folder when the file is new). On any error: roll back, mark those numbers used, set the pending `void` for them, and
-   fail (`StoreError::Io`). The database never gets ahead of the log.
-5. Set `change_log_state.n` to the last `n` in the same transaction; commit; `query_only` back on.
+   folder when the file is new). Before every append (the `void` included) the file is cut back to its last `\n` if it
+   does not end with one, and its length is noted; on any append error the file is cut back to that length and
+   `fsync`ed (best effort), so a disk-full append never leaves half a line in the middle of the log (re-review R2).
+   Then: roll back, mark those numbers used, set the pending `void` for them, and fail (`StoreError::Io`). The database
+   never gets ahead of the log.
+5. Set `change_log_state.n` to the last `n` in the same transaction; commit. `query_only` comes back on through a
+   guard on every exit path, a panic included (re-review R3).
 6. A failed commit sets the pending `void` for those entries and tries to append it at once; if that fails it stays
    pending, and **every logged write fails until it is written** (step 1). A write that cannot be logged is refused
    anyway, so this adds no new risk, and no later commit can hide an uncommitted entry behind a higher `n`.
@@ -150,6 +155,9 @@ and appends nothing.
 (rusqlite's `hooks` feature, a feature of the crate already vendored, no new dependency) that allows `INSERT`,
 `UPDATE` and `DELETE` only on `BOOKKEEPING_TABLES` and `UPDATE` only of a column in `BOOKKEEPING_COLUMNS`; anything
 else is `SQLITE_AUTH`. These are exactly the backup digest's lists, so "not logged" and "not counted" stay one list.
+SQLite checks an authorizer when a statement is prepared, and installing one expires every prepared statement, so the
+authorizer is installed on entry to `bookkeeping` and removed on exit (never left in place behind a flag): a statement
+cached in `write` and reused in `bookkeeping` is prepared again under it (re-review R3).
 
 `db_id` and `server_writer` are made when a database is opened (`Store::init`, and the restore build), never lazily:
 `db_id_in` and `server_writer_in` only read. Otherwise the first write on a fresh or restored database would change a
@@ -227,14 +235,20 @@ user (in Docker: `docker compose run --rm --no-deps workoutd --restore …`, uid
    skip, listed with its size, removed with `--remove-copy`. When the live database cannot be read, its files
    (`workout.db`, `-wal`, `-shm`, `-journal`) are copied as they are into `backup/damaged-<stamp>/`, the whole tail of
    the log is replayed (it favours keeping a set, P1) and the summary says "the live database could not be read: every
-   change after the copy was replayed, also any that may not have been committed".
+   change after the copy was replayed, also any that may not have been committed". The log replayed is then the one
+   the copy's place names, or, when the copy has none or that folder is missing, the folder whose `started` entry is the
+   newest; the summary says which (re-review R6).
 3. **Build the restored database beside the live one**: copy the chosen copy to `<data>/workout.db.restore` (0600) and
    open it with `Store::open_for_restore` (migrations run, no copy before them: the chosen copy is that; `db_id` made;
    `server_writer` set from the log's `started` entry when the copy has none; `synchronous = OFF`, since it is a
    scratch file; the current log attached without the start check). Build the owners on it and replay (next section).
-   Then set `change_log_state` to the log's last entry, end every web login, apply the security fallback when
-   uncovered, append `log/restored`, run `PRAGMA quick_check`, checkpoint, close, `fsync` the file once. The live
-   database stays closed during this step: one store at a time appends.
+   `synchronous = OFF` is set after `init` (which sets `FULL`); the pin test on `FULL` covers `open` and
+   `open_for_server` only (re-review, M8's conditions). Then set `change_log_state` to the log's last entry, end every
+   web login, apply the security fallback when uncovered, append `log/restored`, run `PRAGMA quick_check`. When the
+   restore starts a new log (`--no-replay`, an uncovered copy), the build is then copied as a backup to
+   `backup/workout-after-restore-<stamp>.db` (never pruned, like the safety copy): it carries its place in the new log,
+   so the new log has a covered copy before the next day's backup (re-review R5). Checkpoint, close, `fsync` the file
+   once. The live database stays closed during this step: one store at a time appends.
 4. **Stop on any failure** before the swap: an entry that cannot be replayed, `quick_check`, a disk error. Exit 2,
    nothing changed: the `.restore` files are removed, the entries step 3 appended are voided (pending void as in
    "Writing"; the next start would void them too), and every failed entry is printed with its `n`, owner and error.
@@ -250,8 +264,8 @@ user (in Docker: `docker compose run --rm --no-deps workoutd --restore …`, uid
 
 The reader's entries of the current log with `n` above the copy's place, in order, `void` ranges left out (plan 2 also
 leaves out dropped ranges). Each entry goes to its owner's replay entry point (`owner` field), which writes it through
-`Locked::replay(n, closure)`: `query_only` off, the same unlogged-write guard, `change_log_state.n = n`, nothing
-appended (the entry is already in the log). On the build file each commit costs no `fsync` (`synchronous = OFF`), so a
+`Locked::replay(n, closure)`: `query_only` off and no unlogged-write guard (its rows are those of an entry already
+logged; re-review R7), `change_log_state.n = n`, nothing appended. On the build file each commit costs no `fsync` (`synchronous = OFF`), so a
 week of a few thousand entries replays in seconds on an SD card.
 
 **Modes in plan 1:**
@@ -259,9 +273,9 @@ week of a few thousand entries replays in seconds on an SD card.
 | Mode | What is replayed | Log afterwards |
 | --- | --- | --- |
 | default (a covered copy) | every entry | the same log goes on |
-| `--no-replay` | device record versions, pictures, accounts, devices, MCP tokens and HA options when the log covers the copy; nothing when it does not. Record versions written by the server are not replayed | a new log (`started` with `reason: "partial restore"`): older copies then restore only as they were, so no later replay mixes the skipped versions back in |
+| `--no-replay` | when the log covers the copy: device record versions, pictures, accounts, devices, MCP tokens, HA options, and the server-written versions of kind `set` and `session` (re-review R1: a logged set is never lost; a wipe that hid sets stays recoverable with SHOW); nothing when it does not. The other server-written record versions (exercises, routines, settings, rotation …) are not replayed | a new log (`started` with `reason: "partial restore"`, `covers_copy` the after-restore copy): older copies then restore only as they were, so no later replay mixes the skipped versions back in |
 
-A `--no-replay` restore of a covered copy prints "<k> web and MCP changes since the copy were not brought back; the
+A `--no-replay` restore of a covered copy prints "<k> web and MCP edits since the copy were not brought back; the
 board and open browsers may still show some of them" (plan 2's reassert closes that).
 
 **Security without a covering log** (`--no-replay` on an uncovered copy): every MCP token is revoked (each one logged),
@@ -447,3 +461,16 @@ corrected to point here.
 | M14 | Tasks 2 and 8 too big | Fixed: plan 1 splits Task 2 into Tasks 2 (version 4, `write`, guard, append) and 3 (start check, reader, coverage), and Task 8 into Tasks 9 (`db::files`) and 10 (`restore`); findings I1–I4 in plan 1's Review Focus |
 | M15 | Left out: remote copy needs `changes/`; image rollback order; safety copy sizes | Fixed: README items in plan 1 Task 13; sizes and `--remove-copy` in `--list-backups` ("Listing and removing"), plan 1 Tasks 9, 11 |
 | Ruling | The design depends on `synchronous = FULL` | D8; pinned by `db::tests::the_store_runs_with_synchronous_full` (plan 1 Task 2) |
+
+## Re-review (2026-12-30, `127ddcb4`) and what was done
+
+| # | Finding | Done |
+| --- | --- | --- |
+| R1 | `--no-replay` drops web and MCP sets | Fixed (option a): `--no-replay` still replays the server-written `set` and `session` versions ("Replay" modes, G3). Plan 1 Task 10, test `no_replay_keeps_web_and_mcp_sets` |
+| R2 | A failed append can leave half a line mid-log | Fixed: cut back to the last `\n` before every append, cut back to the noted length after a failed one ("Writing" step 4). Plan 1 Task 2, test `a_disk_full_append_leaves_no_partial_line` |
+| R3 | Authorizer and `query_only` handling | Fixed: authorizer installed and removed per `bookkeeping` call; `query_only` restored by a guard on every exit ("Writing"). Plan 1 Task 2, tests `a_cached_records_update_is_refused_in_bookkeeping`, `query_only_is_back_on_after_a_failed_write` |
+| R4 | Tasks 2–6 leave the server red | Fixed: `query_only` enforcement sits behind `db::ENFORCE_QUERY_ONLY` (false until Task 6, which turns it on once the last writer moved); the guard tests turn it on for their own store |
+| R5 | No covered copy of a new log for up to a day | Fixed: `workout-after-restore-<stamp>.db` made from the build ("Restore" step 3). It carries its own place in the new log, so it is covered without `covers_copy`; the new log's `started.covers_copy` names it as well, for `--list-backups` |
+| R6 | Which log with an unreadable live database | Fixed: the copy's log, else the folder whose `started` is newest; printed ("Restore" step 2) |
+| R7 | `Locked::replay` wording | Fixed: no guard in `replay` ("Replay") |
+| M8 conditions | `OFF` after `init`; the `FULL` pin on `open`/`open_for_server` only | Written in "Restore" step 3; plan 1 Tasks 2, 3 |
