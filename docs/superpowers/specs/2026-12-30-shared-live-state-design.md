@@ -224,11 +224,21 @@ Part cases pin each rule; **whole-state cases pin how they compose**, which is w
   `next` (the newest change number it scanned) and `db_id` together, so the state is always stamped with the change
   number of exactly the records it was decided from (review I2). A page with another `db_id` (a restore, the
   data-safety replay) drops the index and loads again from 0.
+- **Decide only after a whole read.** Nothing is decided or published while a page says `more`: the task pages until
+  `more` is false and only then decides, so a record changed between two page reads comes back in a later page with
+  its newest version and the stamp (the last page's `next`) is the database's newest change number at that last lock.
+  A burst of more than 500 changes is published once, stamped at its end.
+- **Nothing before the first load.** The task publishes only once its first full load has ended; until then a stream
+  sends no `live` message (a device shows its own decision), never a placeholder `session: null`.
+- **The index replaces versions.** `apply` puts a record's newest version over the old one: a set hidden, or changed by
+  a board push, moves or leaves the ordered set index and the per-session counts. The counted flags (GLOSSARY
+  "Counted") are kept inside the index and updated by `apply`, not rebuilt over every set at each decide.
 - **Decide** runs on the index, outside the database lock, so it never holds up a push or a web write. Budget: ≤ 5 ms
   per decide on a seeded 3-year history (about 20 000 sets, 1 000 sessions), checked by a timing test.
 - **Publish on every new change number**, even when no field moved, so `live.change_no` always reaches the newest
   number and a device waiting for its write's number is never left waiting (review I2). Also at the running session's
-  `ends_at_ms` (L7): the sleep is worked out from `clock.now_ms()` and set again at every decision.
+  `ends_at_ms` (L7), and at the earliest ignored future set's `logged_at_ms − 60 s` (L1's guard: that set becomes a
+  candidate without any write); each sleep is worked out from `clock.now_ms()` and set again at every decision.
 - The counted rule is one function shared by `stats` and `live_session`: moved out of `stats` into a pure module
   `server/src/rules/counted.rs` (no table; the boundary test allows it).
 - Each decided state is serialised once (an `Arc<str>`), not per stream.
@@ -247,8 +257,15 @@ Part cases pin each rule; **whole-state cases pin how they compose**, which is w
 
 Each device holds the last `live` message, its **confirmed change number** (board: the push reply's `change_no`; web:
 the newest `change_no` of its write replies, kept in the shared IndexedDB store together with `removePending`, so
-every tab of one browser reads the same number) and its own **pending writes** (unconfirmed, or confirmed with a number
-above the last `live` message's).
+every tab of one browser reads the same number) and its **pending writes**, the writes the last `live` message may not
+include yet:
+
+- board: its unacknowledged own records, plus the records of each acknowledged push whose reply `change_no` is above
+  the last `live` `change_no` (tracked per push as its sequence range and reply `change_no`, dropped once a `live`
+  message reaches that number);
+- web: the shared outbox's pending writes, plus the replica's records whose `change_no` is above the last `live`
+  `change_no` (a write leaves the outbox when confirmed, before the `live` message that covers it arrives; records of
+  other devices in that set are harmless, they are a prediction too).
 
 - **Online** (the stream is open and a `live` message from the same `db_id` has come): show the `live` state with the
   device's pending writes applied on top (the prediction):
@@ -257,7 +274,11 @@ above the last `live` message's).
     (its rest changes: the pending ones naming it; counts: the device's records plus that set); a pending set that
     starts another routine's session: `session` worked out for it;
   - a pending variant write: `variant`, and `next` again;
-  - a pending undo of the shown `last_set`: the device's own decision over its records with the undo applied.
+  - a pending set earlier than `last_set`, or a pending hide of a set that is not `last_set` (the board's undo hides
+    the selected exercise's last set): the group's counts change, so `next` (its `set_no`, or the next exercise) is
+    worked out again with that set added or removed;
+  - a pending undo of the shown `last_set`: the device's own decision over its records with the undo applied. This is
+    the one exception to "never the own records while online", and it lasts only until the undo is confirmed.
   Once the `live` message's `change_no` reaches the confirmed number and nothing is pending, this is just the `live`
   state. A device never falls back to its own records while online, because they may lag the `live` message (the pull
   lands up to ~0.6 s later).

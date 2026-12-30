@@ -178,7 +178,7 @@ impl LiveIndex { pub fn apply(&mut self, records: &[PulledRecord]); pub fn decid
 impl LiveSession {
     pub fn new(records: Arc<Records>, clock: Arc<dyn Clock>) -> Arc<LiveSession>;
     pub fn start(self: &Arc<Self>);
-    pub fn subscribe(&self) -> watch::Receiver<Arc<Published>>;
+    pub fn subscribe(&self) -> watch::Receiver<Option<Arc<Published>>>;   // None until the first full load
 }
 ```
 
@@ -192,13 +192,21 @@ impl LiveSession {
   - `the_end_is_published_without_a_write`: with tokio's paused time and a fake `Clock` that advances with it, past
     `ends_at_ms` → `session` None; a later set re-arms the sleep.
   - `the_text_is_at_most_1_kib_with_eight_twins`.
+  - `a_burst_of_more_than_500_changes_publishes_once_stamped_at_the_end` (nothing decided while a page says `more`).
+  - `a_newer_version_of_a_set_replaces_the_old_one_in_the_index`: hidden, and data changed by a push; the ordered
+    index, the per-session counts and the counted flags follow.
+  - `nothing_is_published_before_the_first_load` (the receiver holds `None`).
+  - `a_future_set_becomes_a_candidate_at_its_time_without_a_write`: a set 2 min ahead is ignored, and taken at
+    `logged_at_ms − 60 s` with paused time.
   - `decide_timing_on_three_years` (`#[ignore]`, run explicitly): a seeded history of 3 years (about 20 000 sets,
     1 000 sessions, 300 rest changes), then one new set: `apply` + `decide` ≤ 5 ms (median of 20 runs).
 - [ ] **Step 2: Run, expect FAIL:** `cd server && cargo test live_session`
 - [ ] **Step 3: Implement.** The task: on start and on each `records.subscribe_changes()` tick, page
-  `changes(cursor, 500)` until `more` is false, apply to the index, decide outside any lock, publish with the last
-  page's `next` and `db_id`; a page with another `db_id` clears the index and starts from 0. The L7 sleep is
-  `ends_at_ms − clock.now_ms()`, set again after every decision.
+  `changes(cursor, 500)` until `more` is false, applying each page to the index; only then decide (outside any lock)
+  and publish with the last page's `next` and `db_id`; a page with another `db_id` clears the index and starts from 0.
+  `apply` replaces versions and keeps the counted flags and per-session counts in the index (no rebuild over all sets
+  per decide). The sleep is the earlier of `ends_at_ms` (L7) and the earliest ignored future set's
+  `logged_at_ms − 60 s`, from `clock.now_ms()`, set again after every decision.
 - [ ] **Step 4: Run, expect PASS:** `cd server && cargo test live_session && cargo test --test slice_boundaries`, then
   `cargo test --release live_session::tests::decide_timing_on_three_years -- --ignored`.
 - [ ] **Step 5: Commit** `feat(server): the live_session projection decides the live state on every change`
@@ -212,6 +220,7 @@ impl LiveSession {
 - Test: `server/tests/stream.rs`, `server/tests/sync_api.rs`, `server/tests/protocol_fixtures.rs`
 
 - [ ] **Step 1: Failing tests:** `stream_with_live_gets_the_state_at_open_and_on_a_set` (web and device streams);
+  `no_live_message_before_the_first_load`;
   `stream_with_live_gets_every_change_number` (Review Focus 4); `stream_without_live_gets_no_live_message`;
   `live_messages_are_at_least_200_ms_apart_and_the_latest`; `the_first_live_after_a_quiet_spell_goes_at_once`;
   `push_reply_carries_the_newest_change_no`; the push-response fixture parses with it.
@@ -405,14 +414,19 @@ class ShownLiveState {        // main loop only
 }
 ```
 
-  Pending own writes: the store's own records not yet acknowledged, plus acknowledged ones while the last `live`
-  `change_no` is below the confirmed number. The prediction follows the spec's four cases.
+  Pending own writes: the store's own records not yet acknowledged, plus the records of each acknowledged push whose
+  reply `change_no` is above the last `live` `change_no`, tracked per push as (sequence range, reply `change_no`) and
+  dropped once a `live` message reaches that number. The prediction follows the spec's cases ("Devices"), the two
+  count changes included.
 
 - [ ] **Step 1: Failing tests**
   - `"shown live state: online, the live state"`; `"… offline, its own decision"`; `"… a live message of another
     database is ignored"`.
   - `"shown live state: a pending +1 MIN adds to the live rest"`; `"… a pending own set replaces last set, rest and
     next"`; `"… plain live once confirmed and caught up"`.
+  - `"shown live state: an acknowledged push above the live number stays pending until a live message reaches it"`.
+  - `"shown live state: a pending undo of a set that is not the last set lowers next's set_no"`; `"… a pending own set
+    earlier than the last set raises it"`.
   - `"session: +1 MIN right after a live message, before its pull, names the live set and does not flash back"`
     (Review Focus 2).
   - `"shown live state: an offline board's newer set moves the server's rest; with an older set the board snaps to the
@@ -520,14 +534,18 @@ export function sessionToJoin(live: LiveState['session'], runningOfRoutine: stri
 **Interfaces:**
 - Consumes: Task 13.
 - Produces: `export function useShownLiveState(): { session: LiveState['session']; online: boolean }` — online (stream
-  open, a `live` message of the replica's `db_id`): the `live` state with the shared outbox's pending writes on top;
+  open, a `live` message of the replica's `db_id`): the `live` state with, on top, the shared outbox's pending writes
+  and the replica's records whose `change_no` is above the last `live` `change_no` (confirmed writes the `live`
+  message does not cover yet; spec "Devices", the two count changes included);
   offline: `liveStateOf(snapshot, serverNow())`. `outbox.confirmedChangeNo(): Promise<number>` and a subscription.
 
 - [ ] **Step 1: Failing tests:** `the stream asks for live and parses a live message`; `the confirmed change number is
   shared by two tabs` (two outbox instances on one fake IndexedDB: one sends the other's write, both read the number);
   `shown state: the live state online, the page's own offline`; `a live message of another db_id is ignored`;
   `LOG SET right after a live message, before its pull, shows the new set's rest without flashing back` (Review
-  Focus 2); `a set of the live session's routine joins the canonical session; another routine starts its own` (Review
+  Focus 2); `two taps within 200 ms (LOG SET, then +1 MIN) never flash back` (the second write confirmed before the
+  `live` message that covers it); `a pending undo of a set that is not the last set lowers next's set_no`; `a pending
+  set earlier than the last set raises it`; `a set of the live session's routine joins the canonical session; another routine starts its own` (Review
   Focus 1); `the countdown follows a live message from the board without a pull`; `the pill ends at endsAt by server
   time`.
 - [ ] **Step 2: Run, expect FAIL:** `cd server/web && TZ=Europe/Stockholm npx vitest run src/model/outbox.test.ts src/model/ReplicaProvider.test.tsx src/app/pages/session/SessionPage.test.tsx`
