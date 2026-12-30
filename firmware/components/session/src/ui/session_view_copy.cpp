@@ -62,7 +62,7 @@ SessionView make_session_view(const SessionModelInput& input) {
   }
   form.weight_label = get_word(CopyId::weight);
   form.weight = exercises::to_kg_text(input.weight_g);
-  form.unit = get_word(CopyId::unit_kg);
+  form.unit = {};  // the unit is in the label, WEIGHT (KG) (owner 2026-12-29, as the web)
   form.reps_label = get_word(CopyId::reps);
   form.reps = std::to_string(input.reps);
   form.can_less_weight = input.weight_g > 0;

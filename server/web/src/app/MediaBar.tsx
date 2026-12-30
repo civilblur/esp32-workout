@@ -37,7 +37,10 @@ export interface MediaBarPlace {
   desktop: boolean;
   /** A session runs. */
   running: boolean;
-  /** The running session's own page is shown (not another routine's, not started). */
+  /**
+   * The session page is shown: a routine open, started or not (owner 2026-12-29: "display when you're inside a routine
+   * like how you already show it even before a logged set on the board version").
+   */
   onSessionPage: boolean;
   /** A media player is chosen. */
   hasPlayer: boolean;
@@ -47,13 +50,14 @@ export interface MediaBarPlace {
 
 /**
  * Where the bar shows (owner 2026-12-27, rulings R6 and R19; RESPONSIVE.md "Media bar"): a phone only on the session
- * page in a workout, with a media player chosen (it takes the tab bar's place, the only way between pages elsewhere);
- * a tablet while a session runs; a desktop always. Tablet and desktop: never while nothing is stored.
+ * page, with a media player chosen (it takes the tab bar's place, the only way between pages elsewhere); a tablet while
+ * a session runs and on the session page; a desktop always. The session page counts as soon as a routine is open,
+ * before its first set too, as the board (owner 2026-12-29). Tablet and desktop: never while nothing is stored.
  */
 export function mediaBarShown({ width, desktop, running, onSessionPage, hasPlayer, stored }: MediaBarPlace): boolean {
-  if (width === 'phone') return running && onSessionPage && hasPlayer;
+  if (width === 'phone') return onSessionPage && hasPlayer;
   if (!stored) return false;
-  return (width === 'wide' && desktop) || running;
+  return (width === 'wide' && desktop) || running || onSessionPage;
 }
 
 interface Said extends SbMediaBarStatus {

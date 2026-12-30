@@ -237,7 +237,10 @@ pub fn check_content(kind: &str, data: &Value, stored: Option<&Value>) -> Result
         None => false,
         Some(v) => stored.and_then(|s| s.get(key)) != Some(v),
     };
-    // Every string at any depth under a changed key: no control character, but `\n` in a multi-line text.
+    // Every string at any depth under a changed key: no control character, but `\n` in a multi-line text; in an
+    // exercise or a routine (the texts people type) no invisible character either. Other kinds carry names from Home
+    // Assistant, which are not ours to refuse.
+    let invisible = matches!(kind, "exercise" | "routine");
     for (key, value) in map {
         if !changed(key) {
             continue;
@@ -246,7 +249,7 @@ pub fn check_content(kind: &str, data: &Value, stored: Option<&Value>) -> Result
             (kind, key.as_str()),
             ("exercise", "how" | "note") | ("routine", "note")
         );
-        if has_control(value, lines) {
+        if has_control(value, lines, invisible) {
             return Err(bad_text(key));
         }
     }
@@ -258,18 +261,39 @@ pub fn check_content(kind: &str, data: &Value, stored: Option<&Value>) -> Result
     }
 }
 
-/// A control character in any string of `v` (keys of objects too); `\n` is allowed when `lines`.
-fn has_control(v: &Value, lines: bool) -> bool {
-    let text = |s: &str| s.chars().any(|c| c.is_control() && !(lines && c == '\n'));
+/// Invisible characters that reorder or hide text on the board and the web: zero-width space, the bidi marks,
+/// embeddings, overrides and isolates, the line and paragraph separators, and the byte order mark. U+200C and U+200D
+/// (zero-width non-joiner and joiner) stay: emoji sequences and some scripts need them. The web drops the same set
+/// before it sends (`server/web/src/model/text.ts`).
+pub fn is_invisible(c: char) -> bool {
+    matches!(c, '\u{200B}' | '\u{200E}' | '\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2066}'..='\u{2069}'
+        | '\u{2028}' | '\u{2029}' | '\u{FEFF}')
+}
+
+/// A control character in any string of `v` (keys of objects too), or an invisible one when `invisible`; `\n` is
+/// allowed when `lines`.
+fn has_control(v: &Value, lines: bool, invisible: bool) -> bool {
+    let text = |s: &str| {
+        s.chars()
+            .any(|c| (c.is_control() && !(lines && c == '\n')) || (invisible && is_invisible(c)))
+    };
     match v {
         Value::String(s) => text(s),
-        Value::Array(a) => a.iter().any(|x| has_control(x, lines)),
-        Value::Object(m) => m.iter().any(|(k, x)| text(k) || has_control(x, lines)),
+        Value::Array(a) => a.iter().any(|x| has_control(x, lines, invisible)),
+        Value::Object(m) => m
+            .iter()
+            .any(|(k, x)| text(k) || has_control(x, lines, invisible)),
         _ => false,
     }
 }
 
 type Map = serde_json::Map<String, Value>;
+
+/// A name: 1-40 bytes with no white space at either end (the web trims a name before it sends it).
+fn is_name(v: &Value) -> bool {
+    v.as_str()
+        .is_some_and(|s| !s.is_empty() && s.trim() == s && s.len() <= NAME_BYTES)
+}
 
 fn is_text(v: &Value, min: usize, max_bytes: usize) -> bool {
     v.as_str()
@@ -293,7 +317,11 @@ fn check_exercise(m: &Map, changed: &dyn Fn(&str) -> bool) -> Result<(), Content
         Some(v) if changed(key) && !ok(v) => Err(bad_value(key, what)),
         _ => Ok(()),
     };
-    rule("name", &|v| is_text(v, 1, NAME_BYTES), "text of 1-40 bytes")?;
+    rule(
+        "name",
+        &is_name,
+        "text of 1-40 bytes, no space at either end",
+    )?;
     rule(
         "short",
         &|v| v.is_null() || v.as_str().is_some_and(|s| s.chars().count() <= SHORT_CHARS),
@@ -389,7 +417,11 @@ fn check_routine(m: &Map, changed: &dyn Fn(&str) -> bool) -> Result<(), ContentF
         Some(v) if changed(key) && !ok(v) => Err(bad_value(key, what)),
         _ => Ok(()),
     };
-    rule("name", &|v| is_text(v, 1, NAME_BYTES), "text of 1-40 bytes")?;
+    rule(
+        "name",
+        &is_name,
+        "text of 1-40 bytes, no space at either end",
+    )?;
     rule(
         "short",
         &|v| v.is_null() || v.as_str().is_some_and(|s| s.chars().count() <= SHORT_CHARS),
@@ -530,6 +562,49 @@ mod tests {
             check_content("trigger", &json!({"label": "Gym light"}), None),
             Ok(())
         );
+    }
+
+    #[test]
+    fn invisible_characters_are_bad_text_in_exercises_and_routines() {
+        for c in [
+            '\u{200B}', '\u{200E}', '\u{200F}', '\u{202A}', '\u{202E}', '\u{2066}', '\u{2069}',
+            '\u{2028}', '\u{2029}', '\u{FEFF}',
+        ] {
+            let e = with(exercise(), "note", json!(format!("seat{c}4")));
+            assert_eq!(
+                fault("exercise", &e, None),
+                ("bad_text", "note".into()),
+                "{c:?}"
+            );
+            let r = with(routine(), "name", json!(format!("Routine{c}A")));
+            assert_eq!(
+                fault("routine", &r, None),
+                ("bad_text", "name".into()),
+                "{c:?}"
+            );
+        }
+        // The joiners stay: an emoji sequence and some scripts need them.
+        let e = with(
+            exercise(),
+            "note",
+            json!("with \u{1F468}\u{200D}\u{1F467} and \u{200C}"),
+        );
+        assert_eq!(check_content("exercise", &e, None), Ok(()));
+        // Other kinds carry Home Assistant's names: not refused there.
+        let t = json!({"label": "Gym\u{200B}light", "entity_id": "light.gym"});
+        assert_eq!(check_content("trigger", &t, None), Ok(()));
+    }
+
+    #[test]
+    fn a_name_has_no_space_at_either_end() {
+        for bad in ["", " ", "   ", " Bench", "Bench ", "\u{00A0}Bench"] {
+            let e = with(exercise(), "name", json!(bad));
+            assert_eq!(fault("exercise", &e, None), value("name"), "{bad:?}");
+            let r = with(routine(), "name", json!(bad));
+            assert_eq!(fault("routine", &r, None), value("name"), "{bad:?}");
+        }
+        let e = with(exercise(), "name", json!("Bench press 2"));
+        assert_eq!(check_content("exercise", &e, None), Ok(()));
     }
 
     #[test]

@@ -54,6 +54,12 @@ struct PickerSpec {
   // A line under the header that says what the choice is for (NotifyPicker.dc.html); it stays while the rows scroll.
   // Empty: none.
   std::string intro = {};
+  // Several can be ticked (the Alarm speakers, DESIGN-LANGUAGE "Several of a list"): a checkbox on each row, a tap
+  // ticks or unticks it and the layer stays open; the pinned row unticks all. At most max_ticked (0: no limit): then
+  // the rows not ticked are dim and take no tick, and full_line stands under the pinned row.
+  bool is_multi = false;
+  size_t max_ticked = 0;
+  std::string full_line = {};
 };
 
 using EntityOptionsCallback = std::function<void(shared::Result<std::vector<EntityOption>>)>;

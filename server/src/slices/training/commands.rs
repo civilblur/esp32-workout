@@ -29,9 +29,11 @@ fn used(id: &str, stored: &PulledRecord) -> Fail {
     )
 }
 
-/// Within the retry window of the stored record.
-fn in_window(stored: &PulledRecord, now_ms: i64) -> bool {
-    now_ms - stored.record.changed_at_ms <= RETRY_WINDOW_MS
+/// A retry of the call that made `stored`: within the window counted from when it was made (`made_at_ms`; a record
+/// that keeps no such time gives its stored version's), and not hidden since (a hidden record answers
+/// `request_id_used`, not `repeated` for something no longer shown).
+fn in_window(stored: &PulledRecord, made_at_ms: i64, now_ms: i64) -> bool {
+    !stored.record.hidden && now_ms - made_at_ms <= RETRY_WINDOW_MS
 }
 
 fn new_record(id: &str, kind: &str, data: Value) -> WebWrite {
@@ -101,18 +103,35 @@ pub(super) fn plan_log_set(
     let new_session_id = created_id("log_set/session", scope, &cmd.request_id);
     if let Some(stored) = view.get(&set_id)? {
         let d = &stored.record.data;
+        let session_id = text(d, "session_id").unwrap_or("").to_string();
+        // The call's routine, variant and day against the session the set went into: a variant counts only when this
+        // call started that session (one joined ignores it), a day only when given.
+        let session = view
+            .get(&session_id)?
+            .filter(|s| s.record.kind == "session")
+            .map(|s| model::parse_session(&s));
+        let started = session_id == new_session_id;
+        let same_session = session.as_ref().is_some_and(|s| {
+            s.routine_id == cmd.routine_id
+                && (!started || s.variant == cmd.routine_id.as_ref().and(cmd.variant))
+                && cmd
+                    .day
+                    .as_ref()
+                    .is_none_or(|day| s.day.as_ref() == Some(day))
+        });
         let same = stored.record.kind == "set"
+            && same_session
             && text(d, "exercise_id") == Some(cmd.exercise_id.as_str())
             && int(d, "weight_g") == Some(cmd.weight_g)
             && int(d, "reps") == Some(cmd.reps);
-        if !same || !in_window(&stored, now_ms) {
+        let made_at = int(d, "logged_at_ms").unwrap_or(stored.record.changed_at_ms);
+        if !same || !in_window(&stored, made_at, now_ms) {
             return Err(used(&set_id, &stored));
         }
-        let session_id = text(d, "session_id").unwrap_or("").to_string();
         return Ok(Planned {
             writes: Vec::new(),
             answer: Logged {
-                started_session: session_id == new_session_id,
+                started_session: started,
                 session_id,
                 set_id,
                 set_no: int(d, "set_no").unwrap_or(1),
@@ -250,7 +269,7 @@ pub(super) fn plan_correct_set(
             && text(d, "corrects") == Some(cmd.set_id.as_str())
             && int(d, "weight_g") == Some(cmd.weight_g)
             && int(d, "reps") == Some(cmd.reps);
-        if !same || !in_window(&stored, now_ms) {
+        if !same || !in_window(&stored, stored.record.changed_at_ms, now_ms) {
             return Err(used(&new_id, &stored));
         }
         return Ok(Planned {
@@ -418,7 +437,7 @@ fn plan_save(
                     && given
                         .keys()
                         .all(|k| stored.record.data.get(k) == data.get(k));
-                if !same || !in_window(&stored, now_ms) {
+                if !same || !in_window(&stored, stored.record.changed_at_ms, now_ms) {
                     return Err(used(&id, &stored));
                 }
                 return Ok(Planned {
@@ -455,7 +474,8 @@ fn exercise_fields(cmd: &ExerciseEdit) -> Map<String, Value> {
             m.insert(key.to_string(), v);
         }
     };
-    put("name", cmd.name.as_ref().map(|v| json!(v)));
+    // Trimmed as the web trims a name; an empty one is the records owner's bad_value.
+    put("name", cmd.name.as_ref().map(|v| json!(v.trim())));
     put("short", cmd.short.as_ref().map(|v| json!(v)));
     put("primary", cmd.primary.as_ref().map(|v| json!(v)));
     put("secondary", cmd.secondary.as_ref().map(|v| json!(v)));
@@ -559,7 +579,7 @@ fn routine_fields(
 ) -> Result<Map<String, Value>, Fail> {
     let mut m = Map::new();
     if let Some(v) = &cmd.name {
-        m.insert("name".into(), json!(v));
+        m.insert("name".into(), json!(v.trim()));
     }
     if let Some(v) = &cmd.short {
         m.insert("short".into(), json!(v));

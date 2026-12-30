@@ -64,7 +64,7 @@ COPY(ha_two_factor_hint, "From your authenticator app", "From your authenticator
 COPY(ha_verify, "Verify", "Verify", "Verify")
 COPY(ha_log_out, "Log out", "Log out", "Log out")
 COPY(ha_log_out_confirm, "Log out of Home Assistant?", "Log out of Home Assistant?", "Log out of Home Assistant?")
-COPY(ha_log_out_detail, "Music, trigger buttons and light follow stop until you log in again. Your choices are kept.", "Music, trigger buttons and light follow stop until you log in again. Your choices are kept.", "Music, trigger buttons and light follow stop until you log in again. Your choices are kept.")
+COPY(ha_log_out_detail, "Music, trigger buttons and relative brightness stop until you log in again. Your choices are kept.", "Music, trigger buttons and relative brightness stop until you log in again. Your choices are kept.", "Music, trigger buttons and relative brightness stop until you log in again. Your choices are kept.")
 COPY(ha_connected, "Connected", "Connected", "Connected")
 COPY(ha_connecting, "Connecting", "Connecting", "Connecting")
 COPY(ha_unreachable, "Unreachable", "Unreachable", "Unreachable")
@@ -108,7 +108,11 @@ COPY(ha_media_player, "Media player", "Media player", "Media player")
 // ha_same_as_player is what each of them reads while empty (a Media player chosen) and their pickers' first item.
 COPY(ha_media_control, "Playback control", "Playback control", "Playback control")
 COPY(ha_media_volume, "Volume control", "Volume control", "Volume control")
-COPY(ha_alarm_speaker, "Alarm speaker", "Alarm speaker", "Alarm speaker")
+// The Volume level (GLOSSARY "Volume level"): the Media group's row and its picker's title; empty it reads
+// ha_same_as_volume, also its picker's first item.
+COPY(ha_media_volume_level, "Volume level", "Volume level", "Volume level")
+COPY(ha_same_as_volume, "Same as volume control", "Same as volume control", "Same as volume control")
+COPY(ha_alarm_speaker, "Alarm speakers", "Alarm speakers", "Alarm speakers")
 COPY(ha_same_as_player, "Same as media player", "Same as media player", "Same as media player")
 // The pinned row's second line with no Media player (its first line then picker_none).
 COPY(ha_no_player_set, "None set", "None set", "None set")
@@ -223,10 +227,10 @@ COPY(group_hamstrings, "Hamstrings", "Hamstrings", "Hamstrings")
 COPY(group_glutes, "Glutes", "Glutes", "Glutes")
 COPY(group_calves, "Calves", "Calves", "Calves")
 COPY(group_traps, "Traps", "Traps", "Traps")
-// The session screen.
+// The session screen. weight: the unit in the label (WEIGHT (KG), owner 2026-12-29), on the session screen and a handle.
 COPY(set_of, "Set {0} of {1}", "Set {0} of {1}", "Set {0} of {1}")
 COPY(set_extra, "Set {0}", "Set {0}", "Set {0}")
-COPY(weight, "Weight", "Weight", "Weight")
+COPY(weight, "Weight (kg)", "Weight (kg)", "Weight (kg)")
 COPY(reps, "Reps", "Reps", "Reps")
 COPY(unit_kg, "kg", "kg", "kg")
 COPY(log_set, "Log set {0}", "Log set {0}", "Log set {0}")
@@ -249,8 +253,9 @@ COPY(steps_count, "{0} steps", "{0} steps", "{0} steps")
 COPY(steps_one, "1 step", "1 step", "1 step")
 COPY(steps_none, "None", "None", "None")
 COPY(dumbbell_load, "Dumbbell load", "Dumbbell load", "Dumbbell load")
-COPY(entered, "Entered", "Entered", "Entered")
-COPY(loaded, "Loaded", "Loaded", "Loaded")
+// The dumbbell layer: the unit in the label, the numbers alone (as the web, UX review 2026-12-29).
+COPY(entered, "Entered (kg)", "Entered (kg)", "Entered (kg)")
+COPY(loaded, "Loaded (kg)", "Loaded (kg)", "Loaded (kg)")
 COPY(each_side, "Each side {0} kg: {1}", "Each side {0} kg: {1}", "Each side {0} kg: {1}")
 COPY(each_side_bare, "Each side {0} kg", "Each side {0} kg", "Each side {0} kg")
 COPY(handle, "Handle", "Handle", "Handle")
@@ -266,8 +271,30 @@ COPY(handle_weight, "Handle {0} kg", "Handle {0} kg", "Handle {0} kg")
 COPY(other_detail, "{0} kg · {1} each side", "{0} kg · {1} each side", "{0} kg · {1} each side")
 COPY(other_detail_bare, "{0} kg · handle only", "{0} kg · handle only", "{0} kg · handle only")
 COPY(no_handle, "Add your handles and weight plates in Settings", "Add your handles and weight plates in Settings", "Add your handles and weight plates in Settings")
-// SETTINGS and About.
+// SETTINGS and About. The tab's own list (GLOSSARY "Settings group", Settings.dc.html): its sections (training,
+// settings_device, connections, system) and the rows that open a group (SettingsGroup.dc.html) with their values:
+// Reminders ({0} the weekly target: days_a_week, day_a_week), Rest alarm and Equipment (value_pair: {0} and {1} the
+// two values; rings_for), Screen (value_pair: the brightness, off_after the screen timeout), Media (the media
+// player's name). The Screen group's sections: settings_level (not Brightness: a header never repeats a row's words,
+// esp32-music-display's rule), settings_screen_off, settings_look; the Media group's:
+// settings_player, volume, triggers (Trigger buttons).
 COPY(settings_training, "Training", "Training", "Training")
+COPY(settings_device, "Device", "Device", "Device")
+COPY(settings_reminders, "Reminders", "Reminders", "Reminders")
+COPY(settings_rest_alarm, "Rest alarm", "Rest alarm", "Rest alarm")
+COPY(settings_media, "Media", "Media", "Media")
+COPY(settings_level, "Level", "Level", "Level")
+COPY(settings_screen_off, "Screen off", "Screen off", "Screen off")
+COPY(settings_look, "Look", "Look", "Look")
+COPY(settings_player, "Player", "Player", "Player")
+COPY(on_home_assistant, "On Home Assistant", "On Home Assistant", "On Home Assistant")
+COPY(days_a_week, "{0} days a week", "{0} days a week", "{0} days a week")
+COPY(day_a_week, "1 day a week", "1 day a week", "1 day a week")
+COPY(value_pair, "{0} · {1}", "{0} · {1}", "{0} · {1}")
+// The summaries' words for a bare number (UX review 2026-12-29): {0} Alarm stops after's value, the screen timeout's.
+COPY(rings_for, "Rings {0}", "Rings {0}", "Rings {0}")
+COPY(off_after, "Off after {0}", "Off after {0}", "Off after {0}")
+COPY(always_on, "Always on", "Always on", "Always on")
 COPY(weekly_target, "Weekly target", "Weekly target", "Weekly target")
 COPY(remind_after, "Remind after", "Remind after", "Remind after")
 COPY(unit_days, "{0} days", "{0} days", "{0} days")
@@ -312,14 +339,16 @@ COPY(sleep_to, "To", "To", "To")
 COPY(sleep_tap_note, "A tap lights the screen for 30 s.", "A tap lights the screen for 30 s.", "A tap lights the screen for 30 s.")
 COPY(sleep_waits_for_clock, "The schedule starts once the clock is set.", "The schedule starts once the clock is set.", "The schedule starts once the clock is set.")
 COPY(sleep_same_times, "Off from and to are the same, so the screen stays on.", "Off from and to are the same, so the screen stays on.", "Off from and to are the same, so the screen stays on.")
-// Light follow (GLOSSARY "Light follow", "Light follow readout"; LightFollow.dc.html, ScreenBrightness.dc.html):
-// the Brightness page's row and its value, the light follow page's rows, the readout's two labels, the DAY / NIGHT
-// line, the chart's MAX ({0}: the reference max) and the lines under the row or in the panel. follow_stays_at's {0}
-// is the brightness. The Brightness page's label while light follow is on is screen_ceiling.
-COPY(light_follow, "Light follow", "Light follow", "Light follow")
-COPY(follows_light, "Follows light", "Follows light", "Follows light")
-COPY(reference_light, "Reference light", "Reference light", "Reference light")
-COPY(reference_max, "Reference max", "Reference max", "Reference max")
+// Relative brightness (GLOSSARY "Relative brightness", "Relative brightness readout"; LightFollow.dc.html,
+// SettingsGroup.dc.html; esp32-music-display's RELATIVE BRIGHTNESS, owner 2026-12-29): the Screen group's row (its
+// value the light's name, or off) and the page's title and the light picker's, the Brightness row's value while it is
+// on ({0}: the brightness), the page's rows, the readout's two labels, the DAY / NIGHT line, the chart's MAX ({0}: the
+// light's strongest) and the lines under the row or in the panel. follow_stays_at's {0} is the brightness. The
+// Brightness page's label while relative brightness is on is screen_ceiling.
+COPY(relative_brightness, "Relative brightness", "Relative brightness", "Relative brightness")
+COPY(brightness_up_to, "Up to {0} %", "Up to {0} %", "Up to {0} %")
+COPY(relative_light, "Light", "Light", "Light")
+COPY(lights_strongest, "Light's strongest", "Light's strongest", "Light's strongest")
 COPY(screen_floor, "Screen floor", "Screen floor", "Screen floor")
 COPY(screen_ceiling, "Screen ceiling", "Screen ceiling", "Screen ceiling")
 COPY(light_off_screen_off, "Screen off when the light is off", "Screen off when the light is off", "Screen off when the light is off")
@@ -561,7 +590,7 @@ COPY(alarm_stops_after, "Alarm stops after", "Alarm stops after", "Alarm stops a
 // Assistant", "Rest alarm"): the row's and the page's title; the row's value (off, ha_notify, rest_alarm_speaker, or
 // what is missing: rest_alarm_no_speaker, rest_alarm_no_sound, rest_alarm_no_server (Not paired: no server address), rest_alarm_no_action,
 // in warn);
-// the choice's segments (off, ha_notify, rest_alarm_speaker); Speaker's Alarm speaker row (ha_alarm_speaker); the line
+// the choice's segments (off, ha_notify, rest_alarm_speaker); Speaker's Alarm speakers row (ha_alarm_speaker); the line
 // under it ({0}: the notify action's name, or the Alarm speaker's, else the Media player's) or what is missing (warn)
 // with its button (none for the speaker: its row is the picker; none for the sound: it is picked on the web); MESSAGE and
 // the message itself ({0} the exercise, {1} the set to do next), or SOUND and the sound ({0} its name, one of
@@ -575,13 +604,19 @@ COPY(rest_alarm_no_sound, "No sound", "No sound", "No sound")
 COPY(rest_alarm_no_server, "Not paired", "Not paired", "Not paired")
 COPY(rest_alarm_no_action, "No Notify action", "No Notify action", "No Notify action")
 COPY(rest_alarm_off_line, "Nothing is sent to Home Assistant.", "Nothing is sent to Home Assistant.", "Nothing is sent to Home Assistant.")
-COPY(rest_alarm_notify_line, "Sent to {0} when a rest runs out.", "Sent to {0} when a rest runs out.", "Sent to {0} when a rest runs out.")
-COPY(rest_alarm_speaker_line, "Played on {0} when a rest runs out.", "Played on {0} when a rest runs out.", "Played on {0} when a rest runs out.")
+COPY(rest_alarm_notify_line, "Sends to {0} when a rest runs out.", "Sends to {0} when a rest runs out.", "Sends to {0} when a rest runs out.")
+COPY(rest_alarm_speaker_line, "Plays on {0} when a rest runs out.", "Plays on {0} when a rest runs out.", "Plays on {0} when a rest runs out.")
 COPY(rest_alarm_pick_action, "Pick a Notify action first. Nothing is sent without one.", "Pick a Notify action first. Nothing is sent without one.", "Pick a Notify action first. Nothing is sent without one.")
 COPY(rest_alarm_pick_speaker, "Pick an Alarm speaker first. Nothing is sent without one.", "Pick an Alarm speaker first. Nothing is sent without one.", "Pick an Alarm speaker first. Nothing is sent without one.")
+// The Alarm speakers (GLOSSARY "Alarm speaker", several since 2026-12-29): the row's value with two and more ({0} the
+// count); their names in a line, as the picker sorts them (alarm_speakers_two's {0} the names before the last, joined
+// with alarm_speakers_comma, {1} the last); the picker's line under its header at the most (8).
+COPY(alarm_speakers_count, "{0} speakers", "{0} speakers", "{0} speakers")
+COPY(alarm_speakers_two, "{0} and {1}", "{0} and {1}", "{0} and {1}")
+COPY(alarm_speakers_comma, ", ", ", ", ", ")
+COPY(alarm_speakers_full, "8 speakers at most. Untick one to tick another.", "8 speakers at most. Untick one to tick another.", "8 speakers at most. Untick one to tick another.")
 COPY(rest_alarm_pick_sound, "Pick a sound in the web app's REST ALARM first. Nothing is played without one.", "Pick a sound in the web app's REST ALARM first. Nothing is played without one.", "Pick a sound in the web app's REST ALARM first. Nothing is played without one.")
 COPY(rest_alarm_pick_server, "Pair with the server first. Nothing is played without it.", "Pair with the server first. Nothing is played without it.", "Pair with the server first. Nothing is played without it.")
-COPY(rest_alarm_pick_action_button, "Pick notify action", "Pick notify action", "Pick notify action")
 COPY(rest_alarm_pick_server_button, "Pair with server", "Pair with server", "Pair with server")
 COPY(rest_alarm_message_label, "Message", "Message", "Message")
 COPY(rest_alarm_message, "Rest over. {0}, set {1}.", "Rest over. {0}, set {1}.", "Rest over. {0}, set {1}.")
@@ -594,4 +629,12 @@ COPY(rest_alarm_triple_beep, "Triple beep", "Triple beep", "Triple beep")
 COPY(rest_alarm_send_test, "Send test", "Send test", "Send test")
 COPY(rest_alarm_sent, "Sent.", "Sent.", "Sent.")
 COPY(rest_alarm_sent_speaker, "Sent to {0}. Nothing heard? The speaker may not reach the server.", "Sent to {0}. Nothing heard? The speaker may not reach the server.", "Sent to {0}. Nothing heard? The speaker may not reach the server.")
+// GLOSSARY "Stop test": while the Speaker's test sound rings, the button and its line ({0} the speakers' names); after a
+// tap on it, rest_alarm_stopped.
+COPY(rest_alarm_stop_test, "Stop test", "Stop test", "Stop test")
+COPY(rest_alarm_playing, "Playing on {0}. Nothing heard? The speaker may not reach the server.", "Playing on {0}. Nothing heard? The speaker may not reach the server.", "Playing on {0}. Nothing heard? The speaker may not reach the server.")
+// With two speakers and up (UX review 2026-12-29).
+COPY(rest_alarm_playing_speakers, "Playing on {0}. Nothing heard? The speakers may not reach the server.", "Playing on {0}. Nothing heard? The speakers may not reach the server.", "Playing on {0}. Nothing heard? The speakers may not reach the server.")
+COPY(rest_alarm_sent_speakers, "Sent to {0}. Nothing heard? The speakers may not reach the server.", "Sent to {0}. Nothing heard? The speakers may not reach the server.", "Sent to {0}. Nothing heard? The speakers may not reach the server.")
+COPY(rest_alarm_stopped, "Stopped.", "Stopped.", "Stopped.")
 COPY(rest_alarm_cant_reach, "Can't reach Home Assistant. No alarm is sent until it's back.", "Can't reach Home Assistant. No alarm is sent until it's back.", "Can't reach Home Assistant. No alarm is sent until it's back.")

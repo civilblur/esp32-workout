@@ -11,6 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { crc32, deflateSync } from 'node:zlib';
 
 import {
+  chromium,
   expect,
   request,
   test,
@@ -494,6 +495,65 @@ test('UNDO SET 2 hides it', async () => {
   expect((await shownSets()).map((set) => set.data.set_no)).toEqual([1]);
 });
 
+test('the tap that turns the rest alarm on also does what it hit (F01)', async () => {
+  // A rest that runs: the reloaded page has no sound yet, so it asks for a tap.
+  const [one] = await shownSets();
+  const stored = (await storedSession()).session;
+  const rest = { set_id: one!.id, ends_at_ms: Date.now() + 90_000 };
+  await write([again(stored, { data: { ...stored.data, rest } })]);
+  await page.reload();
+  await expect(timer()).toBeVisible();
+  const hint = page.getByText(words.tapForAlarm, { exact: true });
+  await expect(hint).toBeVisible();
+  const reps = spin(words.reps);
+  const before = Number(await reps.getAttribute('aria-valuenow'));
+  const fewer = button(words.fewerReps);
+  // A finger on a phone, the mouse wide: the first tap on − counts.
+  if (phone) await fewer.tap();
+  else await fewer.click();
+  await expect(reps).toHaveAttribute('aria-valuenow', String(before - 1));
+  await expect(hint).toBeHidden();
+  if (phone) await button(words.moreReps).tap();
+  else await button(words.moreReps).click();
+  await expect(reps).toHaveAttribute('aria-valuenow', String(before));
+});
+
+test('wide at 1280 × 800, beside a routine of twelve exercises, LOG SET stays in view, scrolled or not (UX review #5)', async () => {
+  test.skip(phone, 'the wide layout');
+  // A routine of its own, not started, so the session under way is left alone; hidden again at the end.
+  const exercises = (await records()).filter((r) => r.kind === 'exercise' && !r.hidden).slice(0, 12);
+  expect(exercises).toHaveLength(12);
+  const item = (routineB.data.items as Item[]).find((each) => each.exercise_id)!;
+  const id = newId();
+  const data = {
+    ...routineB.data,
+    name: 'Routine Long',
+    items: exercises.map((exercise) => ({ ...item, exercise_id: exercise.id })),
+    variants: [],
+  };
+  await write([{ id, kind: 'routine', data }]);
+  const own = page.viewportSize()!;
+  await page.setViewportSize({ width: 1280, height: 800 });
+  try {
+    await page.goto(`/session?routine=${id}`);
+    await expect(heading('Routine Long')).toBeVisible();
+    const list = page.locator('[data-layout="columns"] > *').first();
+    const { y, height } = await box(list);
+    expect(y + height, 'the list is taller than the window').toBeGreaterThan(800);
+    const log = button(words.logSet(1));
+    await expect(log).toBeInViewport({ ratio: 1 });
+    await list.evaluate((element) => {
+      const scroller = element.closest('[data-component="SbScroll"]')!;
+      scroller.scrollTop = scroller.scrollHeight;
+    });
+    await expect(log).toBeInViewport({ ratio: 1 });
+    await shot('long-routine');
+  } finally {
+    await page.setViewportSize(own);
+    await write([again(await byId(id), { hidden: true })]);
+  }
+});
+
 test('the pill leads back to the session from Stats', async () => {
   await navLink(copy.nav.stats).click();
   await expect(heading(copy.stats.title)).toBeVisible();
@@ -554,6 +614,11 @@ test('a set logged offline survives a reload and is sent once', () =>
       await page.waitForLoadState('networkidle');
     }
 
+    // Nothing under the finger moves when the banner comes (the UX review of wave A, as F01): REPS and LOG SET stay.
+    const repsBox = () => box(page.locator('[data-component="SbStepper"]').filter({ has: spin(words.reps) }));
+    const repsBefore = await repsBox();
+    const logBefore = await box(button(words.logSet(2)));
+
     // No signal. The API is refused by a route too: the emulation alone let a send out right after a reload, once.
     await context.setOffline(true);
     let reloaded = false;
@@ -562,6 +627,13 @@ test('a set logged offline survives a reload and is sent once', () =>
       refused.push({ send: isSend(route.request()), reloaded });
       return route.abort('internetdisconnected');
     });
+    // The stream tried again finds no server: the banner comes by itself.
+    await page.evaluate(() => window.dispatchEvent(new Event('online')));
+    await expect(page.getByRole('alert')).toHaveText(copy.banner.offline);
+    expect(Math.abs((await repsBox()).y - repsBefore.y), 'REPS moved when the banner came').toBeLessThanOrEqual(0.5);
+    const logAfter = await box(button(words.logSet(2)));
+    expect(Math.abs(logAfter.y - logBefore.y), 'LOG SET moved when the banner came').toBeLessThanOrEqual(0.5);
+
     let sent = 0;
     context.on('response', (response) => {
       if (isSend(response.request()) && response.ok()) sent += 1;
@@ -608,7 +680,15 @@ test('a set logged offline survives a reload and is sent once', () =>
 test('a set is corrected on the session detail page', async () => {
   const [, two] = await shownSets();
   const kg = (two!.data.weight_g as number) / 1000;
-  const value = words.setDetail(String(kg), two!.data.reps as number);
+  // Which exercise comes first depends on what the walk left (Shoulder press after the full run, a dumbbell one): a
+  // dumbbell's weight reads per dumbbell (walk F14).
+  const dumbbell = (await byId(two!.data.exercise_id as string)).data.equipment === 'dumbbell';
+  const detailOf = (weight: number) =>
+    dumbbell
+      ? copy.sessionDetail.setDetailEach(String(weight), two!.data.reps as number)
+      : words.setDetail(String(weight), two!.data.reps as number);
+  const weightLabel = dumbbell ? copy.sessionDetail.weightEach : words.weight;
+  const value = detailOf(kg);
 
   await navLink(copy.nav.stats).click();
   await page.locator(`a[href="/sessions/${sessionId}"]`).click();
@@ -629,7 +709,27 @@ test('a set is corrected on the session detail page', async () => {
   expect(actions.map((each) => each.word)).toEqual(expect.arrayContaining([copy.stats.hide, copy.stats.unhide]));
   expect(new Set(actions.map((each) => Math.round(each.right))).size, 'HIDE and UNHIDE end apart').toBe(1);
   await button(copy.sessionDetail.correct(2, first, value)).click();
-  await expect(spin(words.weight)).toBeVisible();
+  await expect(spin(weightLabel)).toBeVisible();
+  if (!phone) {
+    // Walk F20: the selected row's fade is drawn across the whole row, HIDE included.
+    const selected = button(copy.sessionDetail.correct(2, first, value));
+    const row = selected.locator('xpath=ancestor::li[1]');
+    const drawn = await row.evaluate((li) => ({
+      fade: getComputedStyle(li).backgroundImage,
+      to: li.getBoundingClientRect().right,
+      hideTo: li.querySelector('[data-component="SbButton"]')!.getBoundingClientRect().right,
+    }));
+    expect(drawn.fade).toContain('gradient');
+    expect(drawn.to).toBeGreaterThanOrEqual(drawn.hideTo);
+    // The row a keyboard just chose shows the accent focus ring, as every other control.
+    // From the keyboard: to its HIDE and back.
+    await selected.focus();
+    await page.keyboard.press('Tab');
+    await page.keyboard.press('Shift+Tab');
+    await expect(selected).toBeFocused();
+    expect(await selected.evaluate((b) => getComputedStyle(b).outlineStyle)).toBe('solid');
+    expect(await selected.evaluate((b) => getComputedStyle(b).outlineWidth)).toBe('2px');
+  }
   await button(words.raiseWeight).click();
   await expect(page.getByText(copy.unsaved, { exact: true }).first()).toBeVisible();
   await shot('detail-edit');
@@ -644,7 +744,7 @@ test('a set is corrected on the session detail page', async () => {
   // Below 900 px the editor stays on the new set, as a sub-view: back returns to the list.
   if (phone) await page.goBack();
   await expect(
-    button(copy.sessionDetail.correct(2, first, words.setDetail(String(kg + 0.25), two!.data.reps as number))),
+    button(copy.sessionDetail.correct(2, first, detailOf(kg + 0.25))),
   ).toBeVisible();
 });
 
@@ -713,4 +813,81 @@ test('the wake lock request throws nothing', async () => {
     return granted + refused === asked;
   }).toBe(true);
   expect(pageErrors).toEqual([]);
+});
+
+// Plain HTTP, the owner's normal case (owner 2026-12-30): a name Chromium resolves to this server is not a secure
+// context, as the phone's LAN address is not.
+// eslint-disable-next-line no-empty-pattern
+test('over plain HTTP: a typed REPS is logged, a reload asks first while a set waits (F02, F03)', async ({}, info) => {
+  const port = new URL(info.project.use.baseURL!).port;
+  const insecure = await chromium.launch({ args: ['--host-resolver-rules=MAP sibyl.test 127.0.0.1'] });
+  try {
+    const own = await insecure.newContext({ ...info.project.use, baseURL: `http://sibyl.test:${port}` });
+    const http = await own.newPage();
+    const errors: string[] = [];
+    http.on('pageerror', (error) => errors.push(error.message));
+    // Logged in from the page: the name resolves in the browser only.
+    await http.goto('/api/v1/health');
+    const login = await http.evaluate(
+      (body) =>
+        fetch('/api/v1/login', { method: 'POST', headers: { 'content-type': 'application/json' }, body }).then(
+          (reply) => reply.status,
+        ),
+      JSON.stringify({ username: USERNAME, password: PASSWORD }),
+    );
+    expect(login).toBe(200);
+    await http.goto('/session');
+    expect(await http.evaluate(() => window.isSecureContext)).toBe(false);
+    await expect(http.getByRole('heading', { level: 1, name: 'Routine B', exact: true })).toBeVisible();
+
+    // A tap on REPS types a number (the phone's number keyboard).
+    const reps = http.getByRole('spinbutton', { name: words.reps, exact: true });
+    if (phone) await reps.tap();
+    else await reps.click();
+    const field = http.getByRole('textbox', { name: words.reps, exact: true });
+    await expect(field).toBeFocused();
+    await expect(field).toHaveAttribute('inputmode', 'numeric');
+    await field.fill('6');
+    await field.press('Enter');
+    await expect(reps).toHaveAttribute('aria-valuenow', '6');
+
+
+    // The server gone for this page: the set waits, the banner says to keep the page open, a close asks first.
+    await own.route('**/api/**', (route) => route.abort('connectionrefused'));
+    const before = (await shownSets()).length;
+    const log = http.getByRole('button', { name: new RegExp(`^${words.logSet(99).replace('99', '\\d+')}$`) });
+    await log.click();
+    await expect(http.getByText(copy.banner.waitingKeepOpen(1), { exact: true })).toBeVisible();
+    // On the dashboard, a page shorter than the window, the banner stands at the window's foot as elsewhere (#6).
+    if (phone) await http.getByRole('link', { name: words.homeLabel, exact: true }).click();
+    else await http.getByRole('navigation', { name: copy.nav.main }).getByRole('link', { name: copy.nav.dashboard, exact: true }).click();
+    await expect(http.getByRole('heading', { level: 1, name: copy.dashboard.title, exact: true })).toBeVisible();
+    const gap = await http.locator('[data-placement="foot"]').evaluate((banner) => {
+      const scroller = banner.parentElement!.parentElement!;
+      return scroller.getBoundingClientRect().bottom - banner.getBoundingClientRect().bottom;
+    });
+    expect(Math.abs(gap), 'the banner is at the foot').toBeLessThanOrEqual(1);
+    const asked = new Promise<string>((resolve) =>
+      http.once('dialog', (dialog) => {
+        resolve(dialog.type());
+        void dialog.dismiss();
+      }),
+    );
+    await http.close({ runBeforeUnload: true });
+    expect(await asked).toBe('beforeunload');
+    expect(http.isClosed()).toBe(false);
+
+    // Back: sent within moments (the 2 s probe), the banner gone, the set stored once.
+    await own.unroute('**/api/**');
+    await expect(http.getByText(copy.banner.waitingKeepOpen(1), { exact: true })).toBeHidden({ timeout: 8_000 });
+    await expect.poll(async () => (await shownSets()).length).toBe(before + 1);
+    expect((await shownSets()).at(-1)!.data.reps).toBe(6);
+    // Nothing waits: closing asks nothing.
+    await http.close({ runBeforeUnload: true });
+    await expect.poll(() => http.isClosed()).toBe(true);
+    expect(errors).toEqual([]);
+    await own.close();
+  } finally {
+    await insecure.close();
+  }
 });

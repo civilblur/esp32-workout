@@ -8,7 +8,9 @@ use workoutd::ids::sha256_hex;
 use workoutd::slices::accounts::WebSession;
 use workoutd::slices::accounts::seams::web_session;
 use workoutd::slices::db::seams::with_connection;
-use workoutd::slices::mcp_access::{AccessError, MAX_TOKENS, NewToken, TOKEN_PREFIX};
+use workoutd::slices::mcp_access::{
+    AccessError, LAST_USED_GRAIN_MS, MAX_TOKENS, NewToken, TOKEN_PREFIX,
+};
 
 /// A server with its first account, and that account's web session and cookie token.
 async fn app_with_session() -> (TestApp, WebSession, String) {
@@ -152,6 +154,16 @@ async fn authenticate_marks_the_last_use() {
     app.clock.advance(5000);
     access.authenticate(&made.token).unwrap().unwrap();
     assert_eq!(access.list().unwrap()[0].last_used_ms, Some(T0 + 5000));
+    // At most once a minute: a call within it writes nothing.
+    app.clock.advance(LAST_USED_GRAIN_MS - 1);
+    access.authenticate(&made.token).unwrap().unwrap();
+    assert_eq!(access.list().unwrap()[0].last_used_ms, Some(T0 + 5000));
+    app.clock.advance(1);
+    access.authenticate(&made.token).unwrap().unwrap();
+    assert_eq!(
+        access.list().unwrap()[0].last_used_ms,
+        Some(T0 + 5000 + LAST_USED_GRAIN_MS)
+    );
 }
 
 /// A second account `guest` / `secret2`, logged in: its web session and cookie token.

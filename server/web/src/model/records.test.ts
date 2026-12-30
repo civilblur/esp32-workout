@@ -82,7 +82,11 @@ test('the protocol fixtures parse', () => {
     haRestAlarm: 'speaker',
     mediaControl: null,
     mediaVolume: { entityId: 'media_player.living_room_amp', name: 'Living room amp' },
-    restAlarmSpeaker: { entityId: 'media_player.kitchen', name: 'Kitchen' },
+    // The list wins over the single key a board from before reads.
+    restAlarmSpeakers: [
+      { entityId: 'media_player.kitchen', name: 'Kitchen' },
+      { entityId: 'media_player.bedroom', name: 'Bedroom' },
+    ],
     // The voice the Speaker spoke with until 2026-12-28: ignored, kept as it was.
     extra: { ha_rest_alarm_voice: { entity_id: 'tts.piper', name: 'Piper' } },
   });
@@ -344,4 +348,19 @@ test("an exercise's dumbbells past the limit take the default", () => {
   expect(dumbbells(MAX_DUMBBELLS + 1)).toBeNull();
   expect(dumbbells(2_000_000_000)).toBeNull();
   expect(dumbbells(0)).toBeNull();
+});
+
+test('an exercise and a routine are written with their texts cleaned (pasted tabs, line breaks, invisibles)', () => {
+  const exercise = parsed(fixture('exercise'), 'exercise');
+  const e = exerciseWrite({
+    ...exercise,
+    name: 'Shoulder\tpress\u200B',
+    short: 'S\tP',
+    note: 'seat\t4\r\nback 2',
+    how: '1. Up.\r\n2. Down.\u202E',
+  }).data;
+  expect(e).toMatchObject({ name: 'Shoulder press', short: 'S P', note: 'seat 4\nback 2', how: '1. Up.\n2. Down.' });
+  const routine = parsed(fixture('routine'), 'routine');
+  const r = routineWrite({ ...routine, name: 'Upper\nday', type: 'full\tbody', note: 'easy\r\nweek\uFEFF' }).data;
+  expect(r).toMatchObject({ name: 'Upper day', type: 'full body', note: 'easy\nweek' });
 });

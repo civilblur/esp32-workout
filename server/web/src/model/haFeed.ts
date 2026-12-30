@@ -21,8 +21,9 @@ export interface HaFeedState {
   statusOpening: number | null;
 }
 
-/** At most this many entities' states are kept: the server sends two at most, and older choices go first. */
-const MAX_STATES = 4;
+/** At most this many entities' states are kept: the server sends four at most (the media player, its volume control and
+ * volume level, the relative brightness light), and older choices go first. */
+const MAX_STATES = 8;
 
 /** The states with `message` as its entity's newest, last in order, so the entity heard of longest ago goes first. */
 function withState(states: Readonly<Record<string, HaStateMessage>>, message: HaStateMessage) {

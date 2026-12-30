@@ -24,7 +24,7 @@ struct MediaView {
   std::string duration;  // "04:03"
   int32_t position_permille = 0;
   std::string volume_label;
-  std::string volume;  // "45 %"
+  std::string volume;  // "45 %": the Volume level's (GLOSSARY "Volume level")
   int32_t volume_pct = 0;
   // false: previous is hidden, its place kept (a player that has none). Without a player it shows, off.
   bool is_previous_shown = true;
@@ -62,12 +62,15 @@ struct TriggersView {
   TapWords said;
 };
 
-// The media bar's WORKOUT MUSIC button (none marked: no button). During a tap the song's two lines say the button's
-// label and the tap's words.
-struct WorkoutMusicView {
-  bool is_shown = false;
-  TriggerButtonView button;
-  TapWords said;  // empty: the song (or why there is none) shows
+// The media bar's trigger buttons (GLOSSARY "Media bar"; owner 2026-12-29: "The triggers you add to the music page
+// should also display as icon in the workout bottom row music control"), as glyphs: the workout music one first, then
+// the others in MUSIC's order, at most kMaxBarTriggers. During a tap the song's two lines say the tapped button's label
+// and the tap's words.
+inline constexpr size_t kMaxBarTriggers = 3;
+struct BarTriggersView {
+  std::vector<TriggerButtonView> buttons;
+  std::string said_label;  // the tapped button's label
+  TapWords said;           // empty: the song (or why there is none) shows
 };
 
 }  // namespace media::ui

@@ -267,6 +267,29 @@ test('past the plan the label reads SET 4', async () => {
   expect(logButton(4)).toBeInTheDocument();
 });
 
+test('after an UNDO of a last set, logging it again moves on to the next exercise (F10)', async () => {
+  const records = runningNow([{ exercise: DEADLIFTS }, { exercise: DEADLIFTS }, { exercise: DEADLIFTS }]);
+  const { user } = await open({ records, href: '/session' });
+  expect(row('Shoulder press, 0 of 3 sets, shown')).toBeInTheDocument();
+  await user.click(row('Deadlifts, 3 of 3 sets'));
+  await user.click(trigger());
+  await user.click(screen.getByRole('menuitem', { name: 'Undo set 3, 10 kg × 8' }));
+  expect(row('Deadlifts, 2 of 3 sets, shown')).toBeInTheDocument();
+  expect(screen.getByText('SET 3 OF 3')).toBeInTheDocument();
+  await user.click(logButton(3));
+  expect(row('Shoulder press, 0 of 3 sets, shown')).toBeInTheDocument();
+  expect(logButton(1)).toBeInTheDocument();
+});
+
+test('an UNDO of a set that leaves sets to do keeps the row after the next set', async () => {
+  const records = runningNow([{ exercise: DEADLIFTS }, { exercise: DEADLIFTS }]);
+  const { user } = await open({ records, href: '/session' });
+  await user.click(trigger());
+  await user.click(screen.getByRole('menuitem', { name: 'Undo set 2, 10 kg × 8' }));
+  await user.click(logButton(2));
+  expect(row('Deadlifts, 2 of 3 sets, shown')).toBeInTheDocument();
+});
+
 describe('widths', () => {
   test.each([390, 1280])('%i px: one segmented variant switch in the header', async (width) => {
     await open({ width });

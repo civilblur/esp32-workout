@@ -309,7 +309,7 @@ void open_log_out() {
   expect_text("Connected");
   tap("Log out");
   expect_text("Log out of Home Assistant?");
-  expect_text("Music, trigger buttons and light follow stop until you log in again. Your choices are kept.");
+  expect_text("Music, trigger buttons and relative brightness stop until you log in again. Your choices are kept.");
   check_text_layout("ha log out");
 }
 

@@ -27,8 +27,11 @@ const HA_STATUSES: readonly HaStatus[] = ['logged_out', 'connecting', 'connected
 export interface ChangesStreamOptions {
   /** A Home Assistant frame (web streams only). */
   onHa?: (message: HaMessage) => void;
-  /** True once a connection is open, false when it ends. */
-  onLive?: (live: boolean) => void;
+  /**
+   * True once a connection is open, false when it ends. `ended`: it ended or failed to open by itself (not closed by
+   * the client to open it anew, nor by the server for a session that is over).
+   */
+  onLive?: (live: boolean, ended?: boolean) => void;
   /** The server closed it because the session is over (4401). No further try is made. */
   onSessionEnded?: () => void;
 }
@@ -71,6 +74,9 @@ function parse(data: unknown): Parsed | null {
   return null;
 }
 
+/** Closes the stream; `reopen` opens it anew at once, without waiting for the next try (the server is back). */
+export type ChangesStream = (() => void) & { reopen: () => void };
+
 /**
  * Keeps the channel open until the returned function is called. A connection can die unheard (a phone that slept or
  * changed network), so it is opened anew when the tab becomes visible again and when the browser is online again.
@@ -78,7 +84,7 @@ function parse(data: unknown): Parsed | null {
 export function openChangesStream(
   onChanges: (message: ChangesMessage) => void,
   { onLive, onSessionEnded, onHa }: ChangesStreamOptions = {},
-): () => void {
+): ChangesStream {
   const url = `${location.protocol === 'https:' ? 'wss:' : 'ws:'}//${location.host}/api/v1/stream`;
   let socket: WebSocket;
   let retry: number | undefined;
@@ -99,7 +105,7 @@ export function openChangesStream(
     };
     // A failed upgrade ends here too.
     socket.onclose = (event) => {
-      onLive?.(false);
+      onLive?.(false, event.code !== CLOSE_UNAUTHORIZED);
       if (event.code === CLOSE_UNAUTHORIZED) {
         ended = true;
         return onSessionEnded?.();
@@ -126,9 +132,10 @@ export function openChangesStream(
   document.addEventListener('visibilitychange', onVisibility);
   window.addEventListener('online', reopen);
 
-  return () => {
+  const close = () => {
     document.removeEventListener('visibilitychange', onVisibility);
     window.removeEventListener('online', reopen);
     drop();
   };
+  return Object.assign(close, { reopen });
 }

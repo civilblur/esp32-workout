@@ -34,6 +34,7 @@ constexpr uint8_t kPlayerRole = 1;
 constexpr uint8_t kControlRole = 2;
 constexpr uint8_t kVolumeRole = 4;
 constexpr uint8_t kSpeakerRole = 8;
+constexpr uint8_t kLevelRole = 16;
 
 // Each distinct entity of `watch` once, with its roles.
 std::vector<std::pair<std::string, uint8_t>> get_watched(const MediaWatch& watch) {
@@ -51,7 +52,8 @@ std::vector<std::pair<std::string, uint8_t>> get_watched(const MediaWatch& watch
   add(watch.media.player, kPlayerRole);
   add(watch.media.control, kControlRole);
   add(watch.media.volume, kVolumeRole);
-  add(watch.speaker, kSpeakerRole);
+  add(watch.media.level, kLevelRole);
+  for (const std::string& speaker : watch.speakers) add(speaker, kSpeakerRole);
   return watched;
 }
 
@@ -87,7 +89,9 @@ media::MediaState HaMediaSource::get_state() const {
           .is_playing = now_playing_.state == PlaybackState::playing,
           .position_s = get_position_s(),
           .duration_s = duration_s,
-          .volume_pct = volume_.level_pct.value_or(0),
+          // The Volume level's report; until it has one, the Volume control's (never 0 % while unknown, code
+          // review 2026-12-30).
+          .volume_pct = level_.level_pct.value_or(volume_.level_pct.value_or(0)),
           .can_previous = can_previous_,
           .can_set_volume = volume_.can_set};
 }
@@ -119,6 +123,8 @@ void HaMediaSource::previous() {
   send_call(make_playback_call(control, PlaybackCommand::previous_track));
 }
 
+// The slide's level goes to the Volume control; the shown level stays the Volume level's report (NERV OS's control vs
+// level; owner 2026-12-30: "whether that affects the level or not is not of you concern").
 void HaMediaSource::set_volume(int32_t pct) {
   const std::string& volume = watch_.media.volume;
   if (watch_.media.player.empty() || volume.empty()) return;
@@ -137,7 +143,17 @@ void HaMediaSource::set_entities(const MediaWatch& watch) {
   if (watch.media.player != watch_.media.player) forget_player();
   if (watch.media.control != watch_.media.control) forget_control();
   if (watch.media.volume != watch_.media.volume) forget_volume();
-  if (watch.speaker != watch_.speaker) forget_speaker();
+  if (watch.media.level != watch_.media.level) forget_level();
+  if (watch.speakers != watch_.speakers) {
+    // A speaker still watched keeps its report (its watch goes on, no state comes again); a new one counts from its
+    // first report.
+    std::vector<SpeakerReport> kept;
+    for (const std::string& speaker : watch.speakers) {
+      const auto held = std::ranges::find(speakers_, speaker, &SpeakerReport::entity_id);
+      kept.push_back(held != speakers_.end() ? std::move(*held) : SpeakerReport{.entity_id = speaker});
+    }
+    speakers_ = std::move(kept);
+  }
   watch_ = watch;
   // Watched again when its roles changed: a role new to an entity gets that entity's state at once.
   for (const auto& [entity_id, roles] : new_watched) {
@@ -149,10 +165,13 @@ void HaMediaSource::set_entities(const MediaWatch& watch) {
 }
 
 std::string HaMediaSource::get_speaker_content_id(std::string_view entity_id) const {
-  const bool is_known = !watch_.speaker.empty() && entity_id == watch_.speaker && status_ == HaStatus::connected &&
-                        has_speaker_report_ &&
-                        speaker_state_ != PlaybackState::unavailable;
-  return is_known ? speaker_content_id_ : std::string();
+  if (entity_id.empty() || status_ != HaStatus::connected) return {};
+  for (const SpeakerReport& speaker : speakers_) {
+    if (speaker.entity_id != entity_id) continue;
+    const bool is_known = speaker.has_report && speaker.state != PlaybackState::unavailable;
+    return is_known ? speaker.content_id : std::string();
+  }
+  return {};
 }
 
 void HaMediaSource::set_status(HaStatus status) {
@@ -165,6 +184,7 @@ void HaMediaSource::set_status(HaStatus status) {
     forget_player();
     forget_control();
     forget_volume();
+    forget_level();
     forget_speaker();
   }
   tell_change(before);
@@ -184,10 +204,14 @@ void HaMediaSource::forget_control() {
 
 void HaMediaSource::forget_volume() { volume_ = {}; }
 
+void HaMediaSource::forget_level() { level_ = {}; }
+
 void HaMediaSource::forget_speaker() {
-  has_speaker_report_ = false;
-  speaker_state_ = PlaybackState::unavailable;
-  speaker_content_id_.clear();
+  for (SpeakerReport& speaker : speakers_) {
+    speaker.has_report = false;
+    speaker.state = PlaybackState::unavailable;
+    speaker.content_id.clear();
+  }
 }
 
 bool HaMediaSource::is_available() const {
@@ -212,10 +236,12 @@ void HaMediaSource::apply_entity_state(const EntityState& entity) {
     now_playing_ = reported;
   }
   if (id == watch_.media.volume) volume_ = make_volume_state(entity);
-  if (id == watch_.speaker) {
-    has_speaker_report_ = true;
-    speaker_state_ = reported.state;
-    speaker_content_id_ = std::string(get_entity_attribute(entity, "media_content_id"));
+  if (id == watch_.media.level) level_ = make_volume_state(entity);
+  for (SpeakerReport& speaker : speakers_) {
+    if (speaker.entity_id != id) continue;
+    speaker.has_report = true;
+    speaker.state = reported.state;
+    speaker.content_id = std::string(get_entity_attribute(entity, "media_content_id"));
   }
   if (id == watch_.media.control) {
     control_state_ = reported.state;

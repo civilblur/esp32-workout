@@ -334,3 +334,36 @@ TEST_CASE("entity_picker_view: is_state_shown leaves a row's state out; the intr
   CHECK(view.rows[5].state_text.empty());  // script.workout_playlist
   CHECK(make_entity_picker_view(make_runs_spec(), make_loaded(make_actions())).intro.empty());
 }
+
+// DESIGN-LANGUAGE "Several of a list" (the Alarm speakers, owner 2026-12-29): the ticked rows, the pinned row ticked
+// while none is, and at the most the rows not ticked dim with the line that says why.
+TEST_CASE("entity_picker_view: a picker of several ticks rows, and dims the rest at the most") {
+  const PickerSpec spec{.title = "Alarm speakers",
+                        .domains = home_assistant::kMediaPlayerDomains,
+                        .pinned_label = "Same as media player",
+                        .shows_states = true,
+                        .is_multi = true,
+                        .max_ticked = 2,
+                        .full_line = "2 at most"};
+  PickerEntry entry = make_loaded({make_option("media_player.den", "Den", "idle"),
+                                   make_option("media_player.kitchen", "Kitchen", "playing"),
+                                   make_option("media_player.office", "Office", "idle")});
+  EntityPickerView view = make_entity_picker_view(spec, entry);
+  CHECK(view.is_multi);
+  CHECK(view.segments.empty());
+  CHECK(view.is_pinned_selected);  // none ticked
+  CHECK(std::ranges::none_of(view.rows, &home_assistant::PickerRow::is_selected));
+  CHECK(view.full_line.empty());
+  entry.ticked_ids = {"media_player.kitchen"};
+  view = make_entity_picker_view(spec, entry);
+  CHECK_FALSE(view.is_pinned_selected);
+  CHECK(view.rows[1].is_selected);
+  CHECK_FALSE(view.rows[0].is_dim);
+  entry.ticked_ids = {"media_player.kitchen", "media_player.den"};
+  view = make_entity_picker_view(spec, entry);
+  CHECK(view.rows[0].is_selected);
+  CHECK(view.rows[1].is_selected);
+  CHECK_FALSE(view.rows[0].is_dim);
+  CHECK(view.rows[2].is_dim);  // Office: no tick past the most
+  CHECK(view.full_line == "2 at most");
+}

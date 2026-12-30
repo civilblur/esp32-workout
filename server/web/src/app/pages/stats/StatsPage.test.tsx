@@ -60,6 +60,7 @@ interface Setup {
   series?: Record<string, Point[]>;
   bucket?: 'session' | 'month';
   first?: string;
+  now?: number;
 }
 
 function Routed() {
@@ -74,6 +75,7 @@ async function open({
   series = points,
   bucket = 'session',
   first = '2026-09-28',
+  now = NOON_23_DEC,
 }: Setup = {}) {
   setTestWidth(width);
   history.replaceState(null, '', path);
@@ -106,7 +108,7 @@ async function open({
   await replica.load();
   render(
     <SbProvider>
-      <AppServicesProvider api={api} now={() => NOON_23_DEC}>
+      <AppServicesProvider api={api} now={() => now}>
         <ReplicaProvider replica={replica}>
           <Routed />
         </ReplicaProvider>
@@ -215,6 +217,22 @@ test('a range over two years labels January with the year', async () => {
   ).toBeInTheDocument();
 });
 
+test('the charts end today, as the range says: no year of the rest of this week (walk F12)', async () => {
+  const { user } = await open({
+    path: '/stats?range=4w',
+    now: NOON_23_DEC + 7 * 864e5,
+    series: { [deadlifts.id]: [point('2026-12-07', 40_000, 8), point('2026-12-28', 60_000, 8)] },
+  });
+  expect(screen.getByText('7 Dec to 30 Dec 2026')).toBeInTheDocument();
+  await user.click(card('Deadlifts'));
+  // Wednesday 30 Dec: the week runs to Sunday 3 Jan 2027, which the axis no longer reaches.
+  const texts = [...detail().querySelectorAll('svg text')].map((t) => t.textContent);
+  // No month starts inside it: its weeks name the axis.
+  expect(texts).toEqual(expect.arrayContaining(['7 DEC', '14', '21', '28']));
+  expect(texts).not.toContain('2027');
+  expect(texts).not.toContain('JAN');
+});
+
 test('a month point says it stands for the month', async () => {
   const { user } = await open({
     width: 390,
@@ -263,7 +281,7 @@ test('an exercise that leaves the range stays closed when it comes back', async 
   expect(screen.queryByRole('region', { name: 'Deadlifts' })).toBeNull();
 });
 
-test('a change pulled reads again, a failed read keeps the numbers, RETRY asks once more', async () => {
+test("a change pulled reads again, a failed read shows the replica's own numbers, RETRY asks once more", async () => {
   let fail = false;
   const list = vi.fn(({ range }: StatsQuery) =>
     fail
@@ -287,12 +305,58 @@ test('a change pulled reads again, a failed read keeps the numbers, RETRY asks o
   expect(list).toHaveBeenCalledTimes(2);
   fail = true;
   await act(() => replica.refresh());
-  expect(card('Deadlifts')).toHaveTextContent('60 KG × 8');
+  // The replica holds no set: its own stats have no session in the range.
+  expect(screen.getByText('No sessions in this range')).toBeInTheDocument();
   fail = false;
   await user.click(screen.getByRole('button', { name: 'RETRY' }));
   await act(async () => {});
   expect(list).toHaveBeenCalledTimes(4);
   expect(screen.queryByRole('button', { name: 'RETRY' })).toBeNull();
+});
+
+test('offline, every part of the page comes from the replica (F04)', async () => {
+  const gone = () => Promise.reject(new ApiError(0, 'offline', 'no'));
+  const set = (no: number, day: string, weight_g: number, reps: number): PulledRecord => ({
+    ...b2Session,
+    id: String(no).padStart(32, '0'),
+    kind: 'set',
+    data: { session_id: SESSION, exercise_id: deadlifts.id, set_no: no, weight_g, reps, logged_at_ms: Date.parse(day) + no },
+    change_no: 1000 + no,
+  });
+  await open({
+    api: {
+      changes: () =>
+        Promise.resolve({
+          records: [...seedRecords, b2Session, set(1, '2026-11-20', 57_500, 7), set(2, '2026-11-20', 60_000, 5)],
+          next: 9999,
+          more: false,
+          db_id: 'd',
+        }),
+      trainingDays: gone,
+      muscleGroups: gone,
+      exerciseList: gone,
+      exerciseSeries: gone,
+    },
+  });
+  expect(card('Deadlifts')).toHaveTextContent('TOP SET60 KG × 5');
+  expect(card('Deadlifts')).toHaveTextContent('SESSIONS1');
+  expect(screen.getByRole('table', { name: 'SESSIONS' })).toHaveTextContent('Fri 20 Nov');
+  expect(screen.getByRole('region', { name: /CONSISTENCY/i })).toBeInTheDocument();
+});
+
+test('offline, the stats are not asked again on every probe, and again once the server answers (review M7)', async () => {
+  const gone = () => Promise.reject(new ApiError(0, 'offline', 'no'));
+  const trainingDays = vi.fn(gone);
+  const { api, replica } = await open({ api: { trainingDays } });
+  expect(trainingDays).toHaveBeenCalledTimes(1);
+  const changes = api.changes;
+  api.changes = gone;
+  for (let probe = 0; probe < 5; probe++) await act(() => replica.refresh().catch(() => {}));
+  expect(replica.offline()).toBe(true);
+  expect(trainingDays).toHaveBeenCalledTimes(1);
+  api.changes = changes;
+  await act(() => replica.refresh());
+  expect(trainingDays).toHaveBeenCalledTimes(2);
 });
 
 test('no sessions in the range', async () => {

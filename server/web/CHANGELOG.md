@@ -24,6 +24,46 @@
 
 ### Added
 
+- `model/text.ts` `cleanText`, `cleanLine`: an exercise's and a routine's texts are written cleaned to the server's
+  content rules (`exerciseWrite`, `routineWrite`): a tab or line break in a one-line field is a space, `\r\n` is
+  `\n` in a how-to or note, and the control and invisible characters the server refuses are dropped, so a pasted tab
+  never gets an edit refused (plan 2 review finding 1).
+
+- `SbStepper`: a held − or + repeats as the board's stepper does (400 ms, then a step every 150 ms; the release steps no
+  more), and a tap on the value (or Enter) opens number entry with the phone's number keyboard, kept within the bounds
+  and on the steps. `parse` reads the shown unit (`parseKg`, `parseRest`); `inputMode` picks the keyboard (F02).
+- Offline stats (`model/localStats.ts`): when the stats routes can't be reached, Dashboard (THIS WEEK, TRAINING DAYS)
+  and Stats (every card, SESSIONS, so past sessions too) show the same numbers worked out from the replica, waiting
+  sets included (F04). `npm run test:server` checks them against `workoutd`'s own.
+- While writes wait to be sent, the browser asks before a reload or a close (not when a worker serves the page and the
+  outbox is on disk), and where no worker keeps the app the offline banner says "Offline: N changes waiting. Keep this
+  page open until they are sent." (F03).
+- An editor's SAVE with the server gone says "Not saved: offline. Keep this page open and it will save when the server
+  is back.", keeps the draft and saves it once the server answers (Settings, Equipment, Exercises, routine editor,
+  rotation; F08).
+- Settings → HOME ASSISTANT → MEDIA → VOLUME LEVEL (GLOSSARY "Volume level", owner 2026-12-29/30): the entity whose
+  level the media bar's volume shows; a slide still sets the VOLUME CONTROL. Empty: `Same as volume control`.
+  `HaSettings.mediaVolumeLevel` (`media_volume_level`), `MediaEntities.level`.
+- Settings → REST ALARM: one card for a rest's end (owner 2026-12-29, "structure this better"): SOUND (was TRAINING's
+  REST ALARM), ALARM STOPS AFTER, HOME ASSISTANT (was REST ALARM ON HOME ASSISTANT) with NOTIFY ACTION beside NOTIFY
+  and ALARM SPEAKERS beside SPEAKER (`RestAlarmSection`). HOME ASSISTANT's choices are grouped MEDIA and SCREEN.
+- Web relative brightness (GLOSSARY): THIS SCREEN → `Dim this screen with the light`, per browser, off by default; a
+  black layer (`WebDimmer`) dims the page by the relative brightness light, as the board's backlight curve would
+  (`model/webDimming.ts`). It says `This browser only. Applies now.`, is off while no light is chosen (so is
+  LIGHT'S STRONGEST, and RELATIVE BRIGHTNESS reads `Off`), follows another tab's choice at once (the `storage` event),
+  shows no layer under `prefers-contrast: more` and fades only without `prefers-reduced-motion`.
+- `SbMediaBar` under 900 px: every trigger button as its glyph, as many as fit (was the workout music one only).
+
+- Settings → HOME ASSISTANT → ALARM SPEAKERS (owner 2026-12-29: "allow to select multiple speakers as multi-select
+  checkbox in the dropdown"): several media players ticked in one list, at most 8; SPEAKER and SEND TEST play on each.
+  The field reads the one name or `2 speakers`, the line under it names them all. `HaSettings.restAlarmSpeakers`
+  (`rest_alarm_speakers`; an older record's `rest_alarm_speaker` reads as a list of one, and is written as the list's
+  first). `HaSeveralPicker`; `SbSelect` takes `values`, `onValuesChange`, `summary`, `summaryLabel` and `headNote`.
+- STOP TEST (owner 2026-12-29: "Allow to also stop the send test while it is still running"): SEND TEST reads STOP
+  TEST for the test's 3 s once the server took it; a press stops it on every speaker
+  (`POST /api/v1/ha/rest-alarm-test/stop`, `HaApi.restAlarmTestStop`), then `Stopped.`.
+- SEND TEST plays 3 s of the sound (`testRingS`: never longer than ALARM STOPS AFTER; owner 2026-12-29: "keep the
+  test short only then like 3s or so"), not ALARM STOPS AFTER.
 - Settings → MCP TOKENS (`WebSettings.dc.html`, the mcp tweak; GLOSSARY "MCP token"): the tokens an AI assistant sends
   to the server's MCP endpoint, each with who made it and when it was last used; REMOVE asks first; NEW TOKEN makes
   one from a name and shows it once, with COPY TOKEN, the ready `claude mcp add` command (COPY COMMAND) and the address
@@ -207,6 +247,30 @@
 
 ### Changed
 
+- The media bar shows every trigger button that fits at every width (walk F07; owner 2026-12-29: "should also display
+  as icon in the workout bottom row music control"): wide, with labels as far as every shown one keeps its room, the
+  bolts first and the workout music one (its own glyph) last, the rest as glyphs (named by their labels and a hover
+  title); under 900 px glyphs alone; a phone as many as leave the song 6rem (390 px: one, 430 px: two). Only what
+  does not fit goes into ⋯. `layOut` returns `glyphs`; a drawn bar still too wide first turns labels into glyphs.
+- A dumbbell exercise's sets read per dumbbell in session detail and its correction editor, as Stats' KG EACH:
+  `17.5 kg each × 12`, `WEIGHT (KG EACH)` (walk F14).
+- Without a clipboard (plain HTTP) the MCP token's buttons say what they do: SELECT TOKEN, SELECT COMMAND, SELECT
+  ADDRESS; the line after the tap on a touch screen says `Selected: touch and hold it, then tap Copy.`, not Ctrl+C
+  (walk F15).
+- The exercise editor's REST is DEFAULT REST (GLOSSARY "Default rest"), with `New routine rows start with this.
+  Routines that already have this exercise keep their own rest.` under it (walk F11; design "Rest timer").
+
+- The rest alarm's line reads what happens when a rest runs out in the present: `Sends to … when a rest runs out.`,
+  `Plays on … when a rest runs out.` (was `Sent to`, `Played on`; `Sent to …` is now only the test's answer; UX review
+  2026-12-30). The board's lines say the same.
+
+- REFERENCE LIGHT is RELATIVE BRIGHTNESS and REFERENCE MAX is LIGHT'S STRONGEST (owner 2026-12-29); the volume shows
+  the Volume level (else the Volume control) and a slide sets the Volume control (owner 2026-12-30).
+
+- The media bar shows on the session page as soon as a routine is open, before its first set too (phone and tablet),
+  as the board (owner 2026-12-29). `MediaBarPlace.onSessionPage` is any session page.
+- `POST /api/v1/ha/rest-alarm-test`'s body names `entity_ids` (a list) in place of `entity_id`.
+
 - A stepper shows only its number: its unit moved into its label (`WEIGHT (KG)`, `ENTERED (KG)` and `LOADED (KG)` under it, `WEEKLY TARGET (DAYS)`,
   `REMINDER AFTER (DAYS)`, `HEADS-UP (DAYS BEFORE)`), and `SbStepper unit` is read out after the value but not drawn
   (owner 2026-12-27).
@@ -244,6 +308,53 @@
 
 ### Fixed
 
+- Stats: the exercise charts end today, as the range line says, so the rest of this week adds no month or year (a
+  4W range of 7–30 Dec 2026 no longer ends in 2027), and a month name that would run past the chart's right edge is
+  left out, its grid line kept (390 px: no `202`), except the only year label, which then ends at the right edge; a
+  range with fewer than two month starts (4W) names its Mondays instead (`7 DEC`, `14`, …, and `2027` for the first
+  Monday of a new year) (walk F12). `placeLabels` and `weekTicks` in `SbPointChart/layout.ts`.
+- FIRST ACCOUNT checks every field as the server does before sending and says each empty or wrong one at once
+  (`Enter a user name`, …), not one per try after the setup token; the rules show under USER NAME and PASSWORD from
+  the start (walk F19).
+- Session detail: the selected set's fade spans its whole row, HIDE included; its set button keeps the state layer
+  (the accent focus ring) but draws no hover tint or line of its own, which would stop at HIDE (walk F20).
+- A test reads the board's copy table and checks that SEND TEST, STOP TEST and the rest alarm lines say the board's
+  words (walk F16).
+
+- The offline banner no longer moves the session page's controls (UX review of wave A, re-review R2): below the wide
+  width it comes inside the room over LOG SET, before the exercise list (over the list in a tall window, under the
+  form in a short one, a phone on its side), so neither that room nor the form or LOG SET moves under a finger. On
+  every other page, and wide, it stands at the window's foot, a short page (Dashboard) too.
+- Wide, the session form is as high as its content and stays under the header, so LOG SET stays in view beside a long
+  routine (1280 × 800, twelve exercises).
+- The first tap on REPS or WEIGHT −/+ while "Tap anywhere to hear the rest alarm." showed was lost on a phone: the line
+  went between the press and the release and the controls moved under the finger. It now keeps its room, unseen,
+  until that rest ends (F01).
+- Session detail numbers each exercise's visible sets 1, 2, 3 as shown, so two devices' SET 2 merged after both were
+  offline read 2 and 3 (F09). Nothing is hidden or deleted.
+- After an UNDO of a last set, logging it again moves on to the next exercise with sets left (F10).
+- Settings' conflict line names what the other side set: "WEEKLY TARGET (DAYS) is now 7" (F17).
+- "Can't reach the server." comes within a moment of the stream ending (was 10–15 s) and goes within 2 s of the
+  server's return (was about 15 s): a visible tab asks every 2 s while offline, never while hidden (F18).
+- A server whose address can't be reached no longer stacks pulls: no probe starts while one is out, asks made while a
+  refresh waits join it (one pull on the return, not a backlog), and the records and stats requests turn offline when
+  the reply's headers take more than 8 s (`REPLY_TIMEOUT_MS`, more for a large write), so an editor's SAVE says "Not
+  saved: offline" instead of spinning (review I1). A body has no limit while it keeps coming (25 s without a byte is
+  offline), and a first sync that fails part way goes on from its last page, so a slow link still finishes (R1). While
+  offline, Dashboard and Stats ask the server again only once it answers, and work out the replica's numbers again
+  only when it changes (review M7).
+- Session detail: HIDE on a set in the middle renumbers no other row (a hidden set keeps its place, unless it was
+  undone and logged again) (review M1).
+- A typed rest shows what it will be stored as before it is taken ("130 → 2:15"), and "Plain digits are seconds" before
+  it is a number: the phone's number pad has no ":". Any typed stepper value the bounds or steps change shows the same
+  line (review M2).
+- A stepper's button: Enter or Space after a hold the finger slid off steps again (was dropped once), and a stepper
+  made unavailable mid-hold stops repeating (review M3, M4).
+- Equipment: an offline SAVE with nothing left to save (the value put back meanwhile) no longer leaves "Not saved:
+  offline" up (review M5).
+- With a worker, the reload question is dropped only once the worker's cache holds the page and its scripts and
+  styles, not as soon as the worker is in control (the second load) (review M8).
+- The rest's kept tap-line room stays after +1 MIN (review M9).
 - Home Assistant screens after the visual review (plan 6e): the media bar measures its trigger buttons as drawn
   (hidden), so SHUFFLE PLAYLIST fits beside the song at 1280 px; More music controls closes on any press outside it,
   the rest of the bar too, and after any trigger runs. A switched-off select shows its value in description (AA),

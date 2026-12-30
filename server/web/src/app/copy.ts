@@ -281,9 +281,14 @@ export const copy = {
     equipmentNames: { dumbbell: 'Dumbbell', barbell: 'Barbell', bodyweight: 'Bodyweight', machine: 'Machine' },
     dumbbellDefaultHandle: 'Dumbbell, default handle',
     dumbbellWith: (handle: string) => `Dumbbell, ${handle}`,
-    rest: 'REST',
+    /** GLOSSARY "Default rest": what a new routine row starts with. */
+    rest: 'DEFAULT REST',
     restShorter: 'Rest 15 seconds shorter',
     restLonger: 'Rest 15 seconds longer',
+    /** Under DEFAULT REST: a routine row keeps its own rest (design "Rest timer"). */
+    restHelp: 'New routine rows start with this. Routines that already have this exercise keep their own rest.',
+    /** Under a typed rest: the phone's number pad has no ":". */
+    restTyped: 'Plain digits are seconds',
     note: 'NOTE',
     notePlaceholder: 'Your own reminder, e.g. seat at 4',
     steps: 'STEPS',
@@ -406,7 +411,10 @@ export const copy = {
     remindLater: 'Remind a day later',
     headsUpCloser: 'Heads-up a day closer to the reminder',
     headsUpEarlier: 'Heads-up a day earlier',
+    /** The REST ALARM card's title (owner 2026-12-29: everything of a rest's end in one card). */
     restAlarm: 'REST ALARM',
+    /** Its sound (the `settings` record's `rest_alarm`). */
+    sound: 'SOUND',
     alarms: { off: 'Off', chime: 'Chime', pulse: 'Pulse', bell: 'Bell', triple_beep: 'Triple beep' },
     playAlarm: 'Play the rest alarm',
     /** GLOSSARY "Alarm stops after": how long every rest alarm rings. */
@@ -471,11 +479,19 @@ export const copy = {
     otherAssistant: 'For another assistant: the token and the address.',
     token: 'TOKEN',
     copyToken: 'COPY TOKEN',
+    /** Without a clipboard (plain HTTP): the COPY buttons select the text, and say so (walk F15). */
+    selectToken: 'SELECT TOKEN',
+    selectCommand: 'SELECT COMMAND',
+    selectAddress: 'SELECT ADDRESS',
     copied: 'COPIED',
     /** The browser gave no clipboard (plain HTTP on the home network): the text is selected instead. */
     copyByHand: 'Selected: copy it with Ctrl+C or Cmd+C.',
+    /** The same on a touch screen (a coarse pointer), which has no Ctrl+C (walk F15). */
+    copyByHandTouch: 'Selected: touch and hold it, then tap Copy.',
     addToClaude: 'ADD TO CLAUDE CODE',
     copyCommand: 'COPY COMMAND',
+    /** Under the command: it carries the token (plan 2 review finding 11). */
+    commandHolds: 'It holds the token: pasted into a terminal, it stays in the shell history.',
     address: 'ADDRESS',
     copyAddress: 'COPY ADDRESS',
     done: 'DONE',
@@ -564,19 +580,43 @@ export const copy = {
     /** GLOSSARY "Media entities": where play/pause, next and previous go, and where the volume goes. */
     mediaControl: 'PLAYBACK CONTROL',
     mediaVolume: 'VOLUME CONTROL',
-    /** GLOSSARY "Alarm speaker": where SPEAKER plays. */
-    alarmSpeaker: 'ALARM SPEAKER',
+    /** GLOSSARY "Volume level": whose level the volume shows (owner 2026-12-29). */
+    mediaVolumeLevel: 'VOLUME LEVEL',
+    /** An empty Volume level, and its picker's first item (its second line the entity it stands for). */
+    sameAsVolume: 'Same as volume control',
+    /** The card's groups (owner 2026-12-29: "structure this better"). */
+    media: 'MEDIA',
+    screen: 'SCREEN',
+    /** GLOSSARY "Alarm speaker": where SPEAKER plays, several at once (owner 2026-12-29). */
+    alarmSpeakers: 'ALARM SPEAKERS',
+    /** The field with several ticked, as the board's row. */
+    speakersCount: (n: number) => `${n} speakers`,
+    /** Their names in a line, as the list sorts them: `A`, `A and B`, `A, B and C`. */
+    speakerNames: (names: readonly string[]) =>
+      names.length < 2 ? (names[0] ?? '') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)!}`,
+    /** At the most a list holds, at its top. */
+    speakersFull: (max: number) => `${max} speakers at most. Untick one to tick another.`,
     /** An empty Playback control, Volume control or Alarm speaker, and their pickers' first item. */
     sameAsPlayer: 'Same as media player',
     /** That item's second line: the media player it stands for, or none. */
     noPlayerSet: 'None set',
-    referenceLight: 'REFERENCE LIGHT',
-    /** Read out by the stepper (its unit read after the value); `referenceMaxCaption` shows, the unit in it. */
-    referenceMax: 'REFERENCE MAX',
-    referenceMaxCaption: 'REFERENCE MAX (%)',
+    /** GLOSSARY "Relative brightness" (was REFERENCE LIGHT): the light the screens follow. */
+    referenceLight: 'RELATIVE BRIGHTNESS',
+    /** GLOSSARY "Light's strongest" (was REFERENCE MAX). Read out by the stepper (its unit read after the value);
+     * `referenceMaxCaption` shows, the unit in it. */
+    referenceMax: "LIGHT'S STRONGEST",
+    referenceMaxCaption: "LIGHT'S STRONGEST (%)",
     percent: '%',
-    lowerMax: 'Lower the reference max by 5 %',
-    raiseMax: 'Raise the reference max by 5 %',
+    lowerMax: "Lower the light's strongest by 5 %",
+    raiseMax: "Raise the light's strongest by 5 %",
+    /** GLOSSARY "Web relative brightness": this browser's own dimming, kept in the browser (no SAVE). */
+    thisScreen: 'THIS SCREEN',
+    dimWithLight: 'Dim this screen with the light',
+    /** Under THIS SCREEN's checkbox: unlike the card's other fields, not shared and not part of SAVE (UX review
+     * 2026-12-30). */
+    thisBrowserOnly: 'This browser only. Applies now.',
+    /** RELATIVE BRIGHTNESS with no light: the board's Relative brightness row's `Off` (GLOSSARY). */
+    lightOff: 'Off',
     presenceSensor: 'PRESENCE SENSOR',
     /** The picker list (6c's EntityPicker words). */
     none: 'None',
@@ -598,11 +638,12 @@ export const copy = {
     } as Record<string, string>,
     presenceStates: { on: 'Someone there', off: 'No one there' } as Record<string, string>,
     notifyDefault: 'Default notifier',
-    restAlarm: 'REST ALARM ON HOME ASSISTANT',
+    /** In the REST ALARM card, whose title already says whose alarm it is (UX review 2026-12-30). */
+    restAlarm: 'HOME ASSISTANT',
     restAlarms: { off: 'OFF', notify: 'NOTIFY', speaker: 'SPEAKER' },
     restAlarmOff: 'Nothing is sent to Home Assistant.',
-    restAlarmNotify: (name: string) => `Sent to ${name} when a rest runs out.`,
-    restAlarmSpeaker: (name: string) => `Played on ${name} when a rest runs out.`,
+    restAlarmNotify: (name: string) => `Sends to ${name} when a rest runs out.`,
+    restAlarmSpeaker: (name: string) => `Plays on ${name} when a rest runs out.`,
     /** NOTIFY or SPEAKER while Home Assistant is not connected. */
     restAlarmNotConnected: 'Nothing is sent until Home Assistant is connected.',
     pickNotify: 'Pick a Notify action first. Nothing is sent without one.',
@@ -614,7 +655,15 @@ export const copy = {
      * server's login. */
     sendTest: 'SEND TEST',
     sendTestLabel: (sound: string, name: string) => `Play ${sound} on ${name} now`,
-    testSent: (name: string) => `Sent to ${name}. Nothing heard? The speaker may not reach the server.`,
+    /** GLOSSARY "Stop test": while the test sound rings. */
+    stopTest: 'STOP TEST',
+    stopTestLabel: (names: string) => `Stop the test on ${names}`,
+    testPlaying: (names: string, count = 1) =>
+      `Playing on ${names}. Nothing heard? The ${count > 1 ? 'speakers' : 'speaker'} may not reach the server.`,
+    testStopped: 'Stopped.',
+    /** `count`: how many speakers it names (two and up: "The speakers"). */
+    testSent: (name: string, count = 1) =>
+      `Sent to ${name}. Nothing heard? The ${count > 1 ? 'speakers' : 'speaker'} may not reach the server.`,
     testNotRun: "Home Assistant couldn't run it",
     testTooSoon: 'Wait a few seconds and try again.',
     /** The server has no WORKOUTD_PUBLIC_URL: it doesn't know the address a speaker can fetch the sound from. */
@@ -677,6 +726,12 @@ export const copy = {
     wrongSetupToken: "Wrong setup token. It is in the server's log.",
     badUsername: 'User name: 1 to 32 of a–z, 0–9, _ . or -, not only dots',
     badPassword: 'Password: 6 to 128 characters',
+    /** FIRST ACCOUNT: the rules under the fields from the start, and an empty field's error (walk F19). */
+    usernameHelp: '1 to 32 of a–z, 0–9, _ . or -',
+    passwordHelp: '6 to 128 characters',
+    enterUsername: 'Enter a user name',
+    enterPassword: 'Enter a password',
+    enterSetupToken: 'Enter the setup token',
     busy: 'The server is busy. Try again.',
     alreadySetUp: 'An account already exists. Log in.',
     offline: "Can't reach the server",
@@ -783,6 +838,9 @@ export const copy = {
     unhideSet: (n: number, name: string) => `Unhide set ${n} of ${name}`,
     /** A set of an exercise the records do not hold. */
     unknownExercise: 'Unknown exercise',
+    /** A dumbbell exercise's set and weight: per dumbbell, as Stats' KG EACH says (walk F14). */
+    setDetailEach: (kg: string, reps: number) => `${kg} kg each × ${reps}`,
+    weightEach: 'WEIGHT (KG EACH)',
   },
   leave: { title: 'Leave without saving?', leave: 'LEAVE' },
   /** In a page's place when the first load of the records failed. */
@@ -790,10 +848,20 @@ export const copy = {
   banner: {
     offline: "Can't reach the server.",
     waiting: (n: number) => `Can't reach the server. ${n} waiting on this browser.`,
+    /** Over plain HTTP no worker keeps the app: a reload without the server would not open it again (F03). */
+    waitingKeepOpen: (n: number) =>
+      `Offline: ${n} ${n === 1 ? 'change' : 'changes'} waiting. Keep this page open until ${n === 1 ? 'it is' : 'they are'} sent.`,
     refused: (n: number) => `${n} refused by the server, kept on this browser.`,
     retry: 'RETRY',
   },
   stale: 'This changed elsewhere since you opened it. Your changes are kept: SAVE again to replace it.',
+  /** The same, naming what the other side set (`WEEKLY TARGET (DAYS) is now 7`, F17). */
+  staleNow: (...changes: string[]) =>
+    `This changed elsewhere since you opened it: ${changes.join(', ')}. Your changes are kept: SAVE again to replace it.`,
+  /** One field the other side set, for `staleNow`. */
+  isNow: (field: string, value: string) => `${field} is now ${value}`,
+  /** An editor's SAVE with the server gone: the draft stays and is saved once the server answers (F08). */
+  saveOffline: 'Not saved: offline. Keep this page open and it will save when the server is back.',
   unsaved: 'Unsaved changes',
   save: 'SAVE',
   notFound: 'No such page',

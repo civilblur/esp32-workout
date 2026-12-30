@@ -9,7 +9,7 @@ import { setTestWidth } from '../../../../test/setup';
 import { SbWidthProvider } from '../../foundation/width';
 import { SbField, type SbOptionItem } from '../SbField';
 import { placePopover, POPOVER_MAX_PX } from './place';
-import { SbSelect } from './SbSelect';
+import { SbSelect, type SbSelectOneProps } from './SbSelect';
 
 const groups: SbOptionItem[] = [
   { value: 'chest', label: 'Chest', start: <span data-testid="icon-chest" /> },
@@ -332,7 +332,7 @@ const players: SbOptionItem[] = [
   { value: 'media_player.living', label: 'Living room speaker', description: 'media_player.living', end: 'Playing' },
 ];
 
-function Filtered(props: Partial<Parameters<typeof SbSelect>[0]> & { width?: number }) {
+function Filtered(props: Partial<SbSelectOneProps> & { width?: number }) {
   const [value, setValue] = useState('media_player.living');
   return (
     <SbWidthProvider>
@@ -580,4 +580,59 @@ describe('placePopover', () => {
       maxHeight: 244,
     });
   });
+});
+
+// DESIGN-LANGUAGE "Several of a select" (the ALARM SPEAKERS, owner 2026-12-29).
+function Several({ headNote }: { headNote?: string }) {
+  const [values, setValues] = useState<string[]>(['media_player.kitchen']);
+  return (
+    <SbWidthProvider>
+      <SbField label="ALARM SPEAKERS">
+        <SbSelect
+          filterable
+          values={values}
+          onValuesChange={setValues}
+          summary={values.length === 0 ? 'None' : `${values.length} ticked`}
+          summaryLabel={values.join(' and ')}
+          options={players.map((p) => (p.value === '' ? { ...p, pinned: true } : p))}
+          headNote={headNote}
+        />
+      </SbField>
+    </SbWidthProvider>
+  );
+}
+
+test('several: a pick ticks or unticks and the list stays open; the pinned none unticks all', async () => {
+  const user = userEvent.setup();
+  render(<Several />);
+  const field = screen.getByRole('combobox', { name: 'ALARM SPEAKERS' });
+  expect(field).toHaveTextContent('1 ticked');
+  await user.click(field);
+  const list = screen.getByRole('listbox');
+  expect(list).toHaveAttribute('aria-multiselectable', 'true');
+  const option = (name: RegExp) => within(list).getByRole('option', { name });
+  expect(option(/Kitchen/)).toHaveAttribute('aria-selected', 'true');
+  expect(option(/None/)).toHaveAttribute('aria-selected', 'false');
+  await user.click(option(/Bedroom/));
+  expect(screen.getByRole('listbox')).toBeInTheDocument();
+  expect(option(/Bedroom/)).toHaveAttribute('aria-selected', 'true');
+  expect(field).toHaveTextContent('2 ticked');
+  expect(field).toHaveTextContent('media_player.kitchen and media_player.bedroom');
+  await user.click(option(/Kitchen/));
+  expect(option(/Kitchen/)).toHaveAttribute('aria-selected', 'false');
+  // Enter on the moved-to row ticks it too.
+  await user.keyboard('{ArrowDown}{Enter}');
+  expect(within(screen.getByRole('listbox')).getAllByRole('option', { selected: true }).length).toBeGreaterThan(0);
+  await user.click(option(/None/));
+  expect(option(/None/)).toHaveAttribute('aria-selected', 'true');
+  expect(field).toHaveTextContent('None');
+  await user.keyboard('{Escape}');
+  expect(screen.queryByRole('listbox')).toBeNull();
+});
+
+test('several: a line at the list top', async () => {
+  const user = userEvent.setup();
+  render(<Several headNote="8 at most" />);
+  await user.click(screen.getByRole('combobox', { name: 'ALARM SPEAKERS' }));
+  expect(screen.getByRole('status')).toHaveTextContent('8 at most');
 });

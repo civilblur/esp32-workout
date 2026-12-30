@@ -175,6 +175,9 @@ training records through the MCP endpoint, `http://<server>:8787/mcp` (`protocol
    claude mcp add --transport http workout http://<server>:8787/mcp --header "Authorization: Bearer <token>"
    ```
 
+   The command holds the token: pasted into a terminal it stays in the shell history (and Claude Code keeps it in
+   `~/.claude.json`). Settings shows the command filled in, with COPY COMMAND.
+
 The assistant sees the exercises, routines, sessions, settings and stats, and can log and correct sets, hide or show
 records and save exercises, routines and the rotation, with the same rules as the web app (a stale change is refused,
 a logged set is never lost). It never reaches accounts, devices, Home Assistant or the tokens. REMOVE in Settings cuts

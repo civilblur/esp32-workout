@@ -33,13 +33,15 @@ struct PickerEntry {
   bool is_typing = false;  // the keyboard shows
   size_t segment = 0;      // the chosen one, 0 = ALL; the layer sets it back to 0 when the keyboard closes
   std::optional<std::string> selected_id;  // the entity chosen now; none: the pinned row, if the spec has one
+  std::vector<std::string> ticked_ids;     // spec.is_multi: the entities ticked now; none: the pinned row
 };
 
 struct PickerRow {
   std::string name;        // Home Assistant's friendly name
   std::string entity_id;   // the line under it
   std::string state_text;  // a copy word; empty: none shown
-  bool is_selected = false;
+  bool is_selected = false;  // spec.is_multi: ticked
+  bool is_dim = false;       // spec.is_multi at max_ticked, not ticked: it takes no tick
   size_t option_index = 0;  // into PickerEntry::options
 };
 
@@ -57,6 +59,8 @@ struct EntityPickerView {
   std::string pinned_label;            // empty: no pinned row
   std::string pinned_detail;           // its second line; empty: one line
   bool is_pinned_selected = false;
+  bool is_multi = false;               // checkboxes; a tap ticks or unticks and the layer stays
+  std::string full_line;               // spec.is_multi at max_ticked: under the pinned row; empty: none
   std::vector<PickerRow> rows;          // at most kPickerRowsMax
   std::string more_text;                // under the rows when the filter left more than them: Search to see more
   std::string notice;  // in place of the rows (under the pinned row): Loading…, Nothing matches, …; empty: none

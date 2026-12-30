@@ -97,6 +97,20 @@ test('editing and saving writes one record with its base', async () => {
   expect(save()).toBeDisabled();
 });
 
+test('a name is cleaned before it is trimmed: a zero-width space after a space goes with it', async () => {
+  const { user, api } = await open(`/exercises/${idOf('Shoulder press')}`);
+  await user.clear(nameField());
+  await user.type(nameField(), 'Bench \u200B');
+  await user.click(save());
+  expect(written(api)).toEqual([[expect.objectContaining({ data: expect.objectContaining({ name: 'Bench' }) })]]);
+  // Only invisible characters: an empty name, refused here with the empty-name message, nothing sent.
+  await user.clear(nameField());
+  await user.type(nameField(), '\u200B\uFEFF');
+  await user.click(save());
+  expect(written(api)).toHaveLength(1);
+  expect(nameField()).toHaveAccessibleDescription(copy.exercises.nameError);
+});
+
 /** What the test writes and reads as the element's scroll offset (jsdom lays nothing out). */
 function scrollOf(element: HTMLElement) {
   let top = 0;
@@ -202,6 +216,11 @@ test('the form edits groups, equipment, rest and note', async () => {
   });
 });
 
+test('DEFAULT REST says the routines keep their own rest (design "Rest timer")', async () => {
+  await open(`/exercises/${idOf('Shoulder press')}`);
+  expect(screen.getByRole('group', { name: words.rest })).toHaveAccessibleDescription(words.restHelp);
+});
+
 test('NOTE comes before STEPS, and the steps are edited and saved as written', async () => {
   const { user, api } = await open(`/exercises/${idOf('Shoulder press')}`);
   const note = screen.getByRole('textbox', { name: words.note });
@@ -271,6 +290,16 @@ test('save_stale_keeps_the_draft', async () => {
     data: { name: 'Overhead press', rest_s: 90, from_device: 7 },
   });
   expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+});
+
+test('a save with the server gone says it will save when back online and keeps the draft (F08)', async () => {
+  const { user } = await open(`/exercises/${idOf('Shoulder press')}`, 1280, {
+    writeRecords: () => Promise.reject(new ApiError(0, 'offline', 'no answer')),
+  });
+  await user.type(nameField(), '!');
+  await user.click(save());
+  expect(screen.getByText(copy.saveOffline)).toBeInTheDocument();
+  expect(nameField()).toHaveValue('Shoulder press!');
 });
 
 test('a save that fails says so and keeps the draft', async () => {

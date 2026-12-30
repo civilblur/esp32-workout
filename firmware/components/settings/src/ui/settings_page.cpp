@@ -2,6 +2,8 @@
 #include "settings/ui/settings_page.h"
 
 #include <algorithm>
+#include <string>
+#include <utility>
 #include <vector>
 
 #include "ui_kit/layout_tags.h"
@@ -79,25 +81,22 @@ void show_notice(lv_obj_t* label, const std::string& notice) {
 
 }  // namespace
 
-void fill_settings(lv_obj_t* content, const SettingsView& view) {
-  // The list spans the screen, so its thumb is at the screen's edge and its own sides are the only inset.
-  lv_obj_set_style_pad_left(content, 0, 0);
-  lv_obj_set_style_pad_right(content, 0, 0);
-  lv_obj_set_style_pad_top(content, 0, 0);
-  lv_obj_t* list = ui_kit::make_scroll_column(content);
-  ui_kit::set_edges(list, Gap::under_header, Gap::between_groups);
-  lv_obj_set_height(list, 0);
-  lv_obj_set_flex_grow(list, 1);
+namespace {
 
+// The sections into a scrolling list; the parts update_list changes are kept on it, freed with it.
+void fill_list(lv_obj_t* list, const SettingsView& view) {
   auto* parts = new ListParts;
   lv_obj_set_user_data(list, parts);
   lv_obj_add_event_cb(
       list, [](lv_event_t* e) { delete static_cast<ListParts*>(lv_event_get_user_data(e)); }, LV_EVENT_DELETE, parts);
 
   for (const SettingsSection& section : view.sections) {
-    lv_obj_t* header = ui_kit::make_section_header(list, {section.label, {}});
-    if (!parts->notices.empty()) ui_kit::set_gap_before(header, Gap::between_groups);
+    // A section of one kind needs no label (a group with one section, the Media group's last).
+    lv_obj_t* first = nullptr;
+    if (!section.label.empty()) first = ui_kit::make_section_header(list, {section.label, {}});
     lv_obj_t* rows = ui_kit::make_grouped_list(list);
+    if (first == nullptr) first = rows;
+    if (!parts->notices.empty()) ui_kit::set_gap_before(first, Gap::between_groups);
     for (const SettingsRow& row : section.rows) parts->controls.push_back(add_row(rows, row));
     lv_obj_t* notice = ui_kit::text(list, Role::body, {}, Tone::warn);
     ui_kit::set_gap_before(notice, Gap::tight);
@@ -106,8 +105,8 @@ void fill_settings(lv_obj_t* content, const SettingsView& view) {
   }
 }
 
-void update_settings(lv_obj_t* content, const SettingsView& view) {
-  const auto& parts = *static_cast<ListParts*>(lv_obj_get_user_data(get_list(content)));
+void update_list(lv_obj_t* list, const SettingsView& view) {
+  const auto& parts = *static_cast<ListParts*>(lv_obj_get_user_data(list));
   size_t index = 0;
   for (size_t at = 0; at < view.sections.size(); ++at) {
     for (const SettingsRow& row : view.sections[at].rows) {
@@ -122,11 +121,36 @@ void update_settings(lv_obj_t* content, const SettingsView& view) {
   }
 }
 
+}  // namespace
+
+void fill_settings(lv_obj_t* content, const SettingsView& view) {
+  // The list spans the screen, so its thumb is at the screen's edge and its own sides are the only inset.
+  lv_obj_set_style_pad_left(content, 0, 0);
+  lv_obj_set_style_pad_right(content, 0, 0);
+  lv_obj_set_style_pad_top(content, 0, 0);
+  lv_obj_t* list = ui_kit::make_scroll_column(content);
+  ui_kit::set_edges(list, Gap::under_header, Gap::between_groups);
+  lv_obj_set_height(list, 0);
+  lv_obj_set_flex_grow(list, 1);
+  fill_list(list, view);
+}
+
+void update_settings(lv_obj_t* content, const SettingsView& view) { update_list(get_list(content), view); }
+
 int32_t get_settings_scroll(lv_obj_t* content) { return lv_obj_get_scroll_y(get_list(content)); }
 
 void set_settings_scroll(lv_obj_t* content, int32_t scroll_y) {
   lv_obj_update_layout(content);
   lv_obj_scroll_to_y(get_list(content), scroll_y, LV_ANIM_OFF);
 }
+
+ui_kit::Page open_settings_group(const SettingsView& view, std::function<void()> on_back, const std::string& back) {
+  const ui_kit::Page page = ui_kit::make_page({view.title, {}}, std::move(on_back), {back, {}});
+  fill_list(page.column, view);
+  lv_screen_load(page.screen);
+  return page;
+}
+
+void update_settings_group(lv_obj_t* column, const SettingsView& view) { update_list(column, view); }
 
 }  // namespace settings::ui

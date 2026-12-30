@@ -7,7 +7,8 @@ use super::extract::{JsonBody, QueryParams};
 use crate::api::error::ApiError;
 use crate::slices::accounts::WebSession as Web;
 use crate::slices::home_assistant::actions::{
-    ActionError, RestAlarmTest, WebAction, rest_alarm_test_call, to_service_call,
+    ActionError, RestAlarmStop, RestAlarmTest, WebAction, rest_alarm_stop_call,
+    rest_alarm_test_call, to_service_call,
 };
 use crate::slices::home_assistant::client::HaCallError;
 use crate::slices::home_assistant::login::HaError;
@@ -179,6 +180,8 @@ pub async fn action(
         ActionError::BadAction(why) => {
             ApiError::new(StatusCode::UNPROCESSABLE_ENTITY, "bad_action", why)
         }
+        // Not from an action: only the rest alarm test names speakers.
+        ActionError::BadIds => bad_speakers(),
     })?;
     // The web session may have ended while the body was read, or end while the call waits in the connection task's
     // queue: checked now, and again by the task just before it sends (an ended session sends nothing: 401).
@@ -215,6 +218,7 @@ pub async fn rest_alarm_test(
         ActionError::BadAction(why) => {
             ApiError::new(StatusCode::UNPROCESSABLE_ENTITY, "bad_action", why)
         }
+        ActionError::BadIds => bad_speakers(),
     })?;
     require_session(&state, &auth)?;
     let taken_ms = state.clock.now_ms();
@@ -241,5 +245,39 @@ pub async fn rest_alarm_test(
         return Err(call_error(e));
     }
     log::line("rest alarm test sent");
+    Ok(StatusCode::NO_CONTENT)
+}
+
+fn bad_speakers() -> ApiError {
+    ApiError::new(
+        StatusCode::UNPROCESSABLE_ENTITY,
+        "bad_json",
+        "entity_ids is 1 to 8 media players, none twice",
+    )
+}
+
+/// STOP TEST (GLOSSARY "Stop test"): `media_stop` on the speakers the test plays on, through the server's own login.
+/// No rate limit: a stop is never louder.
+pub async fn rest_alarm_test_stop(
+    auth: Web,
+    State(state): State<AppState>,
+    JsonBody(body): JsonBody<RestAlarmStop>,
+) -> Result<StatusCode, ApiError> {
+    let call = rest_alarm_stop_call(&body).map_err(|e| match e {
+        ActionError::NotAllowed => ApiError::new(
+            StatusCode::UNPROCESSABLE_ENTITY,
+            "not_allowed",
+            "not a media player",
+        ),
+        ActionError::BadAction(_) | ActionError::BadIds => bad_speakers(),
+    })?;
+    require_session(&state, &auth)?;
+    let alive = state.slices.ha.session_check(&auth, state.clock.clone());
+    state
+        .ha_client
+        .call_while(call, alive)
+        .await
+        .map_err(call_error)?;
+    log::line("rest alarm test stopped");
     Ok(StatusCode::NO_CONTENT)
 }

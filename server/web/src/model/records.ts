@@ -4,6 +4,7 @@
  */
 import type { PulledRecord, WebWrite } from '../api/types';
 import { isDay } from './days';
+import { cleanLine, cleanText } from './text';
 
 export const MUSCLE_GROUPS = [
   'chest',
@@ -159,8 +160,10 @@ export interface HaSettings extends Base {
   mediaPlayer: EntityChoice | null;
   /** GLOSSARY "Playback control" (`media_control`): where play/pause, next and previous go; `null`: the media player. */
   mediaControl: EntityChoice | null;
-  /** GLOSSARY "Volume control" (`media_volume`): where the volume goes, whose level shows; `null`: the media player. */
+  /** GLOSSARY "Volume control" (`media_volume`): where a volume slide goes; `null`: the media player. */
   mediaVolume: EntityChoice | null;
+  /** GLOSSARY "Volume level" (`media_volume_level`): whose level the volume shows; `null`: the volume control. */
+  mediaVolumeLevel: EntityChoice | null;
   presenceSensor: EntityChoice | null;
   referenceLight: EntityChoice | null;
   /** 1–100. */
@@ -169,8 +172,11 @@ export interface HaSettings extends Base {
   notifyAction: string | null;
   autoWorkoutMusic: boolean;
   haRestAlarm: HaRestAlarm;
-  /** GLOSSARY "Alarm speaker" (`rest_alarm_speaker`): where SPEAKER plays; `null`: the media player. */
-  restAlarmSpeaker: EntityChoice | null;
+  /**
+   * GLOSSARY "Alarm speaker" (`rest_alarm_speakers`, an older record's single `rest_alarm_speaker` as a list of one):
+   * where SPEAKER plays, every one at once, at most `MAX_ALARM_SPEAKERS`, none twice; empty: the media player.
+   */
+  restAlarmSpeakers: EntityChoice[];
 }
 
 /** GLOSSARY "Trigger record": one trigger button. */
@@ -202,14 +208,18 @@ export const defaultHaSettings: Omit<HaSettings, keyof Base> = {
   mediaPlayer: null,
   mediaControl: null,
   mediaVolume: null,
+  mediaVolumeLevel: null,
   presenceSensor: null,
   referenceLight: null,
   referenceMaxPct: 70,
   notifyAction: null,
   autoWorkoutMusic: false,
   haRestAlarm: 'off',
-  restAlarmSpeaker: null,
+  restAlarmSpeakers: [],
 };
+
+/** The most Alarm speakers a record holds (`protocol/README.md`, as the board). */
+export const MAX_ALARM_SPEAKERS = 8;
 
 export const defaultSettings: Omit<TrainingSettings, keyof Base> = {
   weeklyTarget: 2,
@@ -253,6 +263,17 @@ const entity: Read<EntityChoice> = (v) => {
   const { entity_id: entityId, name } = object(v);
   if (typeof entityId !== 'string' || entityId === '') return undefined;
   return { entityId, name: typeof name === 'string' && name !== '' ? name : entityId };
+};
+/** The Alarm speakers' list: entries without an id, an id again and those past the most are left out. */
+const entities: Read<EntityChoice[]> = (v) => {
+  if (!Array.isArray(v)) return undefined;
+  const kept: EntityChoice[] = [];
+  for (const item of v) {
+    if (kept.length === MAX_ALARM_SPEAKERS) break;
+    const choice = entity(item);
+    if (choice && !kept.some((k) => k.entityId === choice.entityId)) kept.push(choice);
+  }
+  return kept;
 };
 const notifyId: Read<string> = (v) => (typeof v === 'string' && /^notify\.[a-z0-9_]+$/.test(v) ? v : undefined);
 
@@ -404,7 +425,10 @@ export function parseRecord(r: PulledRecord): Parsed | null {
         },
       };
     }
-    case 'ha_settings':
+    case 'ha_settings': {
+      // The list wins; an older record's single speaker is a list of one (owner 2026-12-29: several speakers).
+      const single = take('rest_alarm_speaker', orNull(entity), null);
+      const speakers = take<EntityChoice[] | null>('rest_alarm_speakers', entities, null);
       return {
         kind: r.kind,
         value: {
@@ -412,15 +436,17 @@ export function parseRecord(r: PulledRecord): Parsed | null {
           mediaPlayer: take('media_player', orNull(entity), null),
           mediaControl: take('media_control', orNull(entity), null),
           mediaVolume: take('media_volume', orNull(entity), null),
+          mediaVolumeLevel: take('media_volume_level', orNull(entity), null),
           presenceSensor: take('presence_sensor', orNull(entity), null),
           referenceLight: take('reference_light', orNull(entity), null),
           referenceMaxPct: take('reference_max_pct', within(1, 100), defaultHaSettings.referenceMaxPct),
           notifyAction: take('notify_action', orNull(notifyId), null),
           autoWorkoutMusic: take('auto_workout_music', flag, false),
           haRestAlarm: take('ha_rest_alarm', oneOf(HA_REST_ALARMS), 'off'),
-          restAlarmSpeaker: take('rest_alarm_speaker', orNull(entity), null),
+          restAlarmSpeakers: speakers ?? (single ? [single] : []),
         },
       };
+    }
     case 'trigger':
       return {
         kind: r.kind,
@@ -450,8 +476,9 @@ function itemData(item: RoutineItem): Data {
 export function exerciseWrite(e: Exercise, hidden = e.hidden): WebWrite {
   return write('exercise', e, hidden, {
     ...e.extra,
-    name: e.name,
-    short: e.short,
+    // Typed texts are cleaned to the server's content rules (`text.ts`): a pasted tab is never refused.
+    name: cleanText(e.name, false),
+    short: cleanLine(e.short),
     primary: e.primary,
     secondary: e.secondary,
     equipment: e.equipment,
@@ -461,8 +488,8 @@ export function exerciseWrite(e: Exercise, hidden = e.hidden): WebWrite {
     sets: e.sets,
     reps: e.reps,
     rest_s: e.restS,
-    note: e.note,
-    how: e.how,
+    note: cleanText(e.note, true),
+    how: cleanText(e.how, true),
     picture: e.picture,
     // Optional on the wire: absent, not null.
     ...(e.pictureUpload === null ? {} : { picture_upload: e.pictureUpload }),
@@ -473,10 +500,10 @@ export function exerciseWrite(e: Exercise, hidden = e.hidden): WebWrite {
 export function routineWrite(r: Routine, hidden = r.hidden): WebWrite {
   return write('routine', r, hidden, {
     ...r.extra,
-    name: r.name,
-    short: r.short,
-    type: r.type,
-    note: r.note,
+    name: cleanText(r.name, false),
+    short: cleanLine(r.short),
+    type: cleanText(r.type, false),
+    note: cleanText(r.note, true),
     items: r.items.map(itemData),
     variants: r.variants.map((items) => items.map(itemData)),
   });
@@ -536,7 +563,10 @@ export function haSettingsWrite(s: HaSettings, hidden = s.hidden): WebWrite {
     ha_rest_alarm: s.haRestAlarm,
     media_control: entityData(s.mediaControl),
     media_volume: entityData(s.mediaVolume),
-    rest_alarm_speaker: entityData(s.restAlarmSpeaker),
+    media_volume_level: entityData(s.mediaVolumeLevel),
+    // The first for a board or web from before, then the list.
+    rest_alarm_speaker: entityData(s.restAlarmSpeakers[0] ?? null),
+    rest_alarm_speakers: s.restAlarmSpeakers.map((speaker) => entityData(speaker)),
   });
 }
 

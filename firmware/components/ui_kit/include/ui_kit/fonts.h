@@ -3,7 +3,9 @@
 // a font: they use the roles (ui_kit/roles.h) and the type tokens (ui_kit/type_tokens.h), which hold these.
 //
 // Text fonts: Saira (wdth 100, kerning kept, digits tabular) for Latin (0x20-0x7E, 0xA0-0x17F, – — · • → ← − … ‹ › × °
-// ’ “ ”), no fallback: the screen shows English, and a character outside these draws as LVGL's missing-glyph box.
+// ’ “ ”), no fallback: the screen shows English, and a character outside these draws as LVGL's missing-glyph box. The
+// media metadata's labels alone use twins of font_body and font_title with the CJK fallback behind them
+// (ui_kit/cjk_font.h).
 // Each font's line height is its role's line box (tools/fix_font_metrics.py).
 //   font_label     12 px  500  line box 16
 //   font_button    15 px  500  line box 20

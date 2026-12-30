@@ -1113,3 +1113,142 @@ fn edits_of_seed_records_keep_their_ids() {
     assert_eq!(saved.id, a.id);
     assert_eq!(routine_named(&f, "Routine A1").id, a.id);
 }
+
+#[test]
+fn a_retry_with_another_routine_variant_or_day_is_request_id_used() {
+    let f = fixture();
+    let who = TestWho::live();
+    f.training.log_set(&who, log("bench-1", 60_000, 8)).unwrap();
+    let before = f.records.count().unwrap();
+    let a = routine_named(&f, "Routine A");
+    let other_routine = LogSet {
+        routine_id: Some(a.id.clone()),
+        ..log("bench-1", 60_000, 8)
+    };
+    assert_eq!(
+        code(f.training.log_set(&who, other_routine).unwrap_err()),
+        "request_id_used"
+    );
+    let other_day = LogSet {
+        day: Some("2026-12-25".into()),
+        ..log("bench-1", 60_000, 8)
+    };
+    assert_eq!(
+        code(f.training.log_set(&who, other_day).unwrap_err()),
+        "request_id_used"
+    );
+    // No day given: the set's session is what counts, and it matches.
+    let no_day = LogSet {
+        day: None,
+        ..log("bench-1", 60_000, 8)
+    };
+    assert!(f.training.log_set(&who, no_day).unwrap().repeated);
+    assert_eq!(f.records.count().unwrap(), before);
+
+    // A session this call started with variant 1: the same call with variant 2 is not its retry.
+    let b = routine_named(&f, "Routine B");
+    f.clock.advance(3 * 60 * MIN);
+    let v1 = LogSet {
+        routine_id: Some(b.id.clone()),
+        variant: Some(1),
+        ..log("bench-2", 60_000, 8)
+    };
+    assert!(
+        f.training
+            .log_set(&who, v1.clone())
+            .unwrap()
+            .started_session
+    );
+    assert!(f.training.log_set(&who, v1.clone()).unwrap().repeated);
+    let v2 = LogSet {
+        variant: Some(2),
+        ..v1
+    };
+    assert_eq!(
+        code(f.training.log_set(&who, v2).unwrap_err()),
+        "request_id_used"
+    );
+}
+
+#[test]
+fn the_retry_window_counts_from_the_logging_and_a_hidden_set_is_no_retry() {
+    let f = fixture();
+    let who = TestWho::live();
+    let logged = f.training.log_set(&who, log("bench-1", 60_000, 8)).unwrap();
+    let hide = |hidden: bool, base: i64| SetHidden {
+        kind: "set".into(),
+        id: logged.set_id.clone(),
+        hidden,
+        base_change_no: base,
+    };
+    // Hidden and shown again late in the window: the stored version is newer, the logging is not.
+    f.clock.advance(5 * MIN);
+    let hidden = f
+        .training
+        .set_hidden(&who, hide(true, logged.change_no))
+        .unwrap();
+    assert_eq!(
+        code(
+            f.training
+                .log_set(&who, log("bench-1", 60_000, 8))
+                .unwrap_err()
+        ),
+        "request_id_used"
+    );
+    f.clock.advance(9 * MIN);
+    f.training
+        .set_hidden(&who, hide(false, hidden.change_no))
+        .unwrap();
+    assert!(
+        f.training
+            .log_set(&who, log("bench-1", 60_000, 8))
+            .unwrap()
+            .repeated
+    );
+    f.clock.advance(2 * MIN);
+    assert_eq!(
+        code(
+            f.training
+                .log_set(&who, log("bench-1", 60_000, 8))
+                .unwrap_err()
+        ),
+        "request_id_used"
+    );
+}
+
+#[test]
+fn names_are_trimmed_and_an_empty_one_is_refused() {
+    let f = fixture();
+    let who = TestWho::live();
+    let saved = f
+        .training
+        .save_exercise(&who, new_exercise("fly-1", "  Cable fly \t"))
+        .unwrap();
+    let stored = f.records.get(&saved.id).unwrap().unwrap();
+    assert_eq!(stored.record.data["name"], "Cable fly");
+    // The retry with the same untrimmed name is the same call.
+    assert!(
+        f.training
+            .save_exercise(&who, new_exercise("fly-1", "  Cable fly \t"))
+            .unwrap()
+            .repeated
+    );
+    match f
+        .training
+        .save_exercise(&who, new_exercise("fly-2", "   "))
+        .unwrap_err()
+    {
+        CommandError::Write(WriteError::Invalid(i)) => {
+            assert_eq!((i.code, i.field.as_deref()), ("bad_value", Some("name")));
+        }
+        other => panic!("{other:?}"),
+    }
+    let routine = RoutineEdit {
+        request_id: Some("r-1".into()),
+        name: Some(" Upper day ".into()),
+        ..Default::default()
+    };
+    let saved = f.training.save_routine(&who, routine).unwrap();
+    let stored = f.records.get(&saved.id).unwrap().unwrap();
+    assert_eq!(stored.record.data["name"], "Upper day");
+}

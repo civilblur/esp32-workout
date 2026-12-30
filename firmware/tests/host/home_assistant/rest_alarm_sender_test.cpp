@@ -7,6 +7,7 @@
 
 #include <doctest/doctest.h>
 
+#include <map>
 #include <string>
 #include <vector>
 
@@ -46,12 +47,14 @@ struct Rig {
   std::string content_id;  // the Alarm speaker's, as HaMediaSource reports it
   std::string speaker = "media_player.living_room";  // the Alarm speaker watched now
   std::string server = kServer;  // the board's server address
+  std::map<std::string, std::string, std::less<>> contents;  // other Alarm speakers' content ids
   std::vector<std::string> log;
 
   Rig() {
     connection.status = HaStatus::connected;
     sender.get_server_url = [this] { return server; };
     sender.get_speaker_content_id = [this](std::string_view entity_id) {
+      if (const auto found = contents.find(entity_id); found != contents.end()) return found->second;
       return entity_id == speaker ? content_id : std::string();
     };
     sender.log = [this](std::string_view line) { log.emplace_back(line); };
@@ -95,7 +98,7 @@ TEST_CASE("rest_alarm: what a choice still needs") {
   CHECK(missing(settings, false, "off") == RestAlarmMissing::sound);  // the sound before the server
   settings.media_player.reset();  // all missing: the speaker first
   CHECK(missing(settings, false, "off") == RestAlarmMissing::speaker);
-  settings.rest_alarm_speaker = home_assistant::EntityOption{.entity_id = "media_player.kitchen", .name = "Kitchen"};
+  settings.rest_alarm_speakers = {home_assistant::EntityOption{.entity_id = "media_player.kitchen", .name = "Kitchen"}};
   CHECK(missing(settings, true) == RestAlarmMissing::none);  // the Alarm speaker plays without a Media player
 }
 
@@ -123,6 +126,11 @@ TEST_CASE("rest_alarm: the sound's URL on the server rings for Alarm stops after
   CHECK(home_assistant::get_ring_seconds(5) == 5);
   CHECK(home_assistant::get_ring_seconds(30) == 30);
   CHECK(home_assistant::get_ring_seconds(0) == 30);  // out of range (never given): the longest ring
+  // SEND TEST is short (owner 2026-12-29: "keep the test short only then like 3s or so"), never past Alarm stops after.
+  CHECK(home_assistant::get_test_ring_seconds(10) == 3);
+  CHECK(home_assistant::get_test_ring_seconds(30) == 3);
+  CHECK(home_assistant::get_test_ring_seconds(2) == 2);
+  CHECK(home_assistant::get_test_ring_seconds(0) == 3);
   CHECK(home_assistant::get_ring_seconds(-1) == 30);
   CHECK(home_assistant::get_ring_seconds(600) == 30);
   CHECK(home_assistant::make_sound_url(kServer, RestAlarmSound::chime, 0) ==
@@ -168,7 +176,7 @@ TEST_CASE("rest_alarm: rest end plays the rest alarm sound on the Media player, 
 TEST_CASE("rest_alarm: an Alarm speaker of its own plays the sound and gets the media_stop") {
   Rig rig;
   HaSettings settings = make_settings(HaRestAlarm::speaker);
-  settings.rest_alarm_speaker = home_assistant::EntityOption{.entity_id = "media_player.kitchen", .name = "Kitchen"};
+  settings.rest_alarm_speakers = {home_assistant::EntityOption{.entity_id = "media_player.kitchen", .name = "Kitchen"}};
   rig.rest_over(settings, "set-1 1000", 0, 5);
   REQUIRE(rig.connection.posts.size() == 1);
   CHECK(rig.connection.posts[0].path == home_assistant::kPlayMediaPath);
@@ -188,7 +196,7 @@ TEST_CASE("rest_alarm: an Alarm speaker of its own plays the sound and gets the 
 TEST_CASE("rest_alarm: an Alarm speaker changed during the ring is not asked, nor stopped") {
   Rig rig;
   HaSettings settings = make_settings(HaRestAlarm::speaker);
-  settings.rest_alarm_speaker = home_assistant::EntityOption{.entity_id = "media_player.kitchen", .name = "Kitchen"};
+  settings.rest_alarm_speakers = {home_assistant::EntityOption{.entity_id = "media_player.kitchen", .name = "Kitchen"}};
   rig.speaker = "media_player.kitchen";
   rig.rest_over(settings, "set-1 1000", 0, 5);
   rig.answer(0);
@@ -423,4 +431,132 @@ TEST_CASE("rest_alarm: an answer after the sender is freed does nothing") {
   connection.posts[0].on_done(std::vector<uint8_t>{});
   scheduler.advance_ms(60'000);
   CHECK(done_count == 0);
+}
+
+TEST_CASE("rest_alarm: the bodies name several speakers as a list") {
+  const std::vector<std::string> two{"media_player.kitchen", "media_player.bedroom"};
+  CHECK(home_assistant::encode_announce_body(two, kAnnounceId) ==
+        std::string(R"({"entity_id":["media_player.kitchen","media_player.bedroom"],"media_content_id":")") +
+            kAnnounceId + R"(","media_content_type":"music","announce":true})");
+  CHECK(home_assistant::encode_entity_body(two) == R"({"entity_id":["media_player.kitchen","media_player.bedroom"]})");
+  CHECK(home_assistant::encode_entity_body(std::vector<std::string>{}).empty());
+  CHECK(home_assistant::encode_announce_body(std::vector<std::string>{}, kAnnounceId).empty());
+}
+
+// Several Alarm speakers (owner 2026-12-29): one play_media naming them all; at Alarm stops after, media_stop to
+// those still playing the sound only.
+TEST_CASE("rest_alarm: several Alarm speakers play at once, each stopped only while it plays the sound") {
+  Rig rig;
+  HaSettings settings = make_settings(HaRestAlarm::speaker);
+  settings.rest_alarm_speakers = {{.entity_id = "media_player.kitchen", .name = "Kitchen"},
+                                  {.entity_id = "light.desk", .name = "Not a player"},
+                                  {.entity_id = "media_player.bedroom", .name = "Bedroom"},
+                                  {.entity_id = "media_player.hall", .name = "Hall"}};
+  rig.rest_over(settings, "set-1 1000", 0, 10);
+  REQUIRE(rig.connection.posts.size() == 1);
+  CHECK(rig.connection.posts[0].json_body ==
+        std::string(R"({"entity_id":["media_player.kitchen","media_player.bedroom","media_player.hall"],)") +
+            R"("media_content_id":")" + kAnnounceId + R"(","media_content_type":"music","announce":true})");
+  rig.answer(0);
+  rig.contents = {{"media_player.kitchen", kAnnounceId}, {"media_player.bedroom", "spotify:track:1"},
+                  {"media_player.hall", kAnnounceId}};
+  rig.scheduler.advance_ms(10'000);
+  REQUIRE(rig.connection.posts.size() == 2);
+  CHECK(rig.connection.posts[1].path == home_assistant::kMediaStopPath);
+  CHECK(rig.connection.posts[1].json_body == R"({"entity_id":["media_player.kitchen","media_player.hall"]})");
+}
+
+// GLOSSARY "Stop test" (owner 2026-12-29): STOP TEST stops the test's sound on every speaker, whatever they report.
+TEST_CASE("rest_alarm: stop_test stops the test's sound on every speaker and ends its ring") {
+  Rig rig;
+  HaSettings settings = make_settings(HaRestAlarm::speaker);
+  settings.rest_alarm_speakers = {{.entity_id = "media_player.kitchen", .name = "Kitchen"},
+                                  {.entity_id = "media_player.bedroom", .name = "Bedroom"}};
+  std::vector<bool> ends;
+  rig.sender.stop_test();  // nothing rings: nothing sent
+  CHECK(rig.connection.posts.empty());
+  rig.sender.send_test(settings, make_call(30), {}, [&ends](bool is_stopped) { ends.push_back(is_stopped); });
+  CHECK_FALSE(rig.sender.is_test_ringing());  // not answered yet
+  rig.answer(0);
+  CHECK(rig.sender.is_test_ringing());
+  rig.content_id = "spotify:track:1";  // the players keep the music's id: a tap would stop nothing, STOP TEST does
+  rig.scheduler.advance_ms(2'000);
+  rig.sender.stop_test();
+  REQUIRE(rig.connection.posts.size() == 2);
+  CHECK(rig.connection.posts[1].path == home_assistant::kMediaStopPath);
+  CHECK(rig.connection.posts[1].json_body == R"({"entity_id":["media_player.kitchen","media_player.bedroom"]})");
+  CHECK(ends == std::vector<bool>{true});
+  CHECK_FALSE(rig.sender.is_test_ringing());
+  rig.content_id = kAnnounceId;
+  rig.scheduler.advance_ms(60'000);
+  CHECK(rig.connection.posts.size() == 2);  // the ring's checks are over: no second stop
+  rig.sender.stop_test();
+  CHECK(rig.connection.posts.size() == 2);
+  CHECK(ends.size() == 1);
+  CHECK(rig.log.back() == "rest alarm: test stopped");
+}
+
+// Code review 2026-12-29: STOP TEST while Home Assistant is away stops nothing, so it never says Stopped.
+TEST_CASE("rest_alarm: stop_test while not connected says why and drops the ring") {
+  for (const auto [status, error] : {std::pair{HaStatus::unreachable, shared::Error::network_unreachable},
+                                     std::pair{HaStatus::logged_out, shared::Error::auth_rejected}}) {
+    Rig rig;
+    std::vector<bool> ends;
+    rig.sender.send_test(make_settings(HaRestAlarm::speaker), make_call(30), {},
+                         [&ends](bool is_stopped) { ends.push_back(is_stopped); });
+    rig.answer(0);
+    REQUIRE(rig.sender.is_test_ringing());
+    rig.connection.status = status;
+    const shared::Result<void> stopped = rig.sender.stop_test();
+    REQUIRE_FALSE(stopped);
+    CHECK(stopped.error() == error);
+    CHECK(ends.empty());  // never "Stopped."
+    CHECK_FALSE(rig.sender.is_test_ringing());
+    CHECK(rig.count_posts(home_assistant::kMediaStopPath) == 0);
+    rig.connection.status = HaStatus::connected;
+    rig.scheduler.advance_ms(60'000);
+    CHECK(ends.empty());  // the ring's checks are over too
+    CHECK(rig.count_posts(home_assistant::kMediaStopPath) == 0);
+  }
+}
+
+TEST_CASE("rest_alarm: a test's ring ends by itself, by a tap, or for a newer alarm") {
+  int64_t touched_at_ms = -1'000'000;
+  Rig rig;
+  rig.sender.get_touch_idle_ms = [&rig, &touched_at_ms] {
+    return static_cast<int64_t>(rig.scheduler.get_now_ms()) - touched_at_ms;
+  };
+  std::vector<bool> ends;
+  const auto heard = [&ends](bool is_stopped) { ends.push_back(is_stopped); };
+  rig.sender.send_test(make_settings(HaRestAlarm::speaker), make_call(5), {}, heard);
+  rig.answer(0);
+  rig.scheduler.advance_ms(5'000);
+  CHECK(ends == std::vector<bool>{false});  // Alarm stops after
+  CHECK_FALSE(rig.sender.is_test_ringing());
+
+  rig.sender.send_test(make_settings(HaRestAlarm::speaker), make_call(30), {}, heard);
+  rig.answer(1);
+  rig.scheduler.advance_ms(2'000);
+  touched_at_ms = static_cast<int64_t>(rig.scheduler.get_now_ms());  // a tap elsewhere on the board
+  rig.scheduler.advance_ms(home_assistant::kRingCheckMs);
+  CHECK(ends == std::vector<bool>{false, true});
+
+  rig.sender.send_test(make_settings(HaRestAlarm::speaker), make_call(30), {}, heard);
+  rig.answer(2);
+  rig.scheduler.advance_ms(1'000);
+  rig.rest_over(make_settings(HaRestAlarm::speaker), "set-9 1000");  // a real rest alarm now
+  CHECK(ends == std::vector<bool>{false, true, false});
+  CHECK_FALSE(rig.sender.is_test_ringing());
+  rig.answer(3);
+  CHECK_FALSE(rig.sender.is_test_ringing());  // the rest alarm's ring is no test
+  rig.sender.stop_test();
+  CHECK(rig.count_posts(home_assistant::kMediaStopPath) == 0);  // never a rest alarm's sound by STOP TEST
+  rig.scheduler.advance_ms(60'000);
+  CHECK(ends.size() == 3);
+
+  // Notify: no ring.
+  rig.sender.send_test(make_settings(HaRestAlarm::notify), make_call(30), {}, heard);
+  rig.answer(4);
+  CHECK(ends.size() == 3);
+  CHECK_FALSE(rig.sender.is_test_ringing());
 }

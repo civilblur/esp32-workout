@@ -14,6 +14,7 @@ import {
   picker,
   saveButton,
   section,
+  alarmSection,
   status,
   words,
 } from './renderHa.test-helper';
@@ -22,6 +23,7 @@ import { pick } from '../../../../test/select';
 const refusal = (http: number, code: string, detail = '') => new ApiError(http, code, detail);
 const field = (name: string) => within(section()).getByLabelText(name);
 const button = (name: string) => within(section()).getByRole('button', { name });
+const alarmButton = (name: string) => within(alarmSection()).getByRole('button', { name });
 const optionRows = () =>
   screen.getAllByRole('option').map((row) => row.querySelector('[data-part="label"]')?.textContent ?? '');
 
@@ -42,7 +44,7 @@ test('connected: STATUS, URL, USER NAME, LOG OUT and the lists', async () => {
   expect(button(words.logOut)).toBeEnabled();
   expect(within(ha).getByText(words.updated('07:30'))).toBeInTheDocument();
   expect(picker(words.mediaPlayer)).toHaveTextContent('Living room speaker');
-  expect(picker(words.notifyAction)).toHaveTextContent('Phone');
+  expect(picker(words.mediaVolumeLevel)).toHaveTextContent(words.sameAsVolume);
   expect(picker(words.mediaPlayer)).toBeEnabled();
   expect(within(ha).queryByRole('form')).toBeNull();
 });
@@ -257,7 +259,9 @@ test('picking a media player and SAVE make one ha_settings write with the other 
           // An older record gains the media entities as null: the media player.
           media_control: null,
           media_volume: null,
+          media_volume_level: null,
           rest_alarm_speaker: null,
+          rest_alarm_speakers: [],
         },
       }),
     ],
@@ -265,13 +269,14 @@ test('picking a media player and SAVE make one ha_settings write with the other 
   expect(saveButton()).toBeDisabled();
 });
 
-test('PLAYBACK CONTROL and VOLUME CONTROL sit with MEDIA PLAYER, read Same as media player, and save their own', async () => {
+test('PLAYBACK CONTROL, VOLUME CONTROL and VOLUME LEVEL sit with MEDIA PLAYER, read Same as …, and save their own', async () => {
   const { user, written } = await openHa();
   expect(picker(words.mediaControl)).toHaveTextContent(words.sameAsPlayer);
   expect(picker(words.mediaVolume)).toHaveTextContent(words.sameAsPlayer);
-  // One row of their own, in their order.
+  expect(picker(words.mediaVolumeLevel)).toHaveTextContent(words.sameAsVolume);
+  // MEDIA: a group of their own, in their order.
   const row = picker(words.mediaPlayer).closest('.grid')!;
-  expect(within(row as HTMLElement).getAllByRole('combobox')).toHaveLength(3);
+  expect(within(row as HTMLElement).getAllByRole('combobox')).toHaveLength(4);
   await user.click(picker(words.mediaControl));
   // The pinned first item names the player it stands for.
   expect(optionRows()[0]).toBe(words.sameAsPlayer);
@@ -279,11 +284,17 @@ test('PLAYBACK CONTROL and VOLUME CONTROL sit with MEDIA PLAYER, read Same as me
   await user.click(screen.getByRole('option', { name: /Kitchen speaker/ }));
   await user.click(picker(words.mediaVolume));
   await user.click(screen.getByRole('option', { name: /Office speaker/ }));
+  // VOLUME LEVEL's pinned item names the volume control it stands for now.
+  await user.click(picker(words.mediaVolumeLevel));
+  expect(optionRows()[0]).toBe(words.sameAsVolume);
+  expect(screen.getAllByRole('option')[0]).toHaveTextContent('Office speaker');
+  await user.click(screen.getByRole('option', { name: /Kitchen speaker/ }));
   await user.click(saveButton());
   expect(written()[0]![0]!.data).toMatchObject({
     media_player: chosen.media_player,
     media_control: { entity_id: 'media_player.kitchen', name: 'Kitchen speaker' },
     media_volume: { entity_id: 'media_player.office', name: 'Office speaker' },
+    media_volume_level: { entity_id: 'media_player.kitchen', name: 'Kitchen speaker' },
   });
 });
 
@@ -295,7 +306,7 @@ test('a new media player with the controls empty: their first item names it, and
   await user.click(picker(words.mediaControl));
   expect(screen.getAllByRole('option')[0]).toHaveTextContent('Kitchen speaker');
   await user.keyboard('{Escape}');
-  expect(within(section()).getByText(words.restAlarmSpeaker('Kitchen speaker'))).toBeInTheDocument();
+  expect(within(alarmSection()).getByText(words.restAlarmSpeaker('Kitchen speaker'))).toBeInTheDocument();
   await user.click(saveButton());
   expect(written()[0]![0]!.data).toMatchObject({ media_control: null, media_volume: null, rest_alarm_speaker: null });
 });
@@ -314,20 +325,44 @@ test('Same as media player empties PLAYBACK CONTROL again; with no media player 
   expect(picker(words.mediaControl)).toHaveTextContent(words.none);
   expect(picker(words.mediaControl)).toBeDisabled();
   expect(picker(words.mediaVolume)).toHaveTextContent(words.none);
+  expect(picker(words.mediaVolumeLevel)).toHaveTextContent(words.none);
 });
 
-test('NONE clears a choice; the notify action is written as its id', async () => {
+test('Off clears the light; the notify action (REST ALARM, with NOTIFY) is written as its id', async () => {
   const { user, written } = await openHa();
   await user.click(picker(words.referenceLight));
-  await user.click(screen.getByRole('option', { name: new RegExp(`^${words.none}`) }));
+  await user.click(screen.getByRole('option', { name: new RegExp(`^${words.lightOff}`) }));
+  // No light: RELATIVE BRIGHTNESS reads Off (the board's row), LIGHT'S STRONGEST and THIS SCREEN are off.
+  expect(picker(words.referenceLight)).toHaveTextContent(words.lightOff);
+  expect(within(section()).getByRole('button', { name: words.raiseMax })).toBeDisabled();
+  expect(within(section()).getByRole('checkbox', { name: words.dimWithLight })).toBeDisabled();
+  // NOTIFY ACTION stands beside the choice only with NOTIFY (owner 2026-12-29: it is the rest alarm's).
+  expect(screen.queryByRole('combobox', { name: words.notifyAction })).toBeNull();
+  const alarm = within(alarmSection()).getByRole('radiogroup', { name: words.restAlarm });
+  await user.click(within(alarm).getByRole('radio', { name: words.restAlarms.notify }));
   await user.click(picker(words.notifyAction));
   expect(optionRows()).toEqual([words.none, words.notifyDefault, 'Phone']);
   await user.click(screen.getByRole('option', { name: new RegExp(words.notifyDefault) }));
   await user.click(saveButton());
-  expect(written()[0]![0]!.data).toMatchObject({ reference_light: null, notify_action: 'notify.notify' });
+  expect(written()[0]![0]!.data).toMatchObject({
+    reference_light: null,
+    notify_action: 'notify.notify',
+    ha_rest_alarm: 'notify',
+  });
 });
 
-test('REFERENCE MAX steps by 5 % and saves with the choices; its caption carries the unit', async () => {
+test('THIS SCREEN says it is this browser only and applies now', async () => {
+  localStorage.clear();
+  const { user } = await openHa();
+  const box = within(section()).getByRole('checkbox', { name: words.dimWithLight });
+  expect(box).toBeEnabled();
+  expect(box).toHaveAccessibleDescription(words.thisBrowserOnly);
+  await user.click(box);
+  expect(localStorage.getItem('workout.dimWithLight')).toBe('on');
+  localStorage.clear();
+});
+
+test("LIGHT'S STRONGEST steps by 5 % and saves with the choices; its caption carries the unit", async () => {
   const { user, written } = await openHa();
   expect(within(section()).getByText(words.referenceMaxCaption)).toBeInTheDocument();
   expect(within(section()).getByRole('spinbutton', { name: words.referenceMax })).toHaveAttribute('aria-valuetext', '70 %');
@@ -338,12 +373,12 @@ test('REFERENCE MAX steps by 5 % and saves with the choices; its caption carries
 
 test('the rest alarm on Home Assistant: OFF, NOTIFY or SPEAKER and its line; no voice', async () => {
   const { user, written } = await openHa();
-  const alarm = within(section()).getByRole('radiogroup', { name: words.restAlarm });
+  const alarm = within(alarmSection()).getByRole('radiogroup', { name: words.restAlarm });
   expect(within(alarm).getByRole('radio', { name: words.restAlarms.speaker })).toBeChecked();
-  expect(within(section()).getByText(words.restAlarmSpeaker('Living room speaker'))).toBeInTheDocument();
-  expect(within(section()).queryByText(/voice/i)).toBeNull();
+  expect(within(alarmSection()).getByText(words.restAlarmSpeaker('Living room speaker'))).toBeInTheDocument();
+  expect(within(alarmSection()).queryByText(/voice/i)).toBeNull();
   await user.click(within(alarm).getByRole('radio', { name: words.restAlarms.notify }));
-  expect(within(section()).getByText(words.restAlarmNotify('Phone'))).toBeInTheDocument();
+  expect(within(alarmSection()).getByText(words.restAlarmNotify('Phone'))).toBeInTheDocument();
   await user.click(saveButton());
   expect(written()[0]![0]!.data).toMatchObject({ ha_rest_alarm: 'notify' });
 });
@@ -351,8 +386,8 @@ test('the rest alarm on Home Assistant: OFF, NOTIFY or SPEAKER and its line; no 
 test('not connected, NOTIFY and SPEAKER say nothing is sent until it is, not where it would go', async () => {
   for (const reply of [status({ status: 'unreachable' }), status({ status: 'logged_out' })]) {
     await openHa({ ha: fakeHa({ status: () => Promise.resolve(reply) }) });
-    expect(within(section()).getByText(words.restAlarmNotConnected)).toBeInTheDocument();
-    expect(within(section()).queryByText(words.restAlarmSpeaker('Living room speaker'))).toBeNull();
+    expect(within(alarmSection()).getByText(words.restAlarmNotConnected)).toBeInTheDocument();
+    expect(within(alarmSection()).queryByText(words.restAlarmSpeaker('Living room speaker'))).toBeNull();
     cleanup();
   }
   // Not even what is missing: its picker is off.
@@ -360,13 +395,13 @@ test('not connected, NOTIFY and SPEAKER say nothing is sent until it is, not whe
     ha: fakeHa({ status: () => Promise.resolve(status({ status: 'unreachable' })) }),
     records: [haRecord({ ha_rest_alarm: 'speaker' })],
   });
-  expect(within(section()).getByText(words.restAlarmNotConnected)).toBeInTheDocument();
-  expect(within(section()).queryByText(words.pickSpeaker)).toBeNull();
+  expect(within(alarmSection()).getByText(words.restAlarmNotConnected)).toBeInTheDocument();
+  expect(within(alarmSection()).queryByText(words.pickSpeaker)).toBeNull();
 });
 
 test('a missing target is said in warn', async () => {
   await openHa({ records: [haRecord({ ha_rest_alarm: 'speaker' })] });
-  const line = within(section()).getByRole('alert');
+  const line = within(alarmSection()).getByRole('alert');
   expect(line).toHaveTextContent(words.pickSpeaker);
   expect(line).toHaveClass('text-sb-warning');
 });
@@ -440,7 +475,7 @@ test('a stored voice is ignored and kept as it was', async () => {
   });
 });
 
-const sendTest = () => within(section()).queryByRole('button', { name: /^Play .* now$/ });
+const sendTest = () => within(alarmSection()).queryByRole('button', { name: /^Play .* now$/ });
 
 test('SEND TEST plays REST ALARM\'s sound (as edited) on the media player through the server', async () => {
   let answer: () => void = () => {};
@@ -449,13 +484,93 @@ test('SEND TEST plays REST ALARM\'s sound (as edited) on the media player throug
   const test = sendTest();
   expect(test).toHaveAccessibleName(words.sendTestLabel('Chime', 'Living room speaker'));
   expect(test).toHaveTextContent(words.sendTest);
-  // TRAINING's choices as edited, not yet saved: Triple beep for 30 s.
-  await pick(user, screen.getByRole('combobox', { name: copy.settings.restAlarm }), 'Triple beep');
+  // REST ALARM's choices as edited, not yet saved: Triple beep; a short test whatever ALARM STOPS AFTER says (owner
+  // 2026-12-29: "keep the test short only then like 3s or so").
+  await pick(user, screen.getByRole('combobox', { name: copy.settings.sound }), 'Triple beep');
   await pick(user, screen.getByRole('combobox', { name: copy.settings.alarmStopsAfter }), '30 s');
   await user.click(sendTest()!);
-  expect(restAlarmTest).toHaveBeenCalledWith({ entity_id: 'media_player.living_room', sound: 'triple_beep', seconds: 30 });
+  expect(restAlarmTest).toHaveBeenCalledWith({
+    entity_ids: ['media_player.living_room'],
+    sound: 'triple_beep',
+    seconds: 3,
+  });
   await act(async () => answer());
-  expect(within(section()).getByText(words.testSent('Living room speaker'))).toBeInTheDocument();
+  // GLOSSARY "Stop test": it rings now.
+  expect(within(alarmSection()).getByText(words.testPlaying('Living room speaker'))).toBeInTheDocument();
+  expect(alarmButton(words.stopTestLabel('Living room speaker'))).toHaveTextContent(words.stopTest);
+});
+
+// Owner 2026-12-29: "Allow to also stop the send test while it is still running".
+test('STOP TEST while the test sound rings stops it on every speaker; Stopped. and SEND TEST again', async () => {
+  const restAlarmTest = vi.fn(() => Promise.resolve());
+  let stopped: () => void = () => {};
+  const restAlarmTestStop = vi.fn(() => new Promise<void>((resolve) => (stopped = resolve)));
+  const speakers = [
+    { entity_id: 'media_player.kitchen', name: 'Kitchen speaker' },
+    { entity_id: 'media_player.bedroom', name: 'Bedroom speaker' },
+  ];
+  const { user } = await openHa({
+    ha: fakeHa({ restAlarmTest, restAlarmTestStop }),
+    records: [haRecord({ ...chosen, rest_alarm_speakers: speakers })],
+  });
+  await user.click(sendTest()!);
+  const names = 'Bedroom speaker and Kitchen speaker';
+  const stop = alarmButton(words.stopTestLabel(names));
+  await user.click(stop);
+  expect(restAlarmTestStop).toHaveBeenCalledWith({ entity_ids: ['media_player.kitchen', 'media_player.bedroom'] });
+  await act(async () => stopped());
+  expect(within(alarmSection()).getByText(words.testStopped)).toBeInTheDocument();
+  expect(sendTest()).toHaveAccessibleName(words.sendTestLabel('Chime', names));
+});
+
+test('left to ring, SEND TEST comes back after its 3 s with Sent to …', async () => {
+  let answer: () => void = () => {};
+  const restAlarmTest = vi.fn(() => new Promise<void>((resolve) => (answer = resolve)));
+  const { user } = await openHa({ ha: fakeHa({ restAlarmTest }) });
+  await user.click(sendTest()!);
+  vi.useFakeTimers();
+  try {
+    await act(async () => answer());
+    expect(within(alarmSection()).getByText(words.testPlaying('Living room speaker'))).toBeInTheDocument();
+    await act(async () => vi.advanceTimersByTime(2_900));
+    expect(alarmButton(words.stopTestLabel('Living room speaker'))).toBeInTheDocument();  // still ringing
+    await act(async () => vi.advanceTimersByTime(100));  // the test's 3 s, not ALARM STOPS AFTER's 10
+    expect(within(alarmSection()).getByText(words.testSent('Living room speaker'))).toBeInTheDocument();
+    expect(sendTest()).not.toBeNull();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test('an edit while the test rings keeps STOP TEST for the speakers it plays on', async () => {
+  const restAlarmTestStop = vi.fn(() => Promise.resolve());
+  const speakers = [
+    { entity_id: 'media_player.kitchen', name: 'Kitchen speaker' },
+    { entity_id: 'media_player.bedroom', name: 'Bedroom speaker' },
+  ];
+  const { user } = await openHa({
+    ha: fakeHa({ restAlarmTestStop }),
+    records: [haRecord({ ...chosen, rest_alarm_speakers: speakers })],
+  });
+  await user.click(sendTest()!);
+  const names = 'Bedroom speaker and Kitchen speaker';
+  expect(within(alarmSection()).getByText(words.testPlaying(names, 2))).toBeInTheDocument();
+  expect(words.testPlaying(names, 2)).toContain('The speakers may not');
+  await pick(user, screen.getByRole('combobox', { name: copy.settings.sound }), 'Bell');
+  await user.click(picker(words.alarmSpeakers));
+  await user.click(screen.getAllByRole('option')[0]!);  // Same as media player
+  await user.keyboard('{Escape}');
+  await user.click(alarmButton(words.stopTestLabel(names)));
+  expect(restAlarmTestStop).toHaveBeenCalledWith({ entity_ids: ['media_player.kitchen', 'media_player.bedroom'] });
+});
+
+test('STOP TEST refused says why and stays while the sound may still ring', async () => {
+  const restAlarmTestStop = vi.fn(() => Promise.reject(refusal(503, 'ha_unreachable')));
+  const { user } = await openHa({ ha: fakeHa({ restAlarmTestStop }) });
+  await user.click(sendTest()!);
+  await user.click(alarmButton(words.stopTestLabel('Living room speaker')));
+  expect(within(alarmSection()).getByRole('alert')).toHaveTextContent(words.cantReach);
+  expect(alarmButton(words.stopTestLabel('Living room speaker'))).toBeEnabled();
 });
 
 test.each([
@@ -468,7 +583,7 @@ test.each([
   const restAlarmTest = vi.fn(() => Promise.reject(error));
   const { user } = await openHa({ ha: fakeHa({ restAlarmTest }) });
   await user.click(sendTest()!);
-  const line = within(section()).getByText(text);
+  const line = within(alarmSection()).getByText(text);
   if (warn) expect(line.closest('[role="alert"]')).not.toBeNull();
   else expect(line.closest('[role="alert"]')).toBeNull();
 });
@@ -476,18 +591,18 @@ test.each([
 test('no SEND TEST while something is missing; the line says what', async () => {
   // REST ALARM Off: no sound to play.
   const { user } = await openHa();
-  await pick(user, screen.getByRole('combobox', { name: copy.settings.restAlarm }), 'Off');
-  expect(within(section()).getByRole('alert')).toHaveTextContent(words.pickSound);
+  await pick(user, screen.getByRole('combobox', { name: copy.settings.sound }), 'Off');
+  expect(within(alarmSection()).getByRole('alert')).toHaveTextContent(words.pickSound);
   expect(sendTest()).toBeNull();
   cleanup();
   // No media player.
   await openHa({ records: [haRecord({ ha_rest_alarm: 'speaker' })] });
-  expect(within(section()).getByRole('alert')).toHaveTextContent(words.pickSpeaker);
+  expect(within(alarmSection()).getByRole('alert')).toHaveTextContent(words.pickSpeaker);
   expect(sendTest()).toBeNull();
   cleanup();
   // Not connected.
   await openHa({ ha: fakeHa({ status: () => Promise.resolve(status({ status: 'unreachable' })) }) });
-  expect(within(section()).getByText(words.restAlarmNotConnected)).toBeInTheDocument();
+  expect(within(alarmSection()).getByText(words.restAlarmNotConnected)).toBeInTheDocument();
   expect(sendTest()).toBeNull();
   cleanup();
   // NOTIFY: the device's SEND TEST only.
@@ -495,24 +610,59 @@ test('no SEND TEST while something is missing; the line says what', async () => 
   expect(sendTest()).toBeNull();
 });
 
-test('ALARM SPEAKER shows with SPEAKER, the line under it; SEND TEST plays there', async () => {
+// Owner 2026-12-29: "allow to select multiple speakers as multi-select checkbox in the dropdown".
+test('ALARM SPEAKERS shows with SPEAKER and ticks several; the line names them; SEND TEST plays on each', async () => {
   const restAlarmTest = vi.fn(() => Promise.resolve());
   const { user, written } = await openHa({ ha: fakeHa({ restAlarmTest }) });
-  expect(picker(words.alarmSpeaker)).toHaveTextContent(words.sameAsPlayer);
-  expect(within(section()).getByText(words.restAlarmSpeaker('Living room speaker'))).toBeInTheDocument();
-  await user.click(picker(words.alarmSpeaker));
-  await user.click(screen.getByRole('option', { name: /Bedroom speaker/ }));
-  expect(within(section()).getByText(words.restAlarmSpeaker('Bedroom speaker'))).toBeInTheDocument();
-  expect(sendTest()).toHaveAccessibleName(words.sendTestLabel('Chime', 'Bedroom speaker'));
+  expect(picker(words.alarmSpeakers)).toHaveTextContent(words.sameAsPlayer);
+  expect(within(alarmSection()).getByText(words.restAlarmSpeaker('Living room speaker'))).toBeInTheDocument();
+  await user.click(picker(words.alarmSpeakers));
+  expect(screen.getByRole('listbox')).toHaveAttribute('aria-multiselectable', 'true');
+  expect(screen.queryByRole('radiogroup', { name: words.kinds })).toBeNull();  // no ALL / ACTIVE / AVAILABLE
+  expect(screen.getAllByRole('option')[0]).toHaveAttribute('aria-selected', 'true');  // Same as media player
+  await user.click(screen.getByRole('option', { name: /Kitchen speaker/ }));
+  await user.click(screen.getByRole('option', { name: /Bedroom speaker/ }));  // the list stayed open
+  expect(screen.getByRole('option', { name: /Kitchen speaker/ })).toHaveAttribute('aria-selected', 'true');
+  expect(screen.getAllByRole('option')[0]).toHaveAttribute('aria-selected', 'false');
+  await user.keyboard('{Escape}');
+  expect(picker(words.alarmSpeakers)).toHaveTextContent(words.speakersCount(2));
+  expect(picker(words.alarmSpeakers)).toHaveTextContent('Bedroom speaker and Kitchen speaker');  // read out
+  const names = 'Bedroom speaker and Kitchen speaker';
+  expect(within(alarmSection()).getByText(words.restAlarmSpeaker(names))).toBeInTheDocument();
+  expect(sendTest()).toHaveAccessibleName(words.sendTestLabel('Chime', names));
   await user.click(sendTest()!);
-  expect(restAlarmTest).toHaveBeenCalledWith({ entity_id: 'media_player.bedroom', sound: 'chime', seconds: 10 });
+  expect(restAlarmTest).toHaveBeenCalledWith({
+    entity_ids: ['media_player.kitchen', 'media_player.bedroom'],
+    sound: 'chime',
+    seconds: 3,
+  });
   await user.click(saveButton());
   expect(written()[0]![0]!.data).toMatchObject({
-    rest_alarm_speaker: { entity_id: 'media_player.bedroom', name: 'Bedroom speaker' },
+    // The first for a board from before, then the list.
+    rest_alarm_speaker: { entity_id: 'media_player.kitchen', name: 'Kitchen speaker' },
+    rest_alarm_speakers: [
+      { entity_id: 'media_player.kitchen', name: 'Kitchen speaker' },
+      { entity_id: 'media_player.bedroom', name: 'Bedroom speaker' },
+    ],
   });
-  // NOTIFY: no ALARM SPEAKER.
-  await user.click(within(section()).getByRole('radio', { name: words.restAlarms.notify }));
-  expect(screen.queryByRole('combobox', { name: words.alarmSpeaker })).toBeNull();
+  // Same as media player unticks all.
+  await user.click(picker(words.alarmSpeakers));
+  await user.click(screen.getAllByRole('option')[0]!);
+  await user.keyboard('{Escape}');
+  expect(picker(words.alarmSpeakers)).toHaveTextContent(words.sameAsPlayer);
+  // NOTIFY: no ALARM SPEAKERS.
+  await user.click(within(alarmSection()).getByRole('radio', { name: words.restAlarms.notify }));
+  expect(screen.queryByRole('combobox', { name: words.alarmSpeakers })).toBeNull();
+});
+
+test('ALARM SPEAKERS at the most: the rest are off and the list says why', async () => {
+  const eight = Array.from({ length: 8 }, (_, n) => ({ entity_id: `media_player.s${n}`, name: `Speaker ${n}` }));
+  const { user } = await openHa({ records: [haRecord({ ...chosen, rest_alarm_speakers: eight })] });
+  expect(picker(words.alarmSpeakers)).toHaveTextContent(words.speakersCount(8));
+  await user.click(picker(words.alarmSpeakers));
+  expect(screen.getByText(words.speakersFull(8))).toBeInTheDocument();
+  expect(screen.getByRole('option', { name: /Kitchen speaker/ })).toHaveAttribute('aria-disabled', 'true');
+  expect(screen.getAllByRole('option')[0]).not.toHaveAttribute('aria-disabled');  // Same as media player still unticks all
 });
 
 test('an Alarm speaker plays without a media player', async () => {
@@ -521,16 +671,18 @@ test('an Alarm speaker plays without a media player', async () => {
       haRecord({ ...chosen, media_player: null, rest_alarm_speaker: { entity_id: 'media_player.bedroom', name: 'Bed' } }),
     ],
   });
-  expect(within(section()).getByText(words.restAlarmSpeaker('Bed'))).toBeInTheDocument();
+  expect(within(alarmSection()).getByText(words.restAlarmSpeaker('Bed'))).toBeInTheDocument();
   expect(sendTest()).not.toBeNull();
 });
 
 test('a change after SEND TEST hides its answer', async () => {
-  const { user } = await openHa();
+  // A ringing test keeps its STOP TEST through an edit (above); an answer that is over is about the old choices.
+  const restAlarmTest = vi.fn(() => Promise.reject(refusal(502, 'ha_refused', 'Bad Request')));
+  const { user } = await openHa({ ha: fakeHa({ restAlarmTest }) });
   await user.click(sendTest()!);
-  expect(within(section()).getByText(words.testSent('Living room speaker'))).toBeInTheDocument();
-  await pick(user, screen.getByRole('combobox', { name: copy.settings.restAlarm }), 'Bell');
-  expect(within(section()).queryByText(words.testSent('Living room speaker'))).toBeNull();
+  expect(within(alarmSection()).getByText(words.testNotRun)).toBeInTheDocument();
+  await pick(user, screen.getByRole('combobox', { name: copy.settings.sound }), 'Bell');
+  expect(within(alarmSection()).queryByText(words.testNotRun)).toBeNull();
 });
 
 test('NONE stays pickable while a list failed, so a stored choice can be cleared', async () => {

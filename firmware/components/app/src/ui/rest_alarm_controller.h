@@ -42,7 +42,8 @@ class RestAlarmController {
   home_assistant::RestAlarmView make_view();
   void fill();
   void choose(int32_t choice);
-  void open_pick();  // the missing target's picker, or the Server page
+  void open_pick();  // the Server page (PAIR WITH SERVER)
+  void open_notify_pick();  // the Notify action row's picker
   void open_speaker_pick();  // the Alarm speaker row's picker
   void send_test();
   void change(const std::function<void(home_assistant::HaSettings&)>& change, std::string_view line);
@@ -61,6 +62,8 @@ class RestAlarmController {
   home_assistant::RestAlarmTest test_ = home_assistant::RestAlarmTest::idle;
   shared::Error test_error_ = shared::Error::remote_rejected;
   uint32_t test_count_ = 0;  // an answer for an older test, or after a change, says nothing
+  std::string test_names_;   // the speakers the last test plays on (its line, STOP TEST's), and how many
+  size_t test_speakers_ = 0;
   bool has_failed_ = false;  // the last change was refused: its line shows
 };
 

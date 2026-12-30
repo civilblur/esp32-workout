@@ -23,14 +23,17 @@ namespace app::ui {
 class SettingsController {
  public:
   struct Hooks {
-    std::function<void()> rebuild;     // the tab's screen again (another theme)
+    std::function<void()> rebuild;     // the tab's screen again (another theme), or the group's page
+    // A group's page loaded (its status bar: the frame goes); ‹ on it (the group is top again: the tab comes back).
+    std::function<void(lv_obj_t* status_bar)> on_page = {};
+    std::function<void()> on_close = {};
     std::function<void()> open_about;  // the About page takes the tab's place
     std::function<void()> open_plates = {};    // so does Weight plates
     std::function<void()> open_handles = {};  // and Handles
     std::function<void()> open_wifi = {};     // and Wi-Fi
     std::function<void()> open_server = {};   // and Server
     std::function<void()> open_home_assistant = {};  // and Home Assistant
-    // Brightness, Auto-dim, Sleep or Presence sensor.
+    // Brightness, Relative brightness, Auto-dim, Sleep or Presence sensor.
     std::function<void(display::ui::ScreenPage)> open_screen_page = {};
     std::function<void()> open_trigger_buttons = {};  // and the trigger buttons page
     std::function<void()> open_rest_alarm = {};       // and the Rest alarm on Home Assistant page
@@ -48,9 +51,18 @@ class SettingsController {
   void refresh();  // the view in place
   // Puts the list back where it was when it was last left for a rebuild or another page.
   void restore_scroll();
+  // The group whose page shows, or was left for one of its pages (top: the tab's own list; GLOSSARY "Settings
+  // group"). open_group loads its page; a page it opened comes back to it with reopen_group, at its scroll.
+  settings::ui::SettingsGroup get_group() const { return group_; }
+  void open_group(settings::ui::SettingsGroup group);
+  void reopen_group();
+  // Another screen took the group page's place (one of its pages, another tab, the session): an unwritten change is
+  // written then, as when the tab is left.
+  void adopt_screen(lv_obj_t* active);
 
  private:
-  settings::ui::SettingsView make_view();
+  settings::ui::SettingsView make_view(settings::ui::SettingsGroup group);
+  void show_group(int32_t scroll_y);
   history::TrainingSettings get_values() const;
   void step(settings::SettingKey key, int32_t delta);
   void step_timeout(int32_t delta);
@@ -61,28 +73,30 @@ class SettingsController {
   void set_rotation(int32_t index);  // Screen rotation's segment index (display::kScreenRotationsDeg)
   void open_page(std::function<void()> open);
   void keep_scroll();
-  // Notify action's, Media player's, Playback control's or Volume control's picker over the tab; a pick is written
-  // (HaSettingsController), the rows follow.
-  void open_notify_picker();
+  // Media player's, Playback control's, Volume control's or Volume level's picker over the Media group; a pick is
+  // written (HaSettingsController), the rows follow.
   void open_music_player_picker();
   void open_media_entity_picker(home_assistant::MediaEntityRow row);
   void open_picker(const home_assistant::PickerSpec& spec, std::optional<std::string> selected_id,
                    std::function<void(std::optional<home_assistant::EntityOption>)> on_pick);
   void log_choice(std::string_view line) const;  // never an entity's name
-  std::function<void(shared::Result<void>)> make_ha_written();  // a Notify action or Media player save's answer
+  std::function<void(shared::Result<void>)> make_ha_written();  // a media entity save's answer
 
   AppPorts ports_;
   HaSettingsController& ha_settings_;
   home_assistant::EntityPickerSource picker_source_;
   Hooks hooks_;
   std::shared_ptr<bool> alive_ = std::make_shared<bool>(true);
-  lv_obj_t* content_ = nullptr;
+  lv_obj_t* content_ = nullptr;  // the tab's content on show
+  lv_obj_t* column_ = nullptr;   // a group's page column on show
+  settings::ui::SettingsGroup group_ = settings::ui::SettingsGroup::top;
+  int32_t group_scroll_ = 0;
   std::optional<history::TrainingSettings> draft_;  // shown, not yet on flash
   uint32_t edit_ = 0;    // the draft's number: bumped by every change
   uint32_t sent_ = 0;    // the number being written or written
   uint32_t timer_ = 0;   // the newest posted write; older ones do nothing
   bool has_failed_ = false;
-  bool has_ha_failed_ = false;  // the last Notify action or Media player pick was refused
+  bool has_ha_failed_ = false;  // the last media entity pick was refused
   int32_t kept_scroll_ = 0;
 };
 

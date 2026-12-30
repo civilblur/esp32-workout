@@ -72,7 +72,8 @@ EquipmentView make_handle_view(const HandleDraft& draft) {
   const session::Handle& handle = draft.handle;
   EquipmentView view = make_page_view(get_text(draft.is_new ? CopyId::new_handle : CopyId::handle));
   view.rows.push_back({.kind = EquipmentRowKind::link, .label = get_text(CopyId::name), .value = handle.name});
-  view.rows.push_back(make_stepper_row(get_text(CopyId::weight), get_kg_text(handle.weight_g), handle.weight_g,
+  // Weight (kg): the unit in the label, the number alone (owner 2026-12-29, as the web's).
+  view.rows.push_back(make_stepper_row(get_text(CopyId::weight), exercises::to_kg_text(handle.weight_g), handle.weight_g,
                                        get_handle_weight_limits()));
   view.rows.push_back(make_stepper_row(get_text(CopyId::count), std::to_string(handle.count), handle.count,
                                        get_handle_count_limits()));

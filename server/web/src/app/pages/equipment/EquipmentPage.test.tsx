@@ -308,3 +308,17 @@ test('a stale SAVE that the other writer already made leaves nothing to say', as
   expect(screen.queryByText(copy.stale)).not.toBeInTheDocument();
   expect(save()).toBeDisabled();
 });
+
+test('an offline SAVE with nothing left to save says nothing (review M5)', async () => {
+  let fail = () => {};
+  const { user } = await open(1280, {
+    writeRecords: () => new Promise((_, reject) => (fail = () => reject(new ApiError(0, 'offline', 'gone')))),
+  });
+  await user.click(button('One more 2.5 kg plate'));
+  await user.click(save());
+  // Put back while the answer is out: nothing is left to save.
+  await user.click(button('One fewer 2.5 kg plate'));
+  await act(async () => fail());
+  expect(screen.queryByText(copy.saveOffline)).not.toBeInTheDocument();
+  expect(save()).toBeDisabled();
+});

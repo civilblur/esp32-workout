@@ -70,7 +70,7 @@ button{font-family:inherit;cursor:pointer}
   </nav>
 </div>
 </x-dc>
-<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"scroll":{"editor":"enum","options":["top","screen","bottom"],"default":"top"},"ha":{"editor":"enum","options":["connected","unreachable","light follow, no sensor","no trigger buttons","rest alarm, no server","media entities split"],"default":"connected"},"rotation":{"editor":"enum","options":["0°","90°","180°","270°"],"default":"0°"},"$preview":{"width":480,"height":480}}'>
+<script type="text/x-dc" data-dc-script data-props='{"theme":{"editor":"enum","options":["dark","light"],"default":"dark"},"scroll":{"editor":"enum","options":["top","bottom"],"default":"top"},"ha":{"editor":"enum","options":["connected","unreachable","relative brightness","no media player","rest alarm, no server"],"default":"connected"},"rotation":{"editor":"enum","options":["0°","90°","180°","270°"],"default":"0°"},"$preview":{"width":480,"height":480}}'>
 class Component extends DCLogic {
   renderVals() {
     const dark = (this.props.theme ?? 'dark') === 'dark';
@@ -85,57 +85,32 @@ class Component extends DCLogic {
     // Words (DARK, LIGHT) keep the button's tracking; figures (0°, 90°) none, as the other rows' numbers.
     const seg = (label, opts, on, isFigures) => ({ label, link: false, step: false, seg: true,
       options: opts.map((t) => ({ text: t, on: t === on ? 'true' : 'false', bg: t === on ? c.accentFill : 'none', color: t === on ? c.accentText : c.dim, track: isFigures ? '0' : '0.12em' })) });
+    // Owner 2026-12-29: "using drill downs instead of having everything flat". The tab is a short list; every row is
+    // a link with a summary value and opens its group's page (SettingsGroup.dc.html), or its own page as before.
     // Not connected: the Home Assistant row says the status instead of the host, Unreachable in warn.
-    const unreachable = (this.props.ha ?? 'connected') === 'unreachable';
+    const state = this.props.ha ?? 'connected';
+    const unreachable = state === 'unreachable';
     const ha = link('Home Assistant', unreachable ? 'Unreachable' : '192.168.1.20');
     ha.color = unreachable ? c.warn : c.dim;
-    // With a reference light the Brightness row reads Follows light; with no presence sensor, Presence sensor reads Off.
-    const followsNoSensor = (this.props.ha ?? 'connected') === 'light follow, no sensor';
-    // Rest alarm on Home Assistant: Off, Notify or Speaker (dim); with a target missing, what is missing in warn
-    // (No speaker: no Alarm speaker and no Media player; No sound, Not paired, No Notify action; Speaker missing more:
-    // in that order). No sound: the
-    // web's REST ALARM is Off; Not paired: the board has no server address (the player fetches the sound there).
-    const noServer = (this.props.ha ?? 'connected') === 'rest alarm, no server';
-    const restAlarm = link('Rest alarm on Home Assistant', noServer ? 'Not paired' : 'Speaker', 'Change the rest alarm on Home Assistant, now ' + (noServer ? 'Speaker, not paired' : 'Speaker'));
+    // Rest alarm: Alarm stops after, then what Home Assistant does (Off, Notify, Speaker); with its target missing,
+    // what is missing in warn (No speaker, No sound, Not paired, No Notify action), as the On Home Assistant row says.
+    const noServer = state === 'rest alarm, no server';
+    const restAlarm = link('Rest alarm', noServer ? 'Rings 10 s · Not paired' : 'Rings 10 s · Speaker', 'Rest alarm, rings 10 s, ' + (noServer ? 'Speaker, not paired' : 'Speaker'));
     restAlarm.color = noServer ? c.warn : c.dim;
-    const split = (this.props.ha ?? 'connected') === 'media entities split';
+    // Screen: the brightness (Up to 75 % with relative brightness), then Screen off after.
+    const relative = state === 'relative brightness';
+    // Media: the media player's name, or None (no music controls).
+    const noPlayer = state === 'no media player';
     const rotation = this.props.rotation ?? '0°';
     const turn = { '0°': 0, '90°': -90, '180°': 180, '270°': 90 }[rotation];
     const sections = [
       { label: 'TRAINING', rows: [
-        step('Weekly target', '2 days', 'One day fewer', 'One day more'),
-        step('Remind after', '3 days', 'Remind a day sooner', 'Remind a day later'),
-        step('Heads-up', '1 day', 'Heads-up a day later', 'Heads-up a day sooner'),
-        // Alarm stops after (settings.rest_alarm_stop_s: 5, 10 default, 30; no Never, owner 2026-12-28): on the board
-        // the rest-end alert wake lasts this long; the Speaker rest alarm gets its media_stop then. A tap always stops
-        // it sooner.
-        step('Alarm stops after', '10 s', 'Stop sooner', 'Stop later') ] },
-      { label: 'EQUIPMENT', rows: [
-        link('Weight plates', '16 plates'),
-        link('Handles', '2 handles') ] },
-      { label: 'SCREEN', rows: [
-        link('Brightness', followsNoSensor ? 'Follows light' : '75 %'),
-        link('Auto-dim', '30 s'),
-        step('Screen off after', '10 min', 'Turn off sooner', 'Turn off later'),
-        link('Sleep', '23:00–07:00'),
-        link('Presence sensor', followsNoSensor ? 'Off' : 'Living room presence'),
-        seg('Theme', ['DARK', 'LIGHT'], dark ? 'DARK' : 'LIGHT'),
-        // Screen rotation (GLOSSARY): applied at once as the finger lifts; touch follows, the list keeps its place.
-        // The rotation prop also turns this whole frame as the panel then shows it (90°: the picture's top at the
-        // panel's left, as LVGL's LV_DISPLAY_ROTATION_90: for a board hung a quarter turn clockwise).
-        seg('Screen rotation', ['0°', '90°', '180°', '270°'], rotation, true) ] },
-      // Media player (what MUSIC and the media bar show), Playback control (where play/pause, next and previous go)
-      // and Volume control (where the volume goes, and whose level shows): the owner's three media entities
-      // (2026-12-29). The two after the player read Same as media player while empty (the default), else the
-      // entity's name; each opens the media player picker with Same as media player pinned first instead of None.
-      // No Media player: both read None (dim: there are no music controls without one).
-      { label: 'HOME ASSISTANT', rows: [
-        link('Notify', 'Phone'),
-        link('Media player', 'Living room speaker'),
-        link('Playback control', split ? 'Living room group' : 'Same as media player'),
-        link('Volume control', split ? 'Living room amp' : 'Same as media player'),
-        link('Trigger buttons', (this.props.ha ?? 'connected') === 'no trigger buttons' ? 'None yet' : '2 buttons'),
-        restAlarm ] },
+        link('Reminders', '2 days a week'),
+        restAlarm,
+        link('Equipment', '16 plates · 2 handles') ] },
+      { label: 'DEVICE', rows: [
+        link('Screen', relative ? 'Up to 75 % · Off after 10 min' : '75 % · Off after 10 min'),
+        link('Media', noPlayer ? 'None' : 'Living room speaker') ] },
       { label: 'CONNECTIONS', rows: [
         link('Wi-Fi', 'Home'),
         ha,
@@ -143,16 +118,13 @@ class Component extends DCLogic {
       { label: 'SYSTEM', rows: [
         link('About', 'V1.0.0', 'About SIBYL SYSTEM OS, version 1.0.0') ] }
     ];
-    // 12 top + 6 sections × (16 label + 4 + 1 line) + 23 rows × 56 + 5 gaps × 20 + 24 bottom.
+    // 12 top + 4 sections × (16 label + 4 + 1 line) + 9 rows × 56 + 3 gaps × 20 + 24 bottom.
     const visible = 392;
-    const total = 12 + 6 * 21 + 23 * 56 + 5 * 20 + 24;
+    const total = 12 + 4 * 21 + 9 * 56 + 3 * 20 + 24;
     const atBottom = (this.props.scroll ?? 'top') === 'bottom';
     const thumbH = Math.round(visible / total * visible);
-    // screen: SCREEN's last row, Screen rotation, at the view's foot (12 px under it): SCREEN starts at 430 (12 +
-    // TRAINING 245 + 20 + EQUIPMENT 133 + 20), its rows end at 430 + 21 + 7 × 56 = 843; 843 − 392 + 12 = 463.
-    const atScreen = this.props.scroll === 'screen';
-    const y = atBottom ? visible - total : atScreen ? -463 : 0;
-    const scroll = { y, thumbH, thumbTop: atBottom ? visible - thumbH : Math.round(-y / total * visible) };
+    const y = atBottom ? visible - total : 0;
+    const scroll = { y, thumbH, thumbTop: atBottom ? visible - thumbH : 0 };
 
     const icons = {
       HOME: 'M4 11l8-7 8 7v9h-5v-6h-6v6H4z',

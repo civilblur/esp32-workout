@@ -25,6 +25,7 @@ ScreenSettingsController::~ScreenSettingsController() {
 void ScreenSettingsController::open(display::ui::ScreenPage page) {
   switch (page) {
     case display::ui::ScreenPage::brightness: return open_brightness();
+    case display::ui::ScreenPage::relative_brightness: return open_light_follow();
     case display::ui::ScreenPage::auto_dim: return open_auto_dim();
     case display::ui::ScreenPage::sleep: return open_sleep();
     case display::ui::ScreenPage::presence_sensor: return open_presence_sensor();
@@ -59,7 +60,7 @@ std::function<void()> ScreenSettingsController::make_back() {
 
 void ScreenSettingsController::open_brightness() {
   const std::weak_ptr<bool> alive = alive_;
-  display::ui::BrightnessView view = display::ui::make_brightness_view(ports_.screen, read_choices());
+  display::ui::BrightnessView view = display::ui::make_brightness_view(ports_.screen);
   view.on_back = make_back();
   const std::string unit = view.unit;
   view.on_slide = [this, alive, unit](int32_t slider_pct) {
@@ -75,7 +76,6 @@ void ScreenSettingsController::open_brightness() {
     display::ui::update_brightness_readout(brightness_, display::ui::make_level_text(level_pct), unit);
     if (ports_.log) ports_.log("screen: brightness " + std::to_string(level_pct) + "%");
   };
-  view.on_light_follow = post([this] { open_light_follow(); });
   brightness_ = display::ui::open_brightness_page(view);
   if (hooks_.on_page) hooks_.on_page(lv_obj_get_child(brightness_.screen, 0));
 }
@@ -125,11 +125,11 @@ display::ui::LightFollowView ScreenSettingsController::make_light_follow_view() 
   display::ui::LightFollowView view = display::ui::make_light_follow_view(ports_.screen, choices, draft_);
   view.on_back = post([this] {
     leave_light_follow();
-    open_brightness();
+    if (hooks_.on_close) hooks_.on_close();  // back to the Screen group
   });
   view.on_light = post([this] {
     pick_choice(display::ui::make_reference_light_picker_spec(), &display::HaChoices::light, [this] {
-      if (ports_.log) ports_.log(choices_.light ? "screen: reference light set" : "screen: no reference light");
+      if (ports_.log) ports_.log(choices_.light ? "screen: relative brightness light set" : "screen: no relative brightness light");
       refresh_light_follow();
     });
   });

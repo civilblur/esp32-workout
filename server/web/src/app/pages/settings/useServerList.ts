@@ -1,6 +1,8 @@
 /** A list the server holds outside the records (devices, accounts). */
 import { useCallback, useEffect, useRef, useState } from 'react';
 
+import { useServerBack } from '../../ServerBanner';
+
 export interface ServerList<T> {
   /** `null` until the first answer. */
   items: T[] | null;
@@ -33,6 +35,8 @@ export function useServerList<T>(read: () => Promise<T[]>): ServerList<T> {
   useEffect(() => {
     void reload();
   }, [reload]);
+  // The server back: read again.
+  useServerBack(() => void reload());
 
   return { ...state, reload };
 }

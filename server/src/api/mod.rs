@@ -184,6 +184,10 @@ pub fn router(state: AppState) -> Router {
             "/api/v1/ha/rest-alarm-test",
             post(ha::rest_alarm_test).layer(DefaultBodyLimit::max(HA_ACTION_LIMIT)),
         )
+        .route(
+            "/api/v1/ha/rest-alarm-test/stop",
+            post(ha::rest_alarm_test_stop).layer(DefaultBodyLimit::max(HA_ACTION_LIMIT)),
+        )
         .route("/api/v1/sounds/{name}/{file}", get(sounds::sound))
         .route("/api/v1/stats/training-days", get(stats::training_days))
         .route("/api/v1/stats/muscle-groups", get(stats::muscle_groups))

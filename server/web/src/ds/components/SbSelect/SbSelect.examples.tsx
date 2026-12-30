@@ -69,7 +69,25 @@ function Filtered(props: { loading?: boolean; notice?: string }) {
   );
 }
 
+function Several() {
+  const [values, setValues] = useState(['media_player.kitchen', 'media_player.bedroom']);
+  return (
+    <SbBox direction="column" maxWidth="layer">
+      <SbField label="Alarm speakers">
+        <SbSelect
+          filterable
+          values={values}
+          onValuesChange={setValues}
+          summary={values.length === 0 ? 'Same as media player' : `${values.length} speakers`}
+          options={players.map((p) => (p.value === '' ? { ...p, label: 'Same as media player', pinned: true } : p))}
+        />
+      </SbField>
+    </SbBox>
+  );
+}
+
 export const examples: SbExample[] = [
+  { name: 'several, checkboxes', render: () => <Several /> },
   { name: 'one unavailable', render: () => <Held options={types} /> },
   { name: 'with icons', render: () => <Held options={kinds} /> },
   { name: 'disabled', render: () => <Held options={types} disabled /> },

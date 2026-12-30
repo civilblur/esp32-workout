@@ -5,12 +5,20 @@
 //   music.unavailable          no player: the line that says so, the controls off
 //   session.media              the bar's song; play/pause and next; the player's news goes to the screen on show
 //   session.media_unavailable  no player on the session screen
+//   music.cjk_<zh|ja|ko|mixed>, session.media_cjk_<zh|ja|ko|mixed>
+//                              the song's words in Chinese, Japanese, Korean, and Latin with Japanese: every character
+//                              drawn by Saira or the CJK fallback (ui_kit/cjk_font.h), none by LVGL's box or U+FFFD
+//   music.cjk_missing, session.media_cjk_missing
+//                              a character in no font (𠮷, beyond the first plane): U+FFFD; an emoji: nothing
+//   music.cjk_long, session.media_cjk_long
+//                              a Japanese title and artist longer than their lines: cut with "…" as Latin is
 #include <array>
 #include <cmath>
 #include <numbers>
 #include <string>
 
 #include "app/find_label.h"
+#include "demo/demo_media_source.h"
 #include "lvgl.h"
 #include "src/misc/lv_text_private.h"
 #include "media/port/media_source.h"
@@ -299,6 +307,81 @@ void open_session_media_unavailable() {
   expect(!has_accent(get_bar_ring()), "the bar's ring is not off");
 }
 
+// A song with CJK words (the owner's request, 2026-12-29: no more boxes).
+struct CjkSong {
+  const char* name;  // the scenario name's end
+  const char* title;
+  const char* artist;
+  bool has_missing;  // has a character in no font: U+FFFD is drawn for it
+};
+constexpr std::array<CjkSong, 6> kCjkSongs{{
+    {"zh", "晴天", "周杰倫", false},
+    {"ja", "残酷な天使のテーゼ", "高橋洋子", false},
+    {"ko", "봄날", "방탄소년단", false},
+    {"mixed", "Lemon (レモン) Live", "米津玄師 Kenshi Yonezu", false},
+    {"missing", "𠮷野家の歌 🎵", "똠양꿍 아티스트", true},
+    {"long", "残酷な天使のテーゼ (TVサイズ) 〜新世紀エヴァンゲリオン オープニングテーマ〜",
+     "高橋洋子、林原めぐみ、宮村優子、三石琴乃、緒方恵美、石田彰、山口由里子", false},
+}};
+
+// Every character label shows draws a glyph of its own (Saira's or the table's), or U+FFFD when has_missing allows it;
+// never LVGL's box.
+void check_cjk_drawn(lv_obj_t* label, bool has_missing) {
+  const lv_font_t* font = lv_obj_get_style_text_font(label, LV_PART_MAIN);
+  const char* text = lv_label_get_text(label);
+  uint32_t at = 0;
+  bool has_replacement = false;
+  while (const uint32_t code = lv_text_encoded_next(text, &at)) {
+    lv_font_glyph_dsc_t glyph{};
+    const bool is_found = lv_font_get_glyph_dsc(font, &glyph, code, 0);
+    expect(is_found && !glyph.is_placeholder, "U+" + std::to_string(code) + " in '" + text + "' draws LVGL's box");
+    if (code >= 0x1F000 && code <= 0x1FAFF) expect(glyph.adv_w == 0 && glyph.box_w == 0, "an emoji in '" + std::string(text) + "' draws");
+    if (code != 0xFFFD && glyph.resolved_font != font && glyph.gid.index == 0xFFFD) has_replacement = true;
+  }
+  expect(has_replacement == has_missing, std::string("'") + text + (has_missing ? "' draws no U+FFFD" : "' draws U+FFFD"));
+}
+
+void set_cjk_song(const CjkSong& song) {
+  static_cast<demo::DemoMediaSource*>(get_sim_media())->set_song_words(song.title, song.artist);
+  settle();
+}
+
+// A song's line: whole when the words fit, else cut with the one "…" inside the label's width (as a Latin line).
+void check_cut(lv_obj_t* label, bool is_long) {
+  const std::string text = lv_label_get_text(label);
+  const bool is_cut = text.ends_with("\u2026");
+  expect(is_cut == is_long, "'" + text + (is_long ? "' is not cut" : "' is cut"));
+  lv_point_t size{};
+  lv_text_get_size(&size, text.c_str(), lv_obj_get_style_text_font(label, LV_PART_MAIN),
+                   lv_obj_get_style_text_letter_space(label, LV_PART_MAIN), 0, LV_COORD_MAX, LV_TEXT_FLAG_NONE);
+  expect(size.x <= lv_obj_get_content_width(label), "'" + text + "' is wider than its line");
+}
+
+void open_music_cjk(const CjkSong& song) {
+  open_music({});
+  set_cjk_song(song);
+  lv_obj_t* artist = get_child(get_music(), {0, 2});
+  check_cjk_drawn(get_title(), song.has_missing);
+  check_cjk_drawn(artist, false);
+  const bool is_long = std::string_view(song.name) == "long";
+  check_cut(get_title(), is_long);
+  check_cut(artist, is_long);
+}
+
+void open_session_media_cjk(const CjkSong& song) {
+  start_sim_app({.running_minutes_ago = 5});
+  tap_sim_text("Routine B");
+  settle();
+  set_cjk_song(song);
+  check_bar_place();
+  lv_obj_t* artist = get_child(get_bar(), {1, 1});
+  check_cjk_drawn(get_bar_title(), song.has_missing);
+  check_cjk_drawn(artist, false);
+  const bool is_long = std::string_view(song.name) == "long";
+  check_cut(get_bar_title(), is_long);
+  check_cut(artist, is_long);
+}
+
 }  // namespace
 
 void add_sim_scenarios_music(std::vector<SimScenario>& scenarios) {
@@ -307,6 +390,10 @@ void add_sim_scenarios_music(std::vector<SimScenario>& scenarios) {
   add_sim_scenario(scenarios, "music.unavailable", open_unavailable);
   add_sim_scenario(scenarios, "session.media", open_session_media);
   add_sim_scenario(scenarios, "session.media_unavailable", open_session_media_unavailable);
+  for (const CjkSong& song : kCjkSongs) {
+    add_sim_scenario(scenarios, std::string("music.cjk_") + song.name, [&song] { open_music_cjk(song); });
+    add_sim_scenario(scenarios, std::string("session.media_cjk_") + song.name, [&song] { open_session_media_cjk(song); });
+  }
 }
 
 }  // namespace sim

@@ -180,19 +180,26 @@ button{cursor:pointer}
   </main>
 
   <!-- ===== MEDIA BAR (GLOSSARY "Web media bar"; owner 2026-12-27; UX review 2026-12-27). 64 px, a line over it.
-       Where: from 1280 px always, at the window's foot as wide as the page's column; 600 to 1279 px only while a
-       session runs, on every page (WebTablet.dc.html); under 600 px in the tab bar's place on the session page only.
+       Where: from 1280 px always, at the window's foot as wide as the page's column; 600 to 1279 px while a
+       session runs, on every page (WebTablet.dc.html), and on the session page; under 600 px in the tab bar's place on
+       the session page only. On the session page as soon as a routine is open, before its first set too (state
+       start; owner 2026-12-29: "display when you're inside a routine like how you already show it even before a
+       logged set on the board version").
        Tablet and desktop: no bar while neither a media player nor a trigger button is stored (R19, media "nothing set
        up"); it comes as soon as either is, and logged out with stored choices it is the off bar. Phone: no media player
        chosen, the tab bar stays.
        Parts: previous, play/pause ringed by the track position (DESIGN-LANGUAGE "Media controls"), next; the song and
        artist; then what fits beside the song (8rem at least), in this order: WORKOUT MUSIC (the trigger marked workout
-       music), VOLUME, the other trigger buttons; shown ones keep their order. The rest go into "More music controls"
+       music), VOLUME, the other trigger buttons, by that priority; drawn as one run of trigger buttons after the
+       song (in their order), then VOLUME at the right end before ⋯ (UX review 2026-12-29). The rest go into "More music controls"
        (⋯, a menu above the bar, DESIGN-LANGUAGE "Menus": a press outside or ⋯ again closes it; a trigger in it runs and
        closes it). Trigger buttons have glyph and label (music glyph for the workout music one, the bolt for the others,
-       as MUSIC's TRIGGERS on the board); only the phone, the narrowest, shows the workout music one as its glyph alone.
+       as MUSIC's TRIGGERS on the board); under 900 px (a tablet, a phone) each shows as its glyph alone, named by its
+       label, as many as fit with the song keeping its room (owner 2026-12-29: the triggers as icons in the bar, as the
+       board's media bar). VOLUME shows the Volume level's level and a slide sets the
+       Volume control (owner 2026-12-29/30, NERV OS's level vs control); under 900 px in ⋯.
        Measured with the sample: 1280 both triggers and volume, no ⋯; 1024 WORKOUT MUSIC, volume, ⋯ (Shuffle
-       playlist); 768 WORKOUT MUSIC, ⋯ (Shuffle playlist, VOLUME); 390 the workout music glyph, ⋯ (Shuffle playlist,
+       playlist); 768 the workout music and Shuffle playlist glyphs, ⋯ (VOLUME); 390 the workout music glyph, ⋯ (Shuffle playlist,
        VOLUME). Accessible names: a trigger's label alone; the menu and its button "More music controls".
        A trigger tap (6c's "Trigger tap"): its outcome in the song's two lines, the label then Sending… (dim, the button
        pressed, no second tap), Done (2 s) or, when Home Assistant took it and couldn't run it (502 ha_refused, 422
@@ -598,9 +605,9 @@ class Component extends DCLogic {
     const all = (media === 'more' ? [['Shuffle playlist', false], ['Workout music', true], ['Lights down', false]] : [['Shuffle playlist', false], ['Workout music', true]]).map(([l, w]) => Object.assign({ music: w }, trig(l, w)));
     // What fits beside the song (8rem at least), in this order: WORKOUT MUSIC, VOLUME, the other triggers in their order;
     // the rest go into "More music controls" (⋯). Measured: desktop (1280, side menu) two labelled triggers and volume;
-    // rail (1024) the workout music one and volume; medium (768) the workout music one; phone (390) the workout music
-    // one, glyph only. Shown triggers keep their order.
-    const fitN = { desktop: 2, rail: 1, medium: 1, phone: 1 }[BW];
+    // rail (1024) the workout music one and volume; medium (768) every trigger as its glyph, as fit; phone (390) the
+    // workout music one, glyph only. Shown triggers keep their order.
+    const fitN = { desktop: 2, rail: 1, medium: 3, phone: 1 }[BW];
     const ranked = all.filter((t) => t.music).concat(all.filter((t) => !t.music));
     const inBar = ranked.slice(0, fitN);
     const inMenu = all.filter((t) => !inBar.includes(t));
@@ -618,8 +625,8 @@ class Component extends DCLogic {
       first: said ? 'Workout music' : 'Midnight City', second: said ? said[0] : 'M83', secondColor: said ? said[1] : c.dim,
       secondWrap: BW === 'phone' && media === 'failed' ? 'normal' : 'nowrap',
       lineH: BW === 'phone' && media === 'failed' ? '18px' : '20px',
-      barTriggers: BW === 'phone' ? [] : all.filter((t) => inBar.includes(t)),
-      glyphOnly: BW === 'phone' ? inBar : [],
+      barTriggers: BW === 'phone' || BW === 'medium' ? [] : all.filter((t) => inBar.includes(t)),
+      glyphOnly: BW === 'phone' || BW === 'medium' ? inBar : [],
       volInBar,
       more: inMenu.length > 0 || !volInBar,
       moreOff: haOff ? 'true' : 'false', moreColor: haOff ? c.off : c.fg, moreBorder: haOff ? c.off : c.line,

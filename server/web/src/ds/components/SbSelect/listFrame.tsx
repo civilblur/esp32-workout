@@ -22,12 +22,14 @@ export interface ListHeadProps {
   searchRef?: Ref<HTMLInputElement>;
   /** With them, the segments under it. */
   segments?: { label: string; value: string; options: SbOptionItem[]; onValueChange: (value: string) => void };
+  /** A line under them (why some rows are off). */
+  note?: string;
 }
 
 /** The search field (a combobox over the rows: the arrows move in them from here) and the segments. */
-export function ListHead({ search, searchRef, segments }: ListHeadProps) {
+export function ListHead({ search, searchRef, segments, note }: ListHeadProps) {
   const messages = useSbMessages();
-  if (!search && !segments) return null;
+  if (!search && !segments && !note) return null;
   return (
     <SbBox direction="column" gap="xs" p="xs" data-part="head">
       {search && (
@@ -58,6 +60,11 @@ export function ListHead({ search, searchRef, segments }: ListHeadProps) {
           options={segments.options}
           onValueChange={segments.onValueChange}
         />
+      )}
+      {note && (
+        <SbText variant="body" tone="description" role="status" data-part="note">
+          {note}
+        </SbText>
       )}
     </SbBox>
   );
