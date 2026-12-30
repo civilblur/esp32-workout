@@ -187,3 +187,7 @@ Relayed from the esp32-music-display session, then answered in this repo's plan 
 - 2026-12-29: "the music metadata needs to support displaying CJK too, right now it just shows rectangular blocks".
 - 2026-12-29: "The triggers you add to the music page should also display as icon in the workout bottom row music
   control, like how the workout trigger shows there today for both the bar and the music page."
+- 2026-12-30: Correction to the volume buttons: "keep the volume slider interaction as is so that you can still slide,
+  but do note that i still want the separation of what the slider shows in volume level and what is actually being set
+  as the volume". The slider shows the Volume level entity's value; sliding sets the Volume control entity. Whether
+  that changes the level is not the app's concern: the level can come from another device (as NERV OS does).
