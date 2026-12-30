@@ -19,7 +19,7 @@ class DemoMediaSource final : public media::MediaSource {
   void play_pause() override;
   void next() override;
   void previous() override;
-  void step_volume(bool is_up) override;  // 10 % a step, as Home Assistant's default
+  void set_volume(int32_t pct) override;
 
  private:
   void skip(size_t songs);

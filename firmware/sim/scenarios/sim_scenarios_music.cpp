@@ -1,6 +1,6 @@
 // MUSIC (media/ui/music_screen.h) and the session screen's media bar in the real app, on the demo player:
-//   music                      playing: the ring's ticks to the position, 5 of 10 volume segments; next, previous,
-//                              + and − one step each
+//   music                      playing: the ring's ticks to the position, 11 of 24 volume segments; next, previous,
+//                              a tap and a drag on the volume
 //   music.paused               the ring's button tapped
 //   music.unavailable          no player: the line that says so, the controls off
 //   session.media              the bar's song; play/pause and next; the player's news goes to the screen on show
@@ -60,10 +60,7 @@ lv_obj_t* get_title() { return get_child(get_music(), {0, 1}); }
 lv_obj_t* get_previous() { return get_child(get_music(), {1, 0, 1}); }
 lv_obj_t* get_ring() { return get_child(get_music(), {1, 1}); }
 lv_obj_t* get_next() { return get_child(get_music(), {1, 2, 0}); }
-// The volume buttons (GLOSSARY "Volume buttons"): −, the segments, the value, +.
-lv_obj_t* get_volume() { return get_child(get_music(), {2, 1, 1}); }
-lv_obj_t* get_volume_down() { return get_child(get_music(), {2, 1, 0}); }
-lv_obj_t* get_volume_up() { return get_child(get_music(), {2, 1, 3}); }
+lv_obj_t* get_volume() { return get_child(get_music(), {2, 1, 0}); }
 
 // The play triangle as drawn in the large ring: Music.dc.html's is 14 x 16 px.
 void check_play_glyph() {
@@ -125,7 +122,7 @@ int32_t count_lit_ticks() {
   return lit;
 }
 
-// The volume's lit segments: along their middle, each run of the text colour.
+// The volume's lit segments: the row 2 px up from their foot, each run of the text colour.
 int32_t count_lit_segments() {
   lv_refr_now(nullptr);
   const lv_area_t bar = get_area(get_volume());
@@ -133,7 +130,7 @@ int32_t count_lit_segments() {
   int32_t count = 0;
   bool was_lit = false;
   for (int32_t x = bar.x1; x <= bar.x2; ++x) {
-    const auto pixel = read_sim_pixel(x, (bar.y1 + bar.y2) / 2);
+    const auto pixel = read_sim_pixel(x, bar.y2 - 12);
     const bool is_lit = pixel && lv_color_to_u16(lv_color_hex(*pixel)) == lit_color;
     count += is_lit && !was_lit ? 1 : 0;
     was_lit = is_lit;
@@ -166,8 +163,7 @@ void open_playing() {
   expect(lv_area_get_width(&ring) == 104 && lv_area_get_height(&ring) == 104, "the ring is not 104 px");
   const int32_t ticks = count_lit_ticks();
   expect(ticks >= 32 && ticks <= 36, std::to_string(ticks) + " lit ticks, not about 55 % of 60");
-  expect(count_lit_segments() == 5, std::to_string(count_lit_segments()) + " lit volume segments, not 5 of 10");
-  expect_text("45 %");
+  expect(count_lit_segments() == 11, std::to_string(count_lit_segments()) + " lit volume segments, not 11");
   // The position moves on the screen.
   const std::string before = media::ui::make_media_view(get_player()).position;
   advance_sim_app(2'000);
@@ -181,16 +177,22 @@ void open_playing() {
   tap(get_previous());
   expect_text("Midnight City");
 
-  // Each tap on + or − is one step (the demo's 10 %, as Home Assistant's default); the level shown is the reported one.
-  tap(get_volume_up());
-  expect(get_player().volume_pct == 55, "+ set " + std::to_string(get_player().volume_pct) + " %, not 55");
-  expect_text("55 %");
-  expect(count_lit_segments() == 6, "not 6 segments after +");
-  tap(get_volume_down());
-  tap(get_volume_down());
-  expect(get_player().volume_pct == 35, "− − set " + std::to_string(get_player().volume_pct) + " %, not 35");
-  expect_text("35 %");
-  tap(get_volume_up());
+  // A drag sets the volume as the finger lifts, not on the way.
+  const lv_area_t volume = get_area(get_volume());
+  const int32_t y = get_centre(get_volume()).y;
+  const SimStep held{.drag = std::array<int32_t, 4>{volume.x1 + 20, y, volume.x2, y}, .is_held = true};
+  run_sim_walk(std::span<const SimStep>(&held, 1));
+  expect(get_player().volume_pct == 45, "the volume changed during the drag");
+  expect(count_lit_segments() == 24, "the segments do not follow the finger");
+  const SimStep release{.is_release = true};
+  run_sim_walk(std::span<const SimStep>(&release, 1));
+  settle();
+  expect(get_player().volume_pct == 100, "the drag set " + std::to_string(get_player().volume_pct) + " %, not 100");
+  // A tap sets it where it lands.
+  tap_at({volume.x1 + (lv_area_get_width(&volume) - 1) * 45 / 100, y});
+  expect(std::abs(get_player().volume_pct - 45) <= 1,
+         "the tap set " + std::to_string(get_player().volume_pct) + " %, not 45");
+  expect(count_lit_segments() == 11, "not 11 segments after the tap");
 
   // Leaving the tab gives the player's callback back; coming again shows what happened meanwhile.
   tap_sim_text("Home");
@@ -237,7 +239,7 @@ void open_unavailable() {
   expect_no_text("0 %");
   expect(!is_tappable(get_ring()), "play/pause takes a tap");
   expect(!is_tappable(get_previous()) && !is_tappable(get_next()), "a skip button takes a tap");
-  expect(!is_tappable(get_volume_down()) && !is_tappable(get_volume_up()), "a volume button takes a tap");
+  expect(!is_tappable(get_volume()), "the volume takes a tap");
   expect(!has_accent(get_ring()), "the ring is not off");
   expect(count_lit_segments() == 0, "volume segments are lit");
   check_play_glyph();

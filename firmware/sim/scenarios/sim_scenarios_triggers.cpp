@@ -834,14 +834,14 @@ void open_ha_player_without(uint32_t feature) {
 void open_no_previous() {
   open_ha_player_without(16);
   const media::MediaState player = get_sim_media()->get_state();
-  expect(!player.can_previous && player.can_step_volume, "the player still says it has previous");
+  expect(!player.can_previous && player.can_set_volume, "the player still says it has previous");
   check_tab("music no previous");
 }
 
 void open_fixed_volume() {
   open_ha_player_without(4);
   const media::MediaState player = get_sim_media()->get_state();
-  expect(player.can_previous && !player.can_step_volume, "the player still takes a volume step");
+  expect(player.can_previous && !player.can_set_volume, "the player still takes volume_set");
   expect_text("45 %");
   check_tab("music fixed volume");
 }

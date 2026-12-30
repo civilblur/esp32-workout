@@ -43,17 +43,13 @@ MediaView make_media_view(const MediaState& state, MediaOff off) {
   view.position_permille = duration > 0 ? static_cast<int32_t>(int64_t{position} * 1000 / duration) : 0;
   const std::string percent = std::to_string(view.volume_pct);
   const std::array<std::string_view, 1> values{percent};
-  view.volume = !state.has_volume ? word(copy::CopyId::no_value)
-                : state.is_muted  ? word(copy::CopyId::volume_muted)
-                                  : copy::format_copy(copy::CopyId::percent, copy::Language::en, values);
-  view.volume_segments = state.has_volume ? (view.volume_pct + 5) / 10 : 0;
+  view.volume = copy::format_copy(copy::CopyId::percent, copy::Language::en, values);
   if (!state.is_available) {
     view.unavailable = make_off_text(off);
     view.is_unavailable_warn = off == MediaOff::unreachable;
     view.position.clear();  // no numbers that would read as a player's
     view.duration.clear();
     view.volume.clear();
-    view.volume_segments = 0;
     return view;
   }
   view.is_playing = state.is_playing;
@@ -61,8 +57,7 @@ MediaView make_media_view(const MediaState& state, MediaOff off) {
   view.title = state.title;
   view.artist = state.artist;
   view.is_previous_shown = state.can_previous;
-  view.can_step_volume = state.can_step_volume;
-  view.is_volume_dim = state.is_muted || !state.can_step_volume;
+  view.can_set_volume = state.can_set_volume;
   return view;
 }
 

@@ -24,14 +24,11 @@ struct MediaView {
   std::string duration;  // "04:03"
   int32_t position_permille = 0;
   std::string volume_label;
-  // The volume buttons' level (GLOSSARY "Volume buttons"): "45 %", Muted, or – before a level; empty without a player.
-  std::string volume;
+  std::string volume;  // "45 %": the Volume level's (GLOSSARY "Volume level")
   int32_t volume_pct = 0;
-  int32_t volume_segments = 0;  // of 10, lit up to the level (muted too: dim)
-  bool is_volume_dim = false;   // muted, or the buttons off: the level dim
   // false: previous is hidden, its place kept (a player that has none). Without a player it shows, off.
   bool is_previous_shown = true;
-  bool can_step_volume = false;  // false: − and + are off (the Volume control can't step)
+  bool can_set_volume = false;  // false: the volume bar is a readout (segments off, no touch), the value dim
   std::string unavailable;      // why there is nothing to control; empty when there is
   bool is_unavailable_warn = false;  // Home Assistant unreachable: in warn
 };

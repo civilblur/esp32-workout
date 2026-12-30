@@ -196,8 +196,8 @@ button{cursor:pointer}
        closes it). Trigger buttons have glyph and label (music glyph for the workout music one, the bolt for the others,
        as MUSIC's TRIGGERS on the board); under 900 px (a tablet, a phone) each shows as its glyph alone, named by its
        label, as many as fit with the song keeping its room (owner 2026-12-29: the triggers as icons in the bar, as the
-       board's media bar). VOLUME (owner 2026-12-29, as NERV OS): − and + step the Volume control, the Volume level's
-       level between them (10 segments and the number); under 900 px in ⋯.
+       board's media bar). VOLUME shows the Volume level's level and a slide sets the
+       Volume control (owner 2026-12-29/30, NERV OS's level vs control); under 900 px in ⋯.
        Measured with the sample: 1280 both triggers and volume, no ⋯; 1024 WORKOUT MUSIC, volume, ⋯ (Shuffle
        playlist); 768 the workout music and Shuffle playlist glyphs, ⋯ (VOLUME); 390 the workout music glyph, ⋯ (Shuffle playlist,
        VOLUME). Accessible names: a trigger's label alone; the menu and its button "More music controls".
@@ -246,13 +246,13 @@ button{cursor:pointer}
       <button type="button" aria-label="{{t.aria}}" aria-busy="{{t.busy}}" aria-disabled="{{t.off}}" style="width: 48px; height: 48px; flex-shrink: 0; box-sizing: border-box; padding: 0; border: 1px solid {{t.border}}; background: {{t.bg}}; color: {{t.color}}; display: flex; align-items: center; justify-content: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="{{t.icon}}"></path></svg></button>
     </sc-for>
     <sc-if value="{{m.volInBar}}" hint-placeholder-val="{{ true }}">
-      <div role="group" aria-label="Volume" style="flex-shrink: 0; display: flex; align-items: center; gap: 8px">
-        <button type="button" aria-label="Volume down" aria-disabled="{{m.off}}" style="width: 44px; height: 44px; flex-shrink: 0; padding: 0; border: 1px solid {{m.volEdge}}; background: none; color: {{m.volColor}}; display: flex; align-items: center; justify-content: center"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M5 12h14"></path></svg></button>
-        <div aria-hidden="true" style="width: 60px; display: flex; align-items: center; gap: 2px">
-          <sc-for list="{{m.vol}}" as="v" hint-placeholder-count="10"><span style="flex: 1 1 0; height: 10px; box-sizing: border-box; border: 1px solid {{v.edge}}; background: {{v.bg}}"></span></sc-for>
+      <div style="flex-shrink: 0; display: flex; align-items: center; gap: 12px">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="{{m.volColor}}" stroke-width="1.5" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9z"></path><path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a7.5 7.5 0 0 1 0 11"></path></svg>
+        <div style="position: relative; width: 96px; height: 44px; box-sizing: border-box; padding-bottom: 12px; display: flex; align-items: flex-end; gap: 2px">
+          <sc-for list="{{m.vol}}" as="v" hint-placeholder-count="16"><span aria-hidden="true" style="flex: 1 1 0; height: {{v.h}}px; background: {{v.bg}}"></span></sc-for>
+          <input type="range" min="0" max="100" value="45" aria-label="Volume" aria-disabled="{{m.off}}" style="position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer">
         </div>
-        <span role="status" style="width: 48px; text-align: right; font-variant-numeric: tabular-nums; color: {{m.volColor}}">{{m.volValue}}</span>
-        <button type="button" aria-label="Volume up" aria-disabled="{{m.off}}" style="width: 44px; height: 44px; flex-shrink: 0; padding: 0; border: 1px solid {{m.volEdge}}; background: none; color: {{m.volColor}}; display: flex; align-items: center; justify-content: center"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg></button>
+        <span style="width: 48px; text-align: right; font-variant-numeric: tabular-nums; color: {{m.volColor}}">{{m.volValue}}</span>
       </div>
     </sc-if>
     <sc-if value="{{m.more}}" hint-placeholder-val="{{ false }}">
@@ -266,13 +266,12 @@ button{cursor:pointer}
         <sc-if value="{{m.menuVolume}}" hint-placeholder-val="{{ false }}">
           <div role="group" aria-labelledby="l-menuvol" style="padding: 12px 16px 8px; display: flex; flex-direction: column; gap: 4px">
             <span id="l-menuvol" style="font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}">VOLUME</span>
-            <div style="display: flex; align-items: center; gap: 8px">
-              <button type="button" aria-label="Volume down" aria-disabled="{{m.off}}" style="width: 44px; height: 44px; flex-shrink: 0; padding: 0; border: 1px solid {{m.volEdge}}; background: none; color: {{m.volColor}}; display: flex; align-items: center; justify-content: center"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M5 12h14"></path></svg></button>
-              <div aria-hidden="true" style="flex-grow: 1; display: flex; align-items: center; gap: 2px">
-                <sc-for list="{{m.vol}}" as="v" hint-placeholder-count="10"><span style="flex: 1 1 0; height: 10px; box-sizing: border-box; border: 1px solid {{v.edge}}; background: {{v.bg}}"></span></sc-for>
+            <div style="display: flex; align-items: center; gap: 16px">
+              <div style="position: relative; flex-grow: 1; height: 44px; box-sizing: border-box; padding-bottom: 12px; display: flex; align-items: flex-end; gap: 2px">
+                <sc-for list="{{m.vol}}" as="v" hint-placeholder-count="16"><span aria-hidden="true" style="flex: 1 1 0; height: {{v.h}}px; background: {{v.bg}}"></span></sc-for>
+                <input type="range" min="0" max="100" value="45" aria-label="Volume" aria-disabled="{{m.off}}" style="position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer">
               </div>
-              <span role="status" style="width: 48px; text-align: right; font-variant-numeric: tabular-nums; color: {{m.volColor}}">{{m.volValue}}</span>
-              <button type="button" aria-label="Volume up" aria-disabled="{{m.off}}" style="width: 44px; height: 44px; flex-shrink: 0; padding: 0; border: 1px solid {{m.volEdge}}; background: none; color: {{m.volColor}}; display: flex; align-items: center; justify-content: center"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg></button>
+              <span style="width: 48px; text-align: right; font-variant-numeric: tabular-nums; color: {{m.volColor}}">{{m.volValue}}</span>
             </div>
           </div>
         </sc-if>
@@ -421,13 +420,13 @@ button{cursor:pointer}
       <button type="button" aria-label="{{t.aria}}" aria-busy="{{t.busy}}" aria-disabled="{{t.off}}" style="width: 48px; height: 48px; flex-shrink: 0; box-sizing: border-box; padding: 0; border: 1px solid {{t.border}}; background: {{t.bg}}; color: {{t.color}}; display: flex; align-items: center; justify-content: center"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="{{t.icon}}"></path></svg></button>
     </sc-for>
     <sc-if value="{{m.volInBar}}" hint-placeholder-val="{{ true }}">
-      <div role="group" aria-label="Volume" style="flex-shrink: 0; display: flex; align-items: center; gap: 8px">
-        <button type="button" aria-label="Volume down" aria-disabled="{{m.off}}" style="width: 44px; height: 44px; flex-shrink: 0; padding: 0; border: 1px solid {{m.volEdge}}; background: none; color: {{m.volColor}}; display: flex; align-items: center; justify-content: center"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M5 12h14"></path></svg></button>
-        <div aria-hidden="true" style="width: 60px; display: flex; align-items: center; gap: 2px">
-          <sc-for list="{{m.vol}}" as="v" hint-placeholder-count="10"><span style="flex: 1 1 0; height: 10px; box-sizing: border-box; border: 1px solid {{v.edge}}; background: {{v.bg}}"></span></sc-for>
+      <div style="flex-shrink: 0; display: flex; align-items: center; gap: 12px">
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="{{m.volColor}}" stroke-width="1.5" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9z"></path><path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a7.5 7.5 0 0 1 0 11"></path></svg>
+        <div style="position: relative; width: 96px; height: 44px; box-sizing: border-box; padding-bottom: 12px; display: flex; align-items: flex-end; gap: 2px">
+          <sc-for list="{{m.vol}}" as="v" hint-placeholder-count="16"><span aria-hidden="true" style="flex: 1 1 0; height: {{v.h}}px; background: {{v.bg}}"></span></sc-for>
+          <input type="range" min="0" max="100" value="45" aria-label="Volume" aria-disabled="{{m.off}}" style="position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer">
         </div>
-        <span role="status" style="width: 48px; text-align: right; font-variant-numeric: tabular-nums; color: {{m.volColor}}">{{m.volValue}}</span>
-        <button type="button" aria-label="Volume up" aria-disabled="{{m.off}}" style="width: 44px; height: 44px; flex-shrink: 0; padding: 0; border: 1px solid {{m.volEdge}}; background: none; color: {{m.volColor}}; display: flex; align-items: center; justify-content: center"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg></button>
+        <span style="width: 48px; text-align: right; font-variant-numeric: tabular-nums; color: {{m.volColor}}">{{m.volValue}}</span>
       </div>
     </sc-if>
     <sc-if value="{{m.more}}" hint-placeholder-val="{{ false }}">
@@ -441,13 +440,12 @@ button{cursor:pointer}
         <sc-if value="{{m.menuVolume}}" hint-placeholder-val="{{ false }}">
           <div role="group" aria-labelledby="l-menuvol" style="padding: 12px 16px 8px; display: flex; flex-direction: column; gap: 4px">
             <span id="l-menuvol" style="font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}">VOLUME</span>
-            <div style="display: flex; align-items: center; gap: 8px">
-              <button type="button" aria-label="Volume down" aria-disabled="{{m.off}}" style="width: 44px; height: 44px; flex-shrink: 0; padding: 0; border: 1px solid {{m.volEdge}}; background: none; color: {{m.volColor}}; display: flex; align-items: center; justify-content: center"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M5 12h14"></path></svg></button>
-              <div aria-hidden="true" style="flex-grow: 1; display: flex; align-items: center; gap: 2px">
-                <sc-for list="{{m.vol}}" as="v" hint-placeholder-count="10"><span style="flex: 1 1 0; height: 10px; box-sizing: border-box; border: 1px solid {{v.edge}}; background: {{v.bg}}"></span></sc-for>
+            <div style="display: flex; align-items: center; gap: 16px">
+              <div style="position: relative; flex-grow: 1; height: 44px; box-sizing: border-box; padding-bottom: 12px; display: flex; align-items: flex-end; gap: 2px">
+                <sc-for list="{{m.vol}}" as="v" hint-placeholder-count="16"><span aria-hidden="true" style="flex: 1 1 0; height: {{v.h}}px; background: {{v.bg}}"></span></sc-for>
+                <input type="range" min="0" max="100" value="45" aria-label="Volume" aria-disabled="{{m.off}}" style="position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer">
               </div>
-              <span role="status" style="width: 48px; text-align: right; font-variant-numeric: tabular-nums; color: {{m.volColor}}">{{m.volValue}}</span>
-              <button type="button" aria-label="Volume up" aria-disabled="{{m.off}}" style="width: 44px; height: 44px; flex-shrink: 0; padding: 0; border: 1px solid {{m.volEdge}}; background: none; color: {{m.volColor}}; display: flex; align-items: center; justify-content: center"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M12 5v14M5 12h14"></path></svg></button>
+              <span style="width: 48px; text-align: right; font-variant-numeric: tabular-nums; color: {{m.volColor}}">{{m.volValue}}</span>
             </div>
           </div>
         </sc-if>
@@ -635,10 +633,8 @@ class Component extends DCLogic {
       moreBg: media === 'more' ? c.accentFill : 'none',
       menuOpen: media === 'more', menuExpanded: media === 'more' ? 'true' : 'false',
       menuTriggers: inMenu, menuVolume: !volInBar,
-      // VOLUME (owner 2026-12-29, NERV's taps): − and + step the Volume control; between them the Volume level's 45 % as
-      // 10 segments and the number (MUSIC's, smaller); off: both buttons off, no level
-      vol: Array.from({ length: 10 }, (_, k) => ({ bg: mOn && k < Math.round(10 * 0.45) ? c.fg : 'none', edge: mOn && k < Math.round(10 * 0.45) ? 'transparent' : c.off })),
-      volEdge: mOn ? c.line : c.off,
+      // volume 45 % as 16 rising segments (MUSIC's 24, smaller); off: all segments off, no value
+      vol: Array.from({ length: 16 }, (_, k) => ({ h: 4 + k, bg: mOn && k < Math.round(16 * 0.45) ? c.fg : c.off })),
       volValue: mOn ? '45 %' : '', volColor: mOn ? c.fg : c.off
     };
     // phone: the bar takes the tab bar's place; with no media player chosen the tab bar comes back (owner).

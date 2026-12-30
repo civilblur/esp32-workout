@@ -71,8 +71,8 @@ bool is_media_player_id(std::string_view entity_id);
 struct MediaEntityIds {
   std::string player;
   std::string control;
-  std::string volume;  // what the volume buttons step
-  std::string level;   // whose level they show
+  std::string volume;  // what a volume slide sets
+  std::string level;   // whose level the volume bar shows
 
   bool operator==(const MediaEntityIds&) const = default;
 };

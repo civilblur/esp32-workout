@@ -493,8 +493,6 @@ COPY(playing, "Playing", "Playing", "Playing")
 COPY(paused, "Paused", "Paused", "Paused")
 COPY(volume, "Volume", "Volume", "Volume")
 COPY(percent, "{0} %", "{0} %", "{0} %")
-// The volume buttons' level while the Volume level is muted (GLOSSARY "Volume buttons"; before a level: no_value).
-COPY(volume_muted, "Muted", "Muted", "Muted")
 COPY(music_not_set_up, "Music controls come with Home Assistant", "Music controls come with Home Assistant", "Music controls come with Home Assistant")
 // Settings → HOME ASSISTANT (Settings.dc.html; the section's label is home_assistant): Notify action, Media player
 // (ha_media_player), Trigger buttons and their values (the notify action's name, picker_none; the player's name;

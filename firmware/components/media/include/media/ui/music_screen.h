@@ -16,7 +16,7 @@ struct MediaActions {
   std::function<void()> on_play_pause;
   std::function<void()> on_previous;
   std::function<void()> on_next;
-  std::function<void(bool is_up)> on_volume_step;  // MUSIC's only: − (false) or + (true)
+  std::function<void(int32_t pct)> on_volume;  // MUSIC's only
   std::function<void(size_t index)> on_trigger = {};  // MUSIC's TRIGGERS: the button at index of the view's
   std::function<void(size_t index)> on_bar_trigger = {};  // the media bar's: the button at index of its view's
 };

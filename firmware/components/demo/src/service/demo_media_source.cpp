@@ -30,9 +30,8 @@ media::MediaState DemoMediaSource::get_state() const {
           .position_s = position_s_,
           .duration_s = song.duration_s,
           .volume_pct = volume_pct_,
-          .has_volume = true,
           .can_previous = true,
-          .can_step_volume = true};
+          .can_set_volume = true};
 }
 
 void DemoMediaSource::play_pause() {
@@ -50,8 +49,8 @@ void DemoMediaSource::previous() {
   tell();
 }
 
-void DemoMediaSource::step_volume(bool is_up) {
-  volume_pct_ = std::clamp<int32_t>(volume_pct_ + (is_up ? 10 : -10), 0, 100);
+void DemoMediaSource::set_volume(int32_t pct) {
+  volume_pct_ = std::clamp<int32_t>(pct, 0, 100);
   tell();
 }
 

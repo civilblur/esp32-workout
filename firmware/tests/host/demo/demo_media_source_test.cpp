@@ -17,8 +17,7 @@ TEST_CASE("demo media: starts with the mockup's song") {
   CHECK(state.volume_pct == 45);
   CHECK(state.is_playing);
   CHECK(state.can_previous);
-  CHECK(state.has_volume);
-  CHECK(state.can_step_volume);
+  CHECK(state.can_set_volume);
 }
 
 TEST_CASE("demo media: the position moves each second only while playing") {
@@ -40,15 +39,15 @@ TEST_CASE("demo media: the position moves each second only while playing") {
   CHECK(source.get_state().position_s == 138);
 }
 
-TEST_CASE("demo media: a volume step is 10 %, inside 0..100") {
+TEST_CASE("demo media: the volume stays in 0..100") {
   FakeScheduler scheduler;
   demo::DemoMediaSource source{scheduler};
-  source.step_volume(true);
-  CHECK(source.get_state().volume_pct == 55);
-  for (int step = 0; step < 6; ++step) source.step_volume(true);
+  source.set_volume(130);
   CHECK(source.get_state().volume_pct == 100);
-  for (int step = 0; step < 11; ++step) source.step_volume(false);
+  source.set_volume(-3);
   CHECK(source.get_state().volume_pct == 0);
+  source.set_volume(60);
+  CHECK(source.get_state().volume_pct == 60);
 }
 
 TEST_CASE("demo media: next and previous go round three songs") {

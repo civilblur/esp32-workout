@@ -90,10 +90,8 @@ media::MediaState HaMediaSource::get_state() const {
           .position_s = get_position_s(),
           .duration_s = duration_s,
           .volume_pct = level_.level_pct.value_or(0),
-          .has_volume = level_.level_pct.has_value(),
-          .is_muted = level_.is_muted,
           .can_previous = can_previous_,
-          .can_step_volume = volume_.can_step};
+          .can_set_volume = volume_.can_set};
 }
 
 // The controls come with the media player (MediaEntityIds: no player, no control or volume either).
@@ -123,11 +121,13 @@ void HaMediaSource::previous() {
   send_call(make_playback_call(control, PlaybackCommand::previous_track));
 }
 
-// NERV OS's volume taps: Home Assistant's own step (the entity's volume_step), never a level of the board's.
-void HaMediaSource::step_volume(bool is_up) {
+// The slide's level goes to the Volume control; the shown level stays the Volume level's report (NERV OS's control vs
+// level; owner 2026-12-30: "whether that affects the level or not is not of you concern").
+void HaMediaSource::set_volume(int32_t pct) {
   const std::string& volume = watch_.media.volume;
   if (watch_.media.player.empty() || volume.empty()) return;
-  send_call(make_volume_call(volume, is_up ? VolumeCommand::up : VolumeCommand::down));
+  const auto level_pct = static_cast<uint8_t>(std::clamp<int32_t>(pct, 0, 100));
+  connection_.send_service_call(make_volume_set_call(volume, level_pct), [](shared::Result<void>) {});
 }
 
 void HaMediaSource::set_entities(const MediaWatch& watch) {

@@ -30,9 +30,9 @@ struct MediaWatch {
 // "Volume level"):
 // watches each distinct entity of its MediaWatch once (the watcher "media"; an entity two roles share costs one
 // watch), maps the media player's state (make_now_playing), the playback control's (its state for
-// is_play_before_next, can_previous_track), the volume control's (make_volume_state: can_step) and the volume level's
-// (the level and mute shown), and sends play/pause, next and previous to the playback control, a volume step
-// (volume_down / volume_up) to the volume control. Available only with a player set, Home
+// is_play_before_next, can_previous_track), the volume control's (make_volume_state: can_set) and the volume level's
+// (the level shown), and sends play/pause, next and previous to the playback control, the volume to the volume
+// control (whether the level follows is the level entity's affair; owner 2026-12-30). Available only with a player set, Home
 // Assistant connected and a player state reported that is not unavailable; otherwise get_state() is MediaState{}. on_changed fires only when what MUSIC shows changed (all of
 // MediaState but the position); on_position when only the position moved: each second while playing (the scheduler;
 // only a value not told yet), and on a report that moves it. LOG OUT forgets the player's state. The position is
@@ -52,7 +52,7 @@ class HaMediaSource final : public media::MediaSource {
   void play_pause() override;
   void next() override;
   void previous() override;
-  void step_volume(bool is_up) override;
+  void set_volume(int32_t pct) override;
 
   // The entities to follow. Moves the watches: an entity whose roles changed is watched again (its state comes
   // again), one no role names any more is no longer watched; a role whose entity changed counts from its first report.
@@ -94,8 +94,8 @@ class HaMediaSource final : public media::MediaSource {
   // The playback control's latest state (unavailable until it reports) and its PREVIOUS_TRACK.
   PlaybackState control_state_ = PlaybackState::unavailable;
   bool can_previous_ = false;
-  VolumeState volume_;  // the volume control's: whether a step can be sent
-  VolumeState level_;   // the volume level's: the level and mute shown
+  VolumeState volume_;  // the volume control's: whether a level can be set
+  VolumeState level_;   // the volume level's: the level shown
   // Each Alarm speaker's latest report: its state and media_content_id attribute.
   struct SpeakerReport {
     std::string entity_id;

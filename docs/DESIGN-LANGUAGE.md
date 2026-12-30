@@ -293,9 +293,6 @@ has `‹ HOME`; leaving never ends the session (it ends 2 h after the last logge
 
 ## Media controls (owner picked, 2026-12-24)
 
-- Volume (owner 2026-12-29, as esp32-music-display): − and + buttons (a stepper's 44 px) each send one Home Assistant
-  step; between them the level as 10 segments and `45 %`, only as Home Assistant reports it (muted: the segments dim,
-  `Muted`). No slider.
 - Music screen: previous and next are bare glyphs; play/pause is a round button inside a ring of ticks, and the lit
   ticks are the track position (02:14 left, 04:03 right).
 - Small places (the session media bar): no ticks, too detailed at that size; a plain 2 px stroke round play/pause

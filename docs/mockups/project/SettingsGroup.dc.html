@@ -117,8 +117,8 @@ class Component extends DCLogic {
         section('LOOK', [
           seg('Theme', ['DARK', 'LIGHT'], dark ? 'DARK' : 'LIGHT'),
           seg('Screen rotation', ['0°', '90°', '180°', '270°'], '0°', true) ]) ] },
-      // Media player, Playback control; Volume control (what the volume buttons step), Volume level (whose level
-      // they show; GLOSSARY "Volume level"): empty reads Same as media player / Same as volume control. No Media
+      // Media player, Playback control; Volume control (what a volume slide sets), Volume level (whose level
+      // the volume bar shows; GLOSSARY "Volume level"): empty reads Same as media player / Same as volume control. No Media
       // player: the three after it read None and take no tap.
       'Media': { title: 'Media', note: '', sections: [
         section('PLAYER', [

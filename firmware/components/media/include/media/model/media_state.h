@@ -12,12 +12,9 @@ struct MediaState {
   bool is_playing = false;
   int32_t position_s = 0;
   int32_t duration_s = 0;
-  // The volume shown: the Volume level's (GLOSSARY "Volume level"), only as reported.
   int32_t volume_pct = 0;  // 0..100
-  bool has_volume = false;  // a level is reported; false: "–"
-  bool is_muted = false;
-  bool can_previous = false;     // the player takes previous()
-  bool can_step_volume = false;  // the Volume control takes step_volume() (GLOSSARY "Volume buttons")
+  bool can_previous = false;    // the player takes previous()
+  bool can_set_volume = false;  // the player takes set_volume()
 
   bool operator==(const MediaState&) const = default;
 };

@@ -16,8 +16,7 @@ class MediaSource {
   virtual void play_pause() = 0;
   virtual void next() = 0;
   virtual void previous() = 0;
-  // One step of the Volume control down or up (GLOSSARY "Volume buttons": its own step, no level sent).
-  virtual void step_volume(bool is_up) = 0;
+  virtual void set_volume(int32_t pct) = 0;
 
   // One slot, taken by the controller whose screen shows (chained to the holder before) and given back when it closes.
   // A source copies it before calling it: the holder may change in the call.
