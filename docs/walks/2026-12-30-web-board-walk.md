@@ -13,7 +13,7 @@ failed before.
   secure context as before; over plain HTTP nothing keeps the screen on and nothing is said.
 - **F06: mitigated, limit documented.** Over plain HTTP the outbox stays in best-effort IndexedDB, which the browser may
   clear under storage pressure; there is no second copy. `server/web/docs/README.md` (Offline) says so plainly, and
-  `outbox.test.ts` keeps a store that is not durable queuing and sending. No `localStorage` mirror (coordinator ruling).
+  `outbox.test.ts` checks that a durable store with no `navigator.storage` still queues and sends. No `localStorage` mirror (coordinator ruling).
 
 ## Setup
 
