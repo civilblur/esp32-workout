@@ -122,6 +122,7 @@ test('a write changes only what was changed and keeps the keys this page does no
       ha_rest_alarm: 'off',
       media_control: null,
       media_volume: null,
+      media_volume_level: null,
       rest_alarm_speaker: null,
       rest_alarm_speakers: [],
     },
@@ -132,9 +133,9 @@ test('the media entities and the Alarm speaker default to the media player; with
   const player = { entity_id: 'media_player.lr', name: 'Living room' };
   // An older record: none of the new keys.
   let settings = readHaSettings(withRecords(haRecord({ media_player: player })));
-  expect(settings).toMatchObject({ mediaControl: null, mediaVolume: null, restAlarmSpeakers: [] });
+  expect(settings).toMatchObject({ mediaControl: null, mediaVolume: null, mediaVolumeLevel: null, restAlarmSpeakers: [] });
   const lr = { entityId: 'media_player.lr', name: 'Living room' };
-  expect(mediaEntities(settings)).toEqual({ player: lr, control: lr, volume: lr });
+  expect(mediaEntities(settings)).toEqual({ player: lr, control: lr, volume: lr, level: lr });
   expect(alarmSpeakers(settings)).toEqual([lr]);
   settings = readHaSettings(
     withRecords(
@@ -150,7 +151,13 @@ test('the media entities and the Alarm speaker default to the media player; with
     player: lr,
     control: { entityId: 'media_player.group', name: 'Group' },
     volume: { entityId: 'media_player.amp', name: 'Amp' },
+    // No Volume level: the volume control's (GLOSSARY "Same as volume control").
+    level: { entityId: 'media_player.amp', name: 'Amp' },
   });
+  // A Volume level of its own: shown from it, the slide still to the volume control (owner 2026-12-30).
+  expect(
+    mediaEntities({ ...settings, mediaVolumeLevel: { entityId: 'media_player.receiver', name: 'Receiver' } })?.level,
+  ).toEqual({ entityId: 'media_player.receiver', name: 'Receiver' });
   // An older record's single speaker: a list of one.
   expect(alarmSpeakers(settings)).toEqual([{ entityId: 'media_player.kitchen', name: 'Kitchen' }]);
   // No media player: no music controls, the Alarm speaker still its own.
@@ -171,7 +178,7 @@ test('an id that is not a media player\'s counts as not set ("all" would be ever
     ),
   );
   const lr = { entityId: 'media_player.lr', name: 'Living room' };
-  expect(mediaEntities(settings)).toEqual({ player: lr, control: lr, volume: lr });
+  expect(mediaEntities(settings)).toEqual({ player: lr, control: lr, volume: lr, level: lr });
   expect(alarmSpeakers(settings)).toEqual([lr]);
   expect(mediaEntities({ ...settings, mediaPlayer: { entityId: 'all', name: 'All' } })).toBeNull();
   expect(alarmSpeakers({ ...settings, mediaPlayer: { entityId: 'all', name: 'All' } })).toEqual([]);

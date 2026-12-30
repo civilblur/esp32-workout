@@ -34,6 +34,7 @@ import { StatsPage } from './pages/stats/StatsPage';
 import { hrefOf, leave, openInApp, redirect, useRoute, type Route } from './router';
 import { LoadFailed, ServerBanner } from './ServerBanner';
 import { useDeviceStatus, type DeviceStatus } from './useDeviceStatus';
+import { WebDimmer } from './WebDimmer';
 import { useRunningSession } from './useRunningSession';
 
 type Section = 'dashboard' | 'stats' | 'routines' | 'exercises' | 'equipment' | 'settings' | 'more';
@@ -136,6 +137,7 @@ export function AppFrame(props: { username: string; onLogOut: () => void }) {
     <HaStatusProvider>
       <HaStatusFeed />
       <Frame {...props} />
+      <WebDimmer />
     </HaStatusProvider>
   );
 }

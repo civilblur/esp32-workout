@@ -168,9 +168,9 @@
 
   [data-component="SbMediaBar"] [data-part="trigger"][data-glyph-only] {
     justify-content: center;
-    /* approved-override: the phone's 48 px glyph button */
+    /* approved-override: the 48 px glyph button under 900 px */
     width: 48px;
-    /* approved-override: the phone's 48 px glyph button */
+    /* approved-override: the 48 px glyph button under 900 px */
     height: 48px;
     padding: 0;
   }

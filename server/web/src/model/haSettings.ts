@@ -20,6 +20,7 @@ export const HA_FIELDS = [
   'mediaPlayer',
   'mediaControl',
   'mediaVolume',
+  'mediaVolumeLevel',
   'presenceSensor',
   'referenceLight',
   'referenceMaxPct',
@@ -84,12 +85,16 @@ export function pruneHaChange(settings: HaSettings, change: HaSettingsChange): H
 
 /**
  * The media entities in use (GLOSSARY "Media entities"): the playback control and the volume control each default to
- * the media player; with no media player there are none (no music controls without one).
+ * the media player, the volume level to the volume control; with no media player there are none (no music controls
+ * without one).
  */
 export interface MediaEntities {
   player: EntityChoice;
   control: EntityChoice;
+  /** Where a volume slide goes (GLOSSARY "Volume control"). */
   volume: EntityChoice;
+  /** Whose level the volume shows (GLOSSARY "Volume level"; owner 2026-12-30: the level is not set by the slide). */
+  level: EntityChoice;
 }
 /**
  * An entity id a media call may name: `media_player.` and `[a-z0-9_]+`, at most 255 bytes (as the board and the
@@ -101,7 +106,8 @@ const usable = (choice: EntityChoice | null) => (choice !== null && isMediaPlaye
 export function mediaEntities(s: HaSettings): MediaEntities | null {
   const player = usable(s.mediaPlayer);
   if (player === null) return null;
-  return { player, control: usable(s.mediaControl) ?? player, volume: usable(s.mediaVolume) ?? player };
+  const volume = usable(s.mediaVolume) ?? player;
+  return { player, control: usable(s.mediaControl) ?? player, volume, level: usable(s.mediaVolumeLevel) ?? volume };
 }
 
 /**

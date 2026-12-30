@@ -128,18 +128,19 @@ test('wide: what does not fit beside the song goes into More music controls, the
   expect(screen.queryByRole('menu')).toBeNull();
 });
 
-test('medium: the workout music button with its label; the others and VOLUME in ⋯', async () => {
+test('medium: every trigger button as its glyph, named by its label, in its order; VOLUME in ⋯', async () => {
   setTestWidth(768);
   const { onVolume } = bar();
   const inBar = within(region())
     .getAllByRole('button')
     .filter((b) => b.dataset.part === 'trigger');
-  expect(inBar.map((b) => b.textContent)).toEqual(['Workout music']);
+  expect(inBar.map((b) => b.getAttribute('aria-label'))).toEqual(['Shuffle playlist', 'Workout music']);
+  expect(inBar.map((b) => b.textContent)).toEqual(['', '']);
   expect(screen.queryByRole('slider')).toBeNull();
   await userEvent.click(more()!);
   expect(more()).toHaveAttribute('aria-expanded', 'true');
   const menu = screen.getByRole('menu', { name: 'More music controls' });
-  expect(within(menu).getByRole('menuitem', { name: 'Shuffle playlist' })).toBeInTheDocument();
+  expect(within(menu).queryByRole('menuitem')).toBeNull();
   expect(within(menu).getByText('Volume')).toBeInTheDocument();
   fireEvent.change(within(menu).getByRole('slider', { name: 'Volume' }), { target: { value: '60' } });
   expect(onVolume).toHaveBeenCalledExactlyOnceWith(60);
@@ -183,7 +184,7 @@ test('More music controls closes on a press anywhere outside it, the rest of the
 });
 
 test('More music controls closes after a trigger runs, from the menu or from the bar', async () => {
-  setTestWidth(768);
+  setTestWidth(390);
   const { onTriggerClick } = bar({ triggers: [shuffle, music] });
   const user = userEvent.setup();
   await user.click(more()!);
@@ -313,7 +314,7 @@ test('it takes className, ref and attributes', () => {
 });
 
 test('More music controls: the arrow keys, Home and End move between its triggers; volume keeps its own', async () => {
-  setTestWidth(768);
+  setTestWidth(390);
   bar({ triggers: [shuffle, music, { key: 'l', label: 'Lights down' }, { key: 'f', label: 'Fan on' }] });
   const user = userEvent.setup();
   await user.click(more()!);
@@ -409,10 +410,15 @@ describe('what fits beside the song', () => {
     rect.mockRestore();
   });
 
-  test('under 900 px: the workout music one alone, volume in ⋯; none without a workout music one', () => {
-    expect([...layOut(sample, false, 700).shown].map((t) => t.label)).toEqual(['Workout music']);
+  test('under 900 px: the trigger buttons as glyphs, as many as fit, volume in ⋯; a phone the workout music one alone', () => {
+    // 700 - 140 - 128 - 32 - 44 = 356: five 64 px glyphs; the sample's two both fit, the workout music one first.
+    expect([...layOut(sample, false, 700).shown].map((t) => t.label)).toEqual(['Workout music', 'Shuffle playlist']);
     expect(layOut(sample, false, 700).volumeInBar).toBe(false);
-    expect(layOut([shuffle], false, 700).shown.size).toBe(0);
+    expect(layOut([shuffle], false, 700).shown.size).toBe(1);
+    // 400: 56 px, no glyph's room.
+    expect(layOut(sample, false, 400).shown.size).toBe(0);
+    expect([...layOut(sample, false, 358, new Map(), 0, 0, true).shown].map((t) => t.label)).toEqual(['Workout music']);
+    expect(layOut([shuffle], false, 358, new Map(), 0, 0, true).shown.size).toBe(0);
   });
 
   test('drawn wider than its room: one more goes into ⋯ until it fits', async () => {

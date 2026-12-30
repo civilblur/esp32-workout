@@ -159,8 +159,10 @@ export interface HaSettings extends Base {
   mediaPlayer: EntityChoice | null;
   /** GLOSSARY "Playback control" (`media_control`): where play/pause, next and previous go; `null`: the media player. */
   mediaControl: EntityChoice | null;
-  /** GLOSSARY "Volume control" (`media_volume`): where the volume goes, whose level shows; `null`: the media player. */
+  /** GLOSSARY "Volume control" (`media_volume`): where a volume slide goes; `null`: the media player. */
   mediaVolume: EntityChoice | null;
+  /** GLOSSARY "Volume level" (`media_volume_level`): whose level the volume shows; `null`: the volume control. */
+  mediaVolumeLevel: EntityChoice | null;
   presenceSensor: EntityChoice | null;
   referenceLight: EntityChoice | null;
   /** 1–100. */
@@ -205,6 +207,7 @@ export const defaultHaSettings: Omit<HaSettings, keyof Base> = {
   mediaPlayer: null,
   mediaControl: null,
   mediaVolume: null,
+  mediaVolumeLevel: null,
   presenceSensor: null,
   referenceLight: null,
   referenceMaxPct: 70,
@@ -432,6 +435,7 @@ export function parseRecord(r: PulledRecord): Parsed | null {
           mediaPlayer: take('media_player', orNull(entity), null),
           mediaControl: take('media_control', orNull(entity), null),
           mediaVolume: take('media_volume', orNull(entity), null),
+          mediaVolumeLevel: take('media_volume_level', orNull(entity), null),
           presenceSensor: take('presence_sensor', orNull(entity), null),
           referenceLight: take('reference_light', orNull(entity), null),
           referenceMaxPct: take('reference_max_pct', within(1, 100), defaultHaSettings.referenceMaxPct),
@@ -557,6 +561,7 @@ export function haSettingsWrite(s: HaSettings, hidden = s.hidden): WebWrite {
     ha_rest_alarm: s.haRestAlarm,
     media_control: entityData(s.mediaControl),
     media_volume: entityData(s.mediaVolume),
+    media_volume_level: entityData(s.mediaVolumeLevel),
     // The first for a board or web from before, then the list.
     rest_alarm_speaker: entityData(s.restAlarmSpeakers[0] ?? null),
     rest_alarm_speakers: s.restAlarmSpeakers.map((speaker) => entityData(speaker)),

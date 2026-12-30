@@ -18,6 +18,8 @@ const FIT = {
   volume: 188,
   gap: 16,
   more: 44,
+  /** A glyph-only trigger button under 900 px (`data-glyph-only`). */
+  glyph: 48,
   triggerFixed: 58,
   character: 11,
 };
@@ -34,8 +36,9 @@ export interface BarLayout<T> {
 }
 
 /**
- * WORKOUT MUSIC first, then volume, then the others in their order. Under 900 px volume does not fit, so neither does
- * anything after it. `widths`: the buttons' drawn widths. `dropped`: how many of the fitted ones still go into ⋯, the
+ * WORKOUT MUSIC first, then volume, then the others in their order. Under 900 px volume goes into ⋯ and the trigger
+ * buttons show as their glyphs alone (owner 2026-12-29: the triggers as icons in the bar, as the board's media bar), as
+ * many as leave the song its room; on a phone (`isPhone`) only the workout music one. `widths`: the buttons' drawn widths. `dropped`: how many of the fitted ones still go into ⋯, the
  * last fitted first. `songPx`: the song's room, the widest status line on one line (at least 8rem); a trigger that
  * would leave it less goes into ⋯.
  */
@@ -46,12 +49,18 @@ export function layOut<T extends Placed>(
   widths: ButtonWidths = new Map(),
   dropped = 0,
   songPx = 0,
+  isPhone = false,
 ): BarLayout<T> {
   const triggerWidth = (label: string) => widths.get(label) || estimate(label);
   const ranked = [...triggers.filter((t) => t.workoutMusic), ...triggers.filter((t) => !t.workoutMusic)];
   let fitted: T[];
-  if (!wide) {
+  if (!wide && (isPhone || contentPx <= 0)) {
+    // A phone; or not measured yet: the workout music one alone until the bar's room is known.
     fitted = ranked.slice(0, 1).filter((t) => t.workoutMusic);
+  } else if (!wide) {
+    // ⋯ is always there (volume is in it).
+    const room = contentPx - FIT.transport - Math.max(FIT.songMin, songPx) - 2 * FIT.gap - FIT.more;
+    fitted = ranked.slice(0, Math.max(0, Math.floor(room / (FIT.glyph + FIT.gap))));
   } else {
     let room = contentPx - FIT.transport - Math.max(FIT.songMin, songPx) - FIT.volume - 2 * FIT.gap;
     fitted = [];
@@ -102,6 +111,7 @@ export function useBarLayout<T extends Placed>(
   triggers: T[],
   wide: boolean,
   statusTexts: string[] = [],
+  isPhone = false,
 ): BarLayout<T> {
   const [contentPx, setContentPx] = useState(0);
   const [dropped, setDropped] = useState(0);
@@ -111,7 +121,7 @@ export function useBarLayout<T extends Placed>(
   const lines = statusTexts.join('\n');
   const widthsKey = [...widths].join('\n');
   // A new width, other triggers or other drawn widths: measured afresh.
-  const key = `${wide}|${contentPx}|${labels}|${widthsKey}|${songPx}`;
+  const key = `${wide}|${isPhone}|${contentPx}|${labels}|${widthsKey}|${songPx}`;
   const [droppedFor, setDroppedFor] = useState(key);
   if (droppedFor !== key) {
     setDroppedFor(key);
@@ -145,7 +155,7 @@ export function useBarLayout<T extends Placed>(
     };
   }, [measure, labels, lines, wide]);
 
-  const layout = layOut(triggers, wide, contentPx, widths, dropped, songPx);
+  const layout = layOut(triggers, wide, contentPx, widths, dropped, songPx, isPhone);
   const shownCount = layout.shown.size;
   // Looked at in the next frame, once drawn; each drop draws anew and looks again.
   useEffect(() => {

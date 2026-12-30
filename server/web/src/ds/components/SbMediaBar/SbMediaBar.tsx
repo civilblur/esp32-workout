@@ -134,7 +134,8 @@ export function SbMediaBar({
   const volumeLabelId = useId();
   const [asked, setAsked] = useState(false);
 
-  const { shown, volumeInBar } = useBarLayout(root, measure, triggers, width === 'wide', statusTexts);
+  const wide = width === 'wide';
+  const { shown, volumeInBar } = useBarLayout(root, measure, triggers, wide, statusTexts, phone);
   const hasMenu = triggers.some((t) => !shown.has(t)) || !volumeInBar;
   // Off, the trigger buttons leave the bar: `notice` takes their room, on one line (as a phone's takes the transport's).
   const inBar = triggers.filter((t) => shown.has(t) && !disabled);
@@ -303,15 +304,15 @@ export function SbMediaBar({
           key={trigger.key}
           type="button"
           data-part="trigger"
-          data-glyph-only={phone || undefined}
+          data-glyph-only={!wide || undefined}
           data-failed={trigger.failed || undefined}
           className="sb-state-layer"
-          aria-label={phone ? trigger.label : undefined}
+          aria-label={!wide ? trigger.label : undefined}
           aria-busy={trigger.busy || undefined}
           onClick={tap(trigger, false)}
         >
           <SbIcon name={trigger.workoutMusic ? 'music' : 'bolt'} />
-          {!phone && (
+          {wide && (
             <SbText variant="label" size="sm" tone="inherit">
               {trigger.label}
             </SbText>

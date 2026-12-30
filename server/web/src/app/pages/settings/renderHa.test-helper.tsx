@@ -171,5 +171,6 @@ export async function liveStatus(status: HaStatus) {
 }
 
 export const section = () => screen.getByRole('region', { name: words.title });
+export const alarmSection = () => screen.getByRole('region', { name: copy.settings.restAlarm });
 export const picker = (name: string) => screen.getByRole('combobox', { name });
 export const saveButton = () => screen.getByRole('button', { name: copy.save });

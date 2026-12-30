@@ -406,7 +406,10 @@ export const copy = {
     remindLater: 'Remind a day later',
     headsUpCloser: 'Heads-up a day closer to the reminder',
     headsUpEarlier: 'Heads-up a day earlier',
+    /** The REST ALARM card's title (owner 2026-12-29: everything of a rest's end in one card). */
     restAlarm: 'REST ALARM',
+    /** Its sound (the `settings` record's `rest_alarm`). */
+    sound: 'SOUND',
     alarms: { off: 'Off', chime: 'Chime', pulse: 'Pulse', bell: 'Bell', triple_beep: 'Triple beep' },
     playAlarm: 'Play the rest alarm',
     /** GLOSSARY "Alarm stops after": how long every rest alarm rings. */
@@ -522,6 +525,13 @@ export const copy = {
     /** GLOSSARY "Media entities": where play/pause, next and previous go, and where the volume goes. */
     mediaControl: 'PLAYBACK CONTROL',
     mediaVolume: 'VOLUME CONTROL',
+    /** GLOSSARY "Volume level": whose level the volume shows (owner 2026-12-29). */
+    mediaVolumeLevel: 'VOLUME LEVEL',
+    /** An empty Volume level, and its picker's first item (its second line the entity it stands for). */
+    sameAsVolume: 'Same as volume control',
+    /** The card's groups (owner 2026-12-29: "structure this better"). */
+    media: 'MEDIA',
+    screen: 'SCREEN',
     /** GLOSSARY "Alarm speaker": where SPEAKER plays, several at once (owner 2026-12-29). */
     alarmSpeakers: 'ALARM SPEAKERS',
     /** The field with several ticked, as the board's row. */
@@ -535,13 +545,18 @@ export const copy = {
     sameAsPlayer: 'Same as media player',
     /** That item's second line: the media player it stands for, or none. */
     noPlayerSet: 'None set',
-    referenceLight: 'REFERENCE LIGHT',
-    /** Read out by the stepper (its unit read after the value); `referenceMaxCaption` shows, the unit in it. */
-    referenceMax: 'REFERENCE MAX',
-    referenceMaxCaption: 'REFERENCE MAX (%)',
+    /** GLOSSARY "Relative brightness" (was REFERENCE LIGHT): the light the screens follow. */
+    referenceLight: 'RELATIVE BRIGHTNESS',
+    /** GLOSSARY "Light's strongest" (was REFERENCE MAX). Read out by the stepper (its unit read after the value);
+     * `referenceMaxCaption` shows, the unit in it. */
+    referenceMax: "LIGHT'S STRONGEST",
+    referenceMaxCaption: "LIGHT'S STRONGEST (%)",
     percent: '%',
-    lowerMax: 'Lower the reference max by 5 %',
-    raiseMax: 'Raise the reference max by 5 %',
+    lowerMax: "Lower the light's strongest by 5 %",
+    raiseMax: "Raise the light's strongest by 5 %",
+    /** GLOSSARY "Web relative brightness": this browser's own dimming, kept in the browser (no SAVE). */
+    thisScreen: 'THIS SCREEN',
+    dimWithLight: 'Dim this screen with the light',
     presenceSensor: 'PRESENCE SENSOR',
     /** The picker list (6c's EntityPicker words). */
     none: 'None',
