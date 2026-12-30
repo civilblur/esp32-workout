@@ -441,6 +441,54 @@ mod tests {
         assert_eq!(v[0].seq, Some(3));
     }
 
+    /// A JSON object nested `depth` deep (`data_depth` counts it as `depth`).
+    fn nested(depth: usize) -> serde_json::Value {
+        let mut v = json!(1);
+        for _ in 0..depth {
+            v = json!({ "a": v });
+        }
+        v
+    }
+
+    #[test]
+    fn a_push_nested_past_the_cap_is_refused() {
+        let r = records();
+        let err = r
+            .push(&pushed(
+                "routine",
+                1,
+                1,
+                nested(crate::protocol::MAX_DATA_DEPTH + 1),
+            ))
+            .unwrap_err();
+        let PushError::Invalid(i) = err else {
+            panic!("{err:?}")
+        };
+        assert_eq!((i.code, i.index), ("data_too_deep", Some(0)));
+    }
+
+    #[test]
+    fn the_deepest_push_reads_back_from_the_log() {
+        let (r, dir) = logged_records("deep");
+        let data = nested(crate::protocol::MAX_DATA_DEPTH);
+        assert_eq!(model::data_depth(&data), crate::protocol::MAX_DATA_DEPTH);
+        assert_eq!(
+            r.push(&pushed("routine", 1, 1, data.clone()))
+                .unwrap()
+                .stored,
+            1
+        );
+        let log_id: String =
+            r.db.lock()
+                .query_row("SELECT log_id FROM change_log_state", [], |row| row.get(0))
+                .unwrap();
+        let reader =
+            crate::slices::db::change_log::LogReader::open_current(&dir.join("changes"), &log_id)
+                .unwrap();
+        let e = reader.after(0).pop().unwrap();
+        assert_eq!(versions_of(&e)[0].data, data);
+    }
+
     #[test]
     fn a_repeated_push_logs_nothing() {
         let (r, _dir) = logged_records("repeat");

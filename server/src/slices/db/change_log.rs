@@ -202,8 +202,6 @@ impl ChangeLog {
         }
         let first = self.last_n + 1;
         let last = self.last_n + changes.len() as i64;
-        // The numbers are taken now: whatever happens next, they are never given again.
-        self.last_n = last;
         let at_ms = now_ms.max(self.last_at_ms);
         let day = match self.last_day {
             Some(d) if d.0 > Day::from_ms_utc(at_ms).0 => d,
@@ -221,9 +219,16 @@ impl ChangeLog {
             };
             let line = serde_json::to_string(&entry)
                 .map_err(|e| StoreError::Internal(format!("change log entry: {e}")))?;
+            // A line the reader could not parse back (nested too deep for serde_json, say) would leave the log
+            // damaged and every restore refused: such a write is refused before a number is taken or a byte written.
+            serde_json::from_str::<LoggedChange>(&line).map_err(|e| {
+                StoreError::Internal(format!("change log entry would not read back: {e}"))
+            })?;
             text.push_str(&line);
             text.push('\n');
         }
+        // The numbers are taken now: whatever happens next, they are never given again.
+        self.last_n = last;
         match self.write_lines(day, text.as_bytes()) {
             Ok(()) => {
                 self.last_at_ms = at_ms;
@@ -878,6 +883,47 @@ mod tests {
         let e = entries(&s);
         assert_eq!(e.last().unwrap().kind, "void");
         assert_eq!(e.last().unwrap().body, json!({"from": 2, "to": 2}));
+    }
+
+    /// A JSON value nested `depth` deep (objects in objects).
+    fn nested(depth: usize) -> serde_json::Value {
+        let mut v = json!(1);
+        for _ in 0..depth {
+            v = json!({ "a": v });
+        }
+        v
+    }
+
+    #[test]
+    fn an_entry_the_reader_could_not_read_back_is_refused_unwritten() {
+        let (s, dir) = store("toodeep");
+        logged_write(&s, "a", T0).unwrap();
+        // Parses as a request body (under serde_json's 128), but not once wrapped in the entry's line.
+        let r = s.lock().write(T0, |tx| {
+            tx.execute("INSERT INTO meta (key, value) VALUES ('deep', '1')", [])?;
+            let deep = Change {
+                owner: Owner::Records,
+                kind: "versions",
+                by: "test:1".into(),
+                body: json!({"records": [{"data": nested(126)}]}),
+            };
+            Ok::<_, StoreError>(((), vec![deep]))
+        });
+        assert!(r.is_err());
+        let found: Option<String> = s
+            .lock()
+            .query_row("SELECT value FROM meta WHERE key = 'deep'", [], |r| {
+                r.get(0)
+            })
+            .ok();
+        assert_eq!(found, None, "nothing committed");
+        // The log stays readable and its numbers stay whole.
+        logged_write(&s, "b", T0).unwrap();
+        let log_id = s.lock().log_mut().unwrap().log_id.clone();
+        let reader = LogReader::open_current(&dir.join("changes"), &log_id).unwrap();
+        let ns: Vec<i64> = reader.after(0).iter().map(|e| e.n).collect();
+        assert_eq!(ns, [1, 2, 3]);
+        assert_eq!(state_n(&s), 3);
     }
 
     #[test]
