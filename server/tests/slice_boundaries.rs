@@ -207,7 +207,7 @@ fn rule4_refuses_sql_and_rusqlite_outside_store_files() {
     }
     passes(
         "src/slices/records/store.rs",
-        r#"use rusqlite::Connection; fn f(c: &Connection) { c.execute("UPDATE records SET hidden = 1", []).unwrap(); c.execute_batch("BEGIN").unwrap(); }"#,
+        r#"use rusqlite::Connection; fn f(c: &WriteTx<'_>) { c.execute("UPDATE records SET hidden = 1", []).unwrap(); c.execute_batch("BEGIN").unwrap(); }"#,
     );
     passes(
         "src/slices/db/mod.rs",
@@ -615,6 +615,149 @@ fn quoted_tables_schema_prefixes_and_a_grouped_crate_alias_are_caught() {
     passes(
         "src/slices/devices/store.rs",
         r#"const Q: &str = "SELECT x FROM main.devices_old";"#,
+    );
+}
+
+#[test]
+fn rule9_refuses_a_transaction_or_query_only_outside_db() {
+    let store = "src/slices/records/store.rs";
+    fails(
+        store,
+        "fn f(c: &mut Connection) { let tx = c.transaction().unwrap(); tx.commit().unwrap(); }",
+        "rule 9",
+        ".transaction(",
+    );
+    fails(
+        store,
+        r#"fn f(c: &Connection) { c.execute_batch("PRAGMA query_only = 0").unwrap(); }"#,
+        "rule 9",
+        "query_only",
+    );
+    fails(
+        store,
+        "fn f(c: &Connection) { c.unchecked_transaction().unwrap(); }",
+        "rule 9",
+        ".unchecked_transaction(",
+    );
+    fails(
+        "src/slices/records/mod.rs",
+        "fn f(c: &mut Connection) { c.authorizer(None::<fn(AuthContext<'_>) -> Authorization>); }",
+        "rule 9",
+        ".authorizer(",
+    );
+    passes(
+        "src/slices/db/mod.rs",
+        r#"fn f(c: &mut Connection) { let tx = c.transaction().unwrap(); tx.execute_batch("PRAGMA query_only = 0").unwrap(); tx.commit().unwrap(); }"#,
+    );
+}
+
+#[test]
+fn rule10_refuses_a_write_without_writetx() {
+    let store = "src/slices/records/store.rs";
+    fails(
+        store,
+        r#"fn f(c: &Connection) { c.execute("UPDATE records SET hidden = 1", []).unwrap(); }"#,
+        "rule 10",
+        "fn f",
+    );
+    passes(
+        store,
+        r#"fn f(tx: &WriteTx<'_>) { tx.execute("UPDATE records SET hidden = 1", []).unwrap(); }"#,
+    );
+    passes(
+        "src/slices/accounts/store.rs",
+        r#"fn f(b: &Bookkeeping<'_>) { b.execute("DELETE FROM web_sessions", []).unwrap(); }"#,
+    );
+    // A read needs neither.
+    passes(
+        store,
+        r#"fn f(c: &Connection) -> i64 { c.query_row("SELECT count(*) FROM records", [], |r| r.get(0)).unwrap() }"#,
+    );
+}
+
+#[test]
+fn rule10_sees_a_module_level_const() {
+    let store = "src/slices/records/store.rs";
+    fails(
+        store,
+        r#"const Q: &str = "UPDATE records SET hidden = 1"; fn f(c: &Connection) { c.execute(Q, []).unwrap(); }"#,
+        "rule 10",
+        "fn f",
+    );
+    passes(
+        store,
+        r#"const Q: &str = "UPDATE records SET hidden = 1"; fn f(tx: &WriteTx<'_>) { tx.execute(Q, []).unwrap(); }"#,
+    );
+}
+
+#[test]
+fn rule11_refuses_a_file_write_outside_its_files() {
+    let file = "src/slices/records/mod.rs";
+    fails(
+        file,
+        r#"fn f() { std::fs::write("x", b"y").unwrap(); }"#,
+        "rule 11",
+        "fs::write",
+    );
+    fails(
+        file,
+        r#"use std::fs as f; fn g() { f::write("x", b"y").unwrap(); }"#,
+        "rule 11",
+        "fs::write",
+    );
+    fails(
+        file,
+        r#"fn f() { std::fs::File::options().append(true).open("x").unwrap(); }"#,
+        "rule 11",
+        "File::options",
+    );
+    fails(
+        file,
+        r#"use std::fs::File as F; fn f() { F::create("x").unwrap(); }"#,
+        "rule 11",
+        "File::create",
+    );
+    fails(
+        file,
+        r#"async fn f() { tokio::fs::write("x", b"y").await.unwrap(); }"#,
+        "rule 11",
+        "tokio::fs",
+    );
+    passes(
+        "src/slices/db/change_log.rs",
+        r#"fn f() { std::fs::write("x", b"y").unwrap(); }"#,
+    );
+    // Test code makes its own temp folders.
+    passes(
+        file,
+        "#[cfg(test)]\nmod tests { fn t() { std::fs::create_dir_all(\"x\").unwrap(); } }",
+    );
+    passes(
+        "src/slices/db/test_support.rs",
+        r#"fn t() { std::fs::create_dir_all("x").unwrap(); }"#,
+    );
+    // A read is not a write.
+    passes(
+        file,
+        r#"fn f() -> String { std::fs::read_to_string("x").unwrap() }"#,
+    );
+}
+
+#[test]
+fn rule12_refuses_replay_outside_restore() {
+    fails(
+        "src/slices/training/mod.rs",
+        "fn f(records: &Records, e: &LoggedChange) { records.replay(&e, None).unwrap(); }",
+        "rule 12",
+        ".replay(",
+    );
+    passes(
+        "src/slices/restore/mod.rs",
+        "fn f(records: &Records, e: &LoggedChange) { records.replay(&e, None).unwrap(); }",
+    );
+    passes(
+        "src/slices/training/mod.rs",
+        "pub(in crate::slices) fn replay(&self, e: &LoggedChange) -> Result<(), StoreError> { Ok(()) }",
     );
 }
 
