@@ -16,6 +16,7 @@ import {
   type HaSettings,
   type LoggedSet,
   type Parsed,
+  type RestChange,
   type Rotation,
   type Routine,
   type Session,
@@ -40,6 +41,8 @@ export interface Snapshot {
   haSettings: HaSettings[];
   /** Read through `readTriggers` (`haSettings.ts`). */
   triggers: TriggerButton[];
+  /** GLOSSARY "Rest change": the newest version of each, hidden ones too. */
+  restChanges: RestChange[];
 }
 
 /** A save refused because a record changed since it was read. The replica is refreshed by then. */
@@ -112,6 +115,7 @@ export function buildSnapshot(records: Iterable<PulledRecord>): Snapshot {
     handles: of('handle'),
     haSettings: of('ha_settings'),
     triggers: of('trigger'),
+    restChanges: of('rest_change'),
   };
 }
 

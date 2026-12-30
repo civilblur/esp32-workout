@@ -138,7 +138,7 @@ export function useSessionModel(route: SessionRoute): SessionModel {
   const last = stored ? lastCountedSetOf(snapshot, stored.id) : null;
   let rest: SessionRest | null = null;
   if (stored && last) {
-    const endMs = restEndMs(stored, last, restOf(snapshot, routine, rows, last.exerciseId));
+    const endMs = restEndMs(last, stored, restOf(snapshot, routine, variantIndex, last.exerciseId), snapshot.restChanges);
     rest = { setId: last.id, endMs, totalMs: endMs - last.loggedAtMs };
   }
 

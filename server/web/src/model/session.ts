@@ -5,7 +5,7 @@
 import { isReadableExercise, isSetCounted } from './counted';
 import { localDay } from './days';
 import { newId } from './ids';
-import type { Exercise, ExerciseItem, LoggedSet, Routine, Session } from './records';
+import type { Exercise, ExerciseItem, LoggedSet, RestChange, Routine, Session } from './records';
 import type { Snapshot } from './replica';
 import { sessionItems, variantName } from './suggestion';
 import { runningSession } from './summary';
@@ -29,9 +29,14 @@ export interface SessionRow {
   done: number;
 }
 
-/** The sets in the order they were logged, hidden ones included. */
+/** L2: by logged time, then id; on every device alike. */
+function isLoggedBefore(a: LoggedSet, b: LoggedSet): number {
+  return a.loggedAtMs - b.loggedAtMs || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+}
+
+/** The sets in the order they were logged (L2), hidden ones included. */
 function setsOf(s: Snapshot): LoggedSet[] {
-  return [...s.sets].sort((a, b) => a.loggedAtMs - b.loggedAtMs);
+  return [...s.sets].sort(isLoggedBefore);
 }
 
 /** A deleted exercise is offered no more; the sets it has still count. */
@@ -185,17 +190,138 @@ export function lastSetOf(s: Snapshot, sessionId: string, exerciseId: string): L
   return last ?? null;
 }
 
-/** The rest after a set of the exercise (`get_rest_s`): the routine's, whichever variant; else the exercise's own. */
-export function restOf(s: Snapshot, routine: Routine | null, rows: SessionRow[], exerciseId: string): number {
-  const row = rows.find((each) => each.exercise.id === exerciseId);
-  if (row) return row.restS;
-  const item = routine?.variants.flat().find((each) => each.exerciseId === exerciseId);
+/**
+ * L3's rest after a set of the exercise (`get_rest_s`): the routine's item at the variant, else any variant's entry,
+ * else the exercise's own (hidden ones too); 0 when none is known.
+ */
+export function restOf(s: Snapshot, routine: Routine | null, variantIndex: number, exerciseId: string): number {
+  const item =
+    (routine ? sessionItems(routine, variantIndex) : []).find((each) => each.exerciseId === exerciseId) ??
+    routine?.variants.flat().find((each) => each.exerciseId === exerciseId);
   return item?.restS ?? s.exercises.find((e) => e.id === exerciseId)?.restS ?? 0;
 }
 
-/** GLOSSARY "Rest end": where `+1 MIN` moved it, when that was after this set; else the set's time plus its rest. */
-export function restEndMs(session: Session, last: LoggedSet, restS: number): number {
-  return session.rest?.setId === last.id ? session.rest.endsAtMs : last.loggedAtMs + restS * 1000;
+/** The records rules' ranges: a pushed record is never content-checked, so the end reads its numbers within them. */
+export const MAX_REST_S = 600;
+export const MIN_ADD_MS = 1000;
+export const MAX_ADD_MS = 600_000;
+const clamp = (value: number, low: number, high: number) => Math.min(Math.max(value, low), high);
+
+/**
+ * L3 (GLOSSARY "Rest end"): the set's time, plus its rest, plus every shown rest change for it (`changes`: newest
+ * versions); the legacy `rest` of the set's own session counts only above that, and only while it names the set.
+ */
+export function restEndMs(last: LoggedSet, ownSession: Session, restS: number, changes: RestChange[]): number {
+  let end = last.loggedAtMs + clamp(restS, 0, MAX_REST_S) * 1000;
+  for (const change of changes) {
+    if (!change.hidden && change.setId === last.id) end += clamp(change.addMs, MIN_ADD_MS, MAX_ADD_MS);
+  }
+  return ownSession.rest?.setId === last.id ? Math.max(end, ownSession.rest.endsAtMs) : end;
+}
+
+/** The live session state (the `live` message, camel-cased): the server's decision, L1-L7. */
+export interface LiveState {
+  dbId: string;
+  changeNo: number;
+  session: null | {
+    id: string;
+    twins: string[];
+    routineId: string | null;
+    variant: number | null;
+    startedAtMs: number;
+    endsAtMs: number;
+    lastSet: { id: string; exerciseId: string; loggedAtMs: number };
+    rest: null | { setId: string; endsAtMs: number; totalMs: number };
+    next: null | { exerciseId: string; setNo: number };
+  };
+}
+
+/** L1: a set at most this far ahead of now is a candidate. */
+export const FUTURE_SLACK_MS = 60_000;
+/** L1: the most recently started twins kept. */
+export const MAX_TWINS = 8;
+const DEFAULT_GAP_MIN = 120;
+
+/** L5: the last set's exercise while its row is open, else the first open row; null when none is open. */
+export function nextExerciseId(
+  rows: Array<{ exerciseId: string; done: number; sets: number; hidden: boolean }>,
+  lastExerciseId: string,
+): string | null {
+  const isOpen = (row: (typeof rows)[number]) => !row.hidden && row.done < row.sets;
+  return (rows.find((row) => row.exerciseId === lastExerciseId && isOpen(row)) ?? rows.find(isOpen))?.exerciseId ?? null;
+}
+
+/**
+ * L1's joining: the live session when its routine is `routineId` (null matches null), else that routine's running
+ * session, else null (a new session).
+ */
+export function sessionToJoin(
+  live: LiveState['session'],
+  runningOfRoutine: string | null,
+  routineId: string | null,
+): string | null {
+  if (live && live.routineId === routineId) return live.id;
+  return runningOfRoutine;
+}
+
+/** L1-L7 at `nowMs` over the snapshot, as the server decides it (`server/src/slices/live_session/index.rs`). */
+export function liveStateOf(s: Snapshot, nowMs: number): LiveState['session'] {
+  const gapMs = (s.settings.sessionGapMin > 0 ? s.settings.sessionGapMin : DEFAULT_GAP_MIN) * 60_000;
+  const latest = nowMs + FUTURE_SLACK_MS;
+  const sets = setsOf(s).filter((set) => set.loggedAtMs <= latest && isSetCounted(s, set));
+  const last = sets.at(-1);
+  if (!last || nowMs >= last.loggedAtMs + gapMs) return null; // L7
+  const sessionOf = (id: string) => s.sessions.find((each) => each.id === id);
+  const running = sessionOf(last.sessionId);
+  if (!running) return null;
+
+  // L1: the twins. Going back from the last set, a session's first set is its newest: its span's end.
+  const runStart = running.startedAtMs ?? 0;
+  const runEnd = last.loggedAtMs + gapMs;
+  const group: Session[] = [running];
+  const seen = new Set([running.id]);
+  for (let i = sets.length - 1; i >= 0; i--) {
+    const set = sets[i]!;
+    if (set.loggedAtMs + gapMs < runStart) break;
+    if (seen.has(set.sessionId)) continue;
+    seen.add(set.sessionId);
+    const other = sessionOf(set.sessionId);
+    if (!other || other.routineId !== running.routineId) continue;
+    if ((other.startedAtMs ?? 0) <= runEnd && runStart <= set.loggedAtMs + gapMs) group.push(other);
+  }
+  const started = (each: Session) => each.startedAtMs ?? 0;
+  group.sort((a, b) => started(a) - started(b) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
+  const canonical = group[0]!;
+  const ids = new Set(group.map((each) => each.id));
+
+  const done = new Map<string, number>();
+  for (const set of sets) if (ids.has(set.sessionId)) done.set(set.exerciseId, (done.get(set.exerciseId) ?? 0) + 1);
+  const doneOf = (exerciseId: string) => done.get(exerciseId) ?? 0;
+
+  const variantIndex = canonical.variant === null ? -1 : canonical.variant - 1;
+  const routine = canonical.routineId === null ? null : (s.routines.find((r) => r.id === canonical.routineId) ?? null);
+  const restS = restOf(s, routine, variantIndex, last.exerciseId);
+  const end = restEndMs(last, running, restS, s.restChanges);
+
+  let next: string | null = last.exerciseId;
+  if (routine) {
+    const rows = sessionItems(routine, variantIndex).map((item) => {
+      const exercise = s.exercises.find((e) => e.id === item.exerciseId);
+      return { exerciseId: item.exerciseId, done: doneOf(item.exerciseId), sets: item.sets, hidden: !exercise || exercise.hidden };
+    });
+    next = nextExerciseId(rows, last.exerciseId);
+  }
+  return {
+    id: canonical.id,
+    twins: group.slice(1).map((each) => each.id).slice(-MAX_TWINS),
+    routineId: canonical.routineId,
+    variant: canonical.variant,
+    startedAtMs: canonical.startedAtMs ?? 0,
+    endsAtMs: runEnd,
+    lastSet: { id: last.id, exerciseId: last.exerciseId, loggedAtMs: last.loggedAtMs },
+    rest: end > last.loggedAtMs ? { setId: last.id, endsAtMs: end, totalMs: end - last.loggedAtMs } : null,
+    next: next === null ? null : { exerciseId: next, setNo: doneOf(next) + 1 },
+  };
 }
 
 export interface RestView {
