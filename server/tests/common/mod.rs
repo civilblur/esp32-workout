@@ -48,6 +48,12 @@ impl TestApp {
     /// A server on a file database in a temp data folder, with its change log (as `main` opens it); unseeded.
     pub fn logged() -> (TestApp, PathBuf) {
         let dir = temp_dir();
+        (TestApp::logged_in(&dir), dir)
+    }
+
+    /// `logged()` on an existing data folder (a restart).
+    pub fn logged_in(dir: &std::path::Path) -> TestApp {
+        let dir = dir.to_path_buf();
         let clock = Arc::new(FixedClock::new(T0));
         let store = Store::open_for_server(
             &dir.join("workout.db"),
@@ -57,14 +63,11 @@ impl TestApp {
         )
         .unwrap();
         let state = AppState::new(store, clock.clone());
-        (
-            TestApp {
-                state,
-                clock,
-                seq: AtomicI64::new(0),
-            },
-            dir,
-        )
+        TestApp {
+            state,
+            clock,
+            seq: AtomicI64::new(0),
+        }
     }
 
     /// Every entry of the change log of a `logged()` server whose data folder is `dir`, voided ones left out.

@@ -21,6 +21,14 @@ pub fn meta_set(s: &Store, key: &str, value: &str) -> Result<(), StoreError> {
     super::meta_set(&l, key, value)
 }
 
+/// The content digest of the store (bookkeeping left out), as hex.
+pub fn digest(s: &Store) -> Result<String, StoreError> {
+    Ok(super::backup::store_digest(s)?
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect())
+}
+
 pub fn schema_version(s: &Store) -> Result<i64, StoreError> {
     super::schema_version(&s.lock())
 }

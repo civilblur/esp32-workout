@@ -8,6 +8,7 @@ pub mod home_assistant;
 pub mod mcp_access;
 pub mod pictures;
 pub mod records;
+pub mod restore;
 pub mod sounds;
 pub mod stats;
 pub mod streams;

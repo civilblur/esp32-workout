@@ -273,6 +273,11 @@ pub const BOOKKEEPING_COLUMNS: &[(&str, &str)] = &[
 /// A digest of what a restore of the database would bring back that matters: the schema version, then every table
 /// by name with its columns and its rows in primary key order, less the bookkeeping above. The same for the live
 /// database and its copy, whatever their pages look like.
+/// The content digest of a store (bookkeeping left out): equal content, equal digest.
+pub(in crate::slices) fn store_digest(s: &Store) -> Result<[u8; 32], StoreError> {
+    content_digest(&s.lock())
+}
+
 fn content_digest(c: &Connection) -> Result<[u8; 32], StoreError> {
     let mut h = Sha256::new();
     let field = |h: &mut Sha256, tag: u8, bytes: &[u8]| {

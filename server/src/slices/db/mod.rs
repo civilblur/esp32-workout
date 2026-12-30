@@ -10,7 +10,7 @@ pub mod backup;
 pub mod change_log;
 mod credential;
 mod error;
-pub(in crate::slices) mod files;
+pub mod files;
 mod lock;
 pub mod seams;
 #[cfg(test)]
@@ -29,7 +29,7 @@ use rusqlite::hooks::{AuthAction, AuthContext, Authorization};
 use rusqlite::{Connection, OptionalExtension, Transaction};
 use std::cell::RefCell;
 use std::ops::{Deref, DerefMut};
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::sync::{Mutex, MutexGuard};
 
 pub const SCHEMA_VERSION: i64 = 4;
@@ -311,8 +311,6 @@ impl Locked<'_> {
     }
 
     /// Sets `change_log_state.n` to the attached log's last entry (after a replay that left out voided entries).
-    // Called by the restore slice (plan 1 Task 10); the allow goes then.
-    #[allow(dead_code)]
     pub(in crate::slices) fn advance_to_log_end(&mut self) -> Result<i64, StoreError> {
         let Some(last) = self.inner.log.as_ref().map(|l| l.last_n()) else {
             return Err(StoreError::Internal("no change log attached".into()));
@@ -324,15 +322,58 @@ impl Locked<'_> {
         Ok(last)
     }
 
+    /// Voids the entries `from..=to` of the attached log (never committed: a crash before a restore).
+    pub(in crate::slices) fn void_uncommitted(
+        &mut self,
+        from: i64,
+        to: i64,
+        now_ms: i64,
+    ) -> Result<(), StoreError> {
+        let log = self
+            .inner
+            .log
+            .as_mut()
+            .ok_or_else(|| StoreError::Internal("no change log attached".into()))?;
+        log.void_later(from, to);
+        log.write_pending_void(now_ms)
+    }
+
+    /// Appends a `log` entry of `kind` (`restored`) through `write`: the state row moves to it.
+    pub(in crate::slices) fn log_event(
+        &mut self,
+        now_ms: i64,
+        kind: &'static str,
+        body: serde_json::Value,
+    ) -> Result<i64, StoreError> {
+        self.write(now_ms, |_| {
+            let change = Change {
+                owner: Owner::Log,
+                kind,
+                by: "restore".into(),
+                body,
+            };
+            Ok::<_, StoreError>(((), vec![change]))
+        })?;
+        Ok(self.inner.log.as_ref().map_or(0, |l| l.last_n()))
+    }
+
+    /// `PRAGMA quick_check` is `ok`.
+    pub(in crate::slices) fn quick_check(&self) -> Result<(), StoreError> {
+        let check: String = self.query_row("PRAGMA quick_check", [], |r| r.get(0))?;
+        if check == "ok" {
+            Ok(())
+        } else {
+            Err(StoreError::Internal(format!("quick_check: {check}")))
+        }
+    }
+
     /// The folder of the attached change log.
-    // Called by the restore slice (plan 1 Task 10); the allow goes then.
-    #[allow(dead_code)]
-    pub(in crate::slices) fn log_dir(&self) -> Option<PathBuf> {
+    #[cfg(test)]
+    pub(in crate::slices) fn log_dir(&self) -> Option<std::path::PathBuf> {
         self.inner.log.as_ref().map(|l| l.dir().to_path_buf())
     }
 
-    // Called by the restore slice (plan 1 Task 10); the allow goes then.
-    #[allow(dead_code)]
+    #[cfg(test)]
     pub(in crate::slices) fn log_mut(&mut self) -> Option<&mut ChangeLog> {
         self.inner.log.as_mut()
     }
@@ -531,7 +572,8 @@ impl Store {
             let mut l = store.lock();
             {
                 let _w = Writable::on(&l)?;
-                if !had_writer {
+                // A pruned log has lost its `started` entry: the writer `init` made stays.
+                if !had_writer && !server_writer.is_empty() {
                     meta_set(&l, "server_writer", server_writer)?;
                 }
                 l.execute_batch("PRAGMA synchronous = OFF")?;

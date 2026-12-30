@@ -1,7 +1,5 @@
 //! The files of a restore (spec "Restore"): which copy a name means, whether it can be restored, the live
 //! database's place, the safety copy, the build beside the live database, the swap, and removing a kept copy.
-// Used by the restore slice (plan 1 Task 10); the allow goes then.
-#![allow(dead_code)]
 
 use super::backup::{copy_named, open_immutable};
 use super::change_log::{Place, stored_place, sync_dir};
@@ -279,6 +277,46 @@ pub(in crate::slices) fn swap_in(built: &Path, db: &Path) -> Result<(), StoreErr
     discard(built);
     let folder = db.parent().unwrap_or(Path::new("."));
     sync_dir(folder).map_err(StoreError::Io)
+}
+
+/// A whole copy of `s` as `<backup_dir>/<name>` (as a backup: `.tmp`, `VACUUM INTO`, no `db_id`, 0600, rename), the
+/// folder `fsync`ed.
+pub(in crate::slices) fn copy_store(
+    s: &super::Store,
+    backup_dir: &Path,
+    name: &str,
+) -> Result<PathBuf, StoreError> {
+    let path = copy_named(&s.lock(), backup_dir, name)?;
+    sync_dir(backup_dir).map_err(StoreError::Io)?;
+    Ok(path)
+}
+
+/// `fsync`s a file.
+pub(in crate::slices) fn sync_file(path: &Path) -> Result<(), StoreError> {
+    std::fs::File::open(path)
+        .and_then(|f| f.sync_all())
+        .map_err(StoreError::Io)
+}
+
+/// Refuses a data folder this process does not own (a restore as root would leave files the server cannot open).
+pub(in crate::slices) fn check_owner(data_dir: &Path) -> Result<(), Refusal> {
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        let probe = data_dir.join(".restore-owner-check");
+        let refuse =
+            || Refusal("run as the server's user: the data folder is not this user's".into());
+        let mine = std::fs::File::create(&probe)
+            .and_then(|f| f.metadata())
+            .map(|m| m.uid())
+            .map_err(|_| refuse())?;
+        let _ = std::fs::remove_file(&probe);
+        let owner = std::fs::metadata(data_dir).map_err(|_| refuse())?.uid();
+        if mine != owner {
+            return Err(refuse());
+        }
+    }
+    Ok(())
 }
 
 /// Removes a build and the files beside it (best effort).

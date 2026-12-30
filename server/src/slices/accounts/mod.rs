@@ -464,8 +464,6 @@ impl Accounts {
     }
 
     /// Replays an `accounts` change log entry (a restore): `created` with its id, `password`, `removed` by id.
-    // Called by the restore slice (plan 1 Task 10); the allow goes then.
-    #[allow(dead_code)]
     pub(in crate::slices) fn replay(&self, e: &LoggedChange) -> Result<(), StoreError> {
         let bad = |what: &str| StoreError::Internal(format!("change log entry {}: {what}", e.n));
         let b = &e.body;
@@ -491,8 +489,6 @@ impl Accounts {
     }
 
     /// Ends every web login (a restore: everyone logs in again). Bookkeeping, not logged.
-    // Called by the restore slice (plan 1 Task 10); the allow goes then.
-    #[allow(dead_code)]
     pub(in crate::slices) fn end_all_logins(&self) -> Result<usize, StoreError> {
         self.db.lock().bookkeeping(store::delete_all_sessions)
     }

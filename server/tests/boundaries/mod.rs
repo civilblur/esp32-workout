@@ -43,6 +43,8 @@ pub const ALLOWED: &[(&str, &[&str])] = &[
         "restore",
         &[
             "db",
+            // To build `accounts` and `devices` on the restored database (their streams close nothing there).
+            "streams",
             "records",
             "pictures",
             "accounts",
@@ -1046,7 +1048,10 @@ const FILE_WRITERS: &[&str] = &[
 /// Rule 11: file writes only in `FILE_WRITERS`, matched after `use … as` aliases of `std::fs`, `std::fs::File`,
 /// `std::fs::OpenOptions` and `tokio::fs` are resolved.
 fn rule11(path: &str, code: &str, out: &mut Vec<String>) {
-    if FILE_WRITERS.contains(&path) || path.ends_with("/test_support.rs") {
+    if FILE_WRITERS.contains(&path)
+        || path.ends_with("/test_support.rs")
+        || path.ends_with("/tests.rs")
+    {
         return;
     }
     let mut code = without_test_modules(code);

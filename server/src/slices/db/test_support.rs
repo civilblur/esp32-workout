@@ -70,3 +70,12 @@ pub fn log_reader(store: &super::Store) -> super::change_log::LogReader {
         .unwrap();
     super::change_log::LogReader::open_current(dir.parent().unwrap(), &log_id).unwrap()
 }
+
+/// Deletes the `server_writer` row of the database at `path` (a copy from before the writer existed).
+pub fn remove_server_writer(path: &std::path::Path) {
+    let s = super::Store::open(path).unwrap();
+    let l = s.lock();
+    let _w = super::Writable::on(&l).unwrap();
+    l.execute("DELETE FROM meta WHERE key = 'server_writer'", [])
+        .unwrap();
+}

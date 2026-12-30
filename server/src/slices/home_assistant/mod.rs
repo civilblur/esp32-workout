@@ -279,8 +279,6 @@ impl HaState {
     }
 
     /// Replays a `home_assistant` `options` entry (a restore): the body and its time.
-    // Called by the restore slice (plan 1 Task 10); the allow goes then.
-    #[allow(dead_code)]
     pub(in crate::slices) fn replay(&self, e: &LoggedChange) -> Result<(), StoreError> {
         let bad = |what: &str| StoreError::Internal(format!("change log entry {}: {what}", e.n));
         if e.kind != "options" {

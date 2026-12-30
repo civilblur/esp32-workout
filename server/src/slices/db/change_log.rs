@@ -56,9 +56,6 @@ pub(in crate::slices) struct ChangeLog {
     /// `<changes>/<log id>`.
     dir: PathBuf,
     log_id: String,
-    // Read by the restore slice (plan 1 Task 10); the allow goes then.
-    #[allow(dead_code)]
-    server_writer: String,
     last_n: i64,
     last_at_ms: i64,
     /// The day of the file appended to last.
@@ -89,7 +86,7 @@ impl ChangeLog {
         let log_id = crate::ids::random_hex(16);
         let dir = changes_dir.join(&log_id);
         private_dir_synced(&dir).map_err(io)?;
-        let mut log = ChangeLog::resume(&dir, &log_id, server_writer, 0, 0, None);
+        let mut log = ChangeLog::resume(&dir, &log_id, 0, 0, None);
         log.append(
             now_ms,
             &[Change {
@@ -110,7 +107,6 @@ impl ChangeLog {
     pub(in crate::slices) fn resume(
         dir: &Path,
         log_id: &str,
-        server_writer: &str,
         last_n: i64,
         last_at_ms: i64,
         last_day: Option<Day>,
@@ -118,7 +114,6 @@ impl ChangeLog {
         ChangeLog {
             dir: dir.to_path_buf(),
             log_id: log_id.to_string(),
-            server_writer: server_writer.to_string(),
             last_n,
             last_at_ms,
             last_day,
@@ -136,24 +131,16 @@ impl ChangeLog {
         &self.log_id
     }
 
-    // Called by the restore slice (plan 1 Task 10); the allow goes then.
-    #[allow(dead_code)]
-    pub(in crate::slices) fn server_writer(&self) -> &str {
-        &self.server_writer
-    }
-
     pub(in crate::slices) fn last_n(&self) -> i64 {
         self.last_n
     }
 
-    // Called by the restore slice (plan 1 Task 10); the allow goes then.
-    #[allow(dead_code)]
+    #[cfg(test)]
     pub(in crate::slices) fn dir(&self) -> &Path {
         &self.dir
     }
 
-    // Called by the restore slice (plan 1 Task 10); the allow goes then.
-    #[allow(dead_code)]
+    #[cfg(test)]
     pub(in crate::slices) fn has_pending_void(&self) -> bool {
         !self.pending_void.is_empty()
     }
@@ -384,6 +371,28 @@ pub(in crate::slices) fn stored_place(copy: &Path) -> Result<Option<Place>, Stor
         },
     )
     .optional()?)
+}
+
+/// The log in `changes_dir` whose `started` entry is the newest (a restore whose live database cannot be read and
+/// whose copy names no log there, re-review R6).
+pub(in crate::slices) fn newest_log(changes_dir: &Path) -> Option<String> {
+    let mut best: Option<(i64, String)> = None;
+    for entry in std::fs::read_dir(changes_dir).ok()?.flatten() {
+        let Ok(name) = entry.file_name().into_string() else {
+            continue;
+        };
+        let Ok(entries) = read_dir_entries(&entry.path()) else {
+            continue;
+        };
+        if let Some(started) = entries
+            .iter()
+            .find(|e| e.owner == Owner::Log && e.kind == "started")
+            && best.as_ref().is_none_or(|(at, _)| started.at_ms > *at)
+        {
+            best = Some((started.at_ms, name));
+        }
+    }
+    best.map(|(_, name)| name)
 }
 
 /// Prunes the change log with the backups (spec "Keeping and pruning"), after `backup::prune`: a day file of the
@@ -651,14 +660,7 @@ impl LogReader {
 impl ChangeLog {
     /// The log a reader read, to append to from its end on.
     pub(in crate::slices) fn from_reader(r: &LogReader) -> ChangeLog {
-        ChangeLog::resume(
-            &r.dir,
-            &r.log_id,
-            &r.server_writer,
-            r.last_n,
-            r.last_at_ms,
-            r.last_day,
-        )
+        ChangeLog::resume(&r.dir, &r.log_id, r.last_n, r.last_at_ms, r.last_day)
     }
 }
 

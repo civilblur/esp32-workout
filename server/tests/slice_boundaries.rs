@@ -736,6 +736,10 @@ fn rule11_refuses_a_file_write_outside_its_files() {
         "src/slices/db/test_support.rs",
         r#"fn t() { std::fs::create_dir_all("x").unwrap(); }"#,
     );
+    passes(
+        "src/slices/restore/tests.rs",
+        r#"fn t() { std::fs::write("x", b"y").unwrap(); }"#,
+    );
     // A read is not a write.
     passes(
         file,

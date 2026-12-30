@@ -69,8 +69,6 @@ impl Pictures {
 
     /// Replays a `pictures` `added` entry (a restore): the bytes, under their own id only, with no size limit (a
     /// picture once taken is kept).
-    // Called by the restore slice (plan 1 Task 10); the allow goes then.
-    #[allow(dead_code)]
     pub(in crate::slices) fn replay(&self, e: &LoggedChange) -> Result<(), StoreError> {
         let bad = |what: &str| StoreError::Internal(format!("change log entry {}: {what}", e.n));
         if e.kind != "added" {

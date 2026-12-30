@@ -124,7 +124,7 @@ impl Records {
         let by = format!("device-writer:{}", req.writer);
         let out = conn.write(now, |tx| {
             let (out, stored) = store::apply_batch(tx, req, now)?;
-            Ok::<_, StoreError>((out, versions_change(stored, by)))
+            Ok::<_, StoreError>((out, versions_change(stored, by, now)))
         })?;
         self.tell_changes(&conn);
         Ok(PushResponse {
@@ -203,7 +203,7 @@ impl Records {
             // Returning an error drops the transaction, which rolls back.
             match store::apply_web_writes(tx, &writes, &writer, now)? {
                 store::WebWriteOutcome::Stored(records, versions) => {
-                    Ok((records, versions_change(versions, by)))
+                    Ok((records, versions_change(versions, by, now)))
                 }
                 store::WebWriteOutcome::Stale { index } => Err(WriteError::Stale { index }),
                 store::WebWriteOutcome::KindMismatch { index } => {
@@ -229,7 +229,7 @@ impl Records {
         let stored = conn.write(now, |tx| {
             let (stored, _) = store::apply_records_in(tx, &seed::seed_records(), now)?;
             let n = stored.len();
-            Ok::<_, StoreError>((n, versions_change(stored, "seed".into())))
+            Ok::<_, StoreError>((n, versions_change(stored, "seed".into(), now)))
         })?;
         self.tell_changes(&conn);
         Ok(stored)
@@ -238,8 +238,6 @@ impl Records {
     /// Replays a `records/versions` change log entry (a restore): its versions by the conflict rule alone, as a push
     /// (no credential, no content rules), `only_kinds` (when given) keeping just those kinds. Returns how many were
     /// applied.
-    // Called by the restore slice (plan 1 Task 10); the allow goes then.
-    #[allow(dead_code)]
     pub(in crate::slices) fn replay(
         &self,
         e: &LoggedChange,
@@ -251,7 +249,8 @@ impl Records {
             .into_iter()
             .filter(|r| only_kinds.is_none_or(|kinds| kinds.contains(&r.kind.as_str())))
             .collect();
-        let now = self.clock.now_ms();
+        // Stored as when it was first received, not at the restore's time.
+        let now = e.body["received_at_ms"].as_i64().unwrap_or(e.at_ms);
         let mut conn = self.db.lock();
         let mut applied = 0;
         conn.replay(e.n, |tx| {
@@ -327,8 +326,9 @@ impl Records {
     }
 }
 
-/// The change log entry for the versions a write stored (none when it stored nothing).
-fn versions_change(stored: Vec<Record>, by: String) -> Vec<Change> {
+/// The change log entry for the versions a write stored (none when it stored nothing), with the time the server
+/// received them (`received_at_ms`, so a replay stores the same).
+fn versions_change(stored: Vec<Record>, by: String, received_at_ms: i64) -> Vec<Change> {
     if stored.is_empty() {
         return Vec::new();
     }
@@ -336,7 +336,7 @@ fn versions_change(stored: Vec<Record>, by: String) -> Vec<Change> {
         owner: Owner::Records,
         kind: "versions",
         by,
-        body: serde_json::json!({ "records": stored }),
+        body: serde_json::json!({ "records": stored, "received_at_ms": received_at_ms }),
     }]
 }
 

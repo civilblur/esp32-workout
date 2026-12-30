@@ -201,8 +201,6 @@ impl McpAccess {
 
     /// Ends every token that is not removed (a restore of a copy the change log does not cover), one logged
     /// `revoked` each; returns how many.
-    // Called by the restore slice (plan 1 Task 10); the allow goes then.
-    #[allow(dead_code)]
     pub(in crate::slices) fn revoke_all(&self, by: &str) -> Result<usize, StoreError> {
         let now = self.clock.now_ms();
         self.db.lock().write(now, |tx| {
@@ -218,8 +216,6 @@ impl McpAccess {
     }
 
     /// Replays an `mcp_access` change log entry (a restore): `created` with its id, `revoked`.
-    // Called by the restore slice (plan 1 Task 10); the allow goes then.
-    #[allow(dead_code)]
     pub(in crate::slices) fn replay(&self, e: &LoggedChange) -> Result<(), StoreError> {
         let bad = |what: &str| StoreError::Internal(format!("change log entry {}: {what}", e.n));
         let b = &e.body;
