@@ -680,7 +680,15 @@ test('a set logged offline survives a reload and is sent once', () =>
 test('a set is corrected on the session detail page', async () => {
   const [, two] = await shownSets();
   const kg = (two!.data.weight_g as number) / 1000;
-  const value = words.setDetail(String(kg), two!.data.reps as number);
+  // Which exercise comes first depends on what the walk left (Shoulder press after the full run, a dumbbell one): a
+  // dumbbell's weight reads per dumbbell (walk F14).
+  const dumbbell = (await byId(two!.data.exercise_id as string)).data.equipment === 'dumbbell';
+  const detailOf = (weight: number) =>
+    dumbbell
+      ? copy.sessionDetail.setDetailEach(String(weight), two!.data.reps as number)
+      : words.setDetail(String(weight), two!.data.reps as number);
+  const weightLabel = dumbbell ? copy.sessionDetail.weightEach : words.weight;
+  const value = detailOf(kg);
 
   await navLink(copy.nav.stats).click();
   await page.locator(`a[href="/sessions/${sessionId}"]`).click();
@@ -701,7 +709,7 @@ test('a set is corrected on the session detail page', async () => {
   expect(actions.map((each) => each.word)).toEqual(expect.arrayContaining([copy.stats.hide, copy.stats.unhide]));
   expect(new Set(actions.map((each) => Math.round(each.right))).size, 'HIDE and UNHIDE end apart').toBe(1);
   await button(copy.sessionDetail.correct(2, first, value)).click();
-  await expect(spin(words.weight)).toBeVisible();
+  await expect(spin(weightLabel)).toBeVisible();
   if (!phone) {
     // Walk F20: the selected row's fade is drawn across the whole row, HIDE included.
     const selected = button(copy.sessionDetail.correct(2, first, value));
@@ -736,7 +744,7 @@ test('a set is corrected on the session detail page', async () => {
   // Below 900 px the editor stays on the new set, as a sub-view: back returns to the list.
   if (phone) await page.goBack();
   await expect(
-    button(copy.sessionDetail.correct(2, first, words.setDetail(String(kg + 0.25), two!.data.reps as number))),
+    button(copy.sessionDetail.correct(2, first, detailOf(kg + 0.25))),
   ).toBeVisible();
 });
 
