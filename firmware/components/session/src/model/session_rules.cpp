@@ -119,4 +119,22 @@ SetPrefill get_prefill(std::span<const Session> sessions, std::span<const Logged
 
 calendar::Date get_session_day(const Session& session) { return session.day; }
 
+std::optional<journal::RecordId> find_next_exercise(std::span<const NextRow> rows,
+                                                    const journal::RecordId& last_exercise_id) {
+  const auto is_open = [](const NextRow& row) { return !row.is_hidden && row.done < row.sets; };
+  const auto same = std::ranges::find_if(
+      rows, [&](const NextRow& row) { return row.exercise_id == last_exercise_id && is_open(row); });
+  if (same != rows.end()) return same->exercise_id;
+  const auto first = std::ranges::find_if(rows, is_open);
+  if (first != rows.end()) return first->exercise_id;
+  return std::nullopt;
+}
+
+std::optional<journal::RecordId> find_session_to_join(const std::optional<LiveState::Session>& live,
+                                                      const std::optional<journal::RecordId>& running_of_routine,
+                                                      const std::optional<journal::RecordId>& routine_id) {
+  if (live && live->routine_id == routine_id) return live->id;
+  return running_of_routine;
+}
+
 }  // namespace session

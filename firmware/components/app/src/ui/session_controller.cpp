@@ -214,8 +214,13 @@ int32_t SessionController::get_rest_s(const Now& now) const {
 
 // When the running rest ends; only with a last set.
 int64_t SessionController::get_rest_end_ms(const Now& now) const {
-  // L3: legacy `rest` is read from the last set's own session; the changes are the set's.
+  // The live state decision's rest (the rest alarm's), while it is this screen's last set's.
   const history::TrainingState& state = ports_.training.get_state();
+  const session::LiveState live = app::decide_live_state(state, now.time.unix_ms);
+  if (live.session && live.session->last_set_id == now.last->id) {
+    return live.session->rest_set_id ? live.session->rest_ends_at_ms : now.last->logged_at_ms;
+  }
+  // Another session's set (until the screen follows the live state): the same rule, L3, for this one.
   const session::Session* session = state.find_session(now.last->session_id);
   const std::optional<session::RestEnd> legacy = session != nullptr ? session->rest : std::nullopt;
   return session::get_rest_end_ms(legacy, state.find_rest_changes(now.last->id), *now.last, get_rest_s(now));

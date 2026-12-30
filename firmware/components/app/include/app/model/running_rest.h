@@ -11,6 +11,7 @@
 #include "history/model/training_state.h"
 #include "journal/model/record.h"
 #include "routines/model/routine.h"
+#include "session/model/live_state.h"
 
 namespace app {
 
@@ -27,7 +28,12 @@ struct RunningRest {
   bool has_next = true;        // false: a routine session with no planned set left (the routine is done)
 };
 
-// The running session's rest at now_ms, or none: no running session, no counted set, or a rest that ends at the set.
+// The board's own live state decision (session::decide_live_state) over the training state.
+session::LiveState decide_live_state(const history::TrainingState& state, int64_t now_ms);
+
+// The running session's rest at now_ms, or none: no running session, no counted set, or a rest that ends at the set. A
+// view of decide_live_state: its last set, rest and next.
 std::optional<RunningRest> find_running_rest(const history::TrainingState& state, int64_t now_ms);
+std::optional<RunningRest> find_running_rest(const history::TrainingState& state, const session::LiveState& live);
 
 }  // namespace app
