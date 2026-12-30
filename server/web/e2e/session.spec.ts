@@ -456,18 +456,30 @@ test('two sets logged, the rest counts down, +1 MIN adds a minute', async () => 
   await tabletShots('rest', () => expect(timer()).toBeInViewport({ ratio: 1 }));
 
   await button(words.addMinuteLabel(3)).click();
+  // GLOSSARY "Rest change": its own record; the session is not written.
   await expect
-    .poll(async () => (await storedSession()).session.data.rest)
-    .toEqual({ set_id: sets[1]!.id, ends_at_ms: before + 90_000 + 60_000 });
+    .poll(async () => (await records()).filter((r) => r.kind === 'rest_change').map((r) => r.data))
+    .toEqual([{ session_id: sessionId, set_id: sets[1]!.id, add_ms: 60_000 }]);
+  expect((await storedSession()).session.data.rest).toBeUndefined();
   await expect.poll(seconds).toBeGreaterThan(started);
+  expect(before).toBeGreaterThan(0);
 
-  // Over: the rest's end moved into the past, as another browser's write would.
-  const stored = (await storedSession()).session;
-  const past = { set_id: sets[1]!.id, ends_at_ms: Date.now() - 20_000 };
-  await write([again(stored, { data: { ...stored.data, rest: past } })]);
+  // Over, as another browser's writes would make it: the rest change hidden and the exercise's rest in the routine
+  // set to 0, so the rest ended at set 2. The routine is put back after.
+  const change = (await records()).find((r) => r.kind === 'rest_change')!;
+  const routine = await byId(routineB.id);
+  type Item = Record<string, unknown>;
+  const noRest = (items: unknown) =>
+    (items as Item[]).map((item) => (item.exercise_id === sets[1]!.data.exercise_id ? { ...item, rest_s: 0 } : item));
+  const data = routine.data as { items: Item[]; variants?: Item[][] };
+  await write([
+    again(change, { hidden: true }),
+    again(routine, { data: { ...data, items: noRest(data.items), variants: (data.variants ?? []).map(noRest) } }),
+  ]);
   await page.reload();
   await expect(timer()).toContainText('+0:');
   await shot('over');
+  await write([again(await byId(routineB.id), { data: routine.data })]);
 });
 
 test('UNDO SET 2 hides it', async () => {

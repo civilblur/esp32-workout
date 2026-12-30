@@ -15,7 +15,7 @@ export interface ReplicaMeta {
 
 export interface PendingWrite {
   id: string;
-  kind: 'set' | 'session';
+  kind: 'set' | 'session' | 'rest_change';
   patch: Record<string, unknown>;
   hidden?: boolean;
   rev: number;

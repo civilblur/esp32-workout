@@ -44,8 +44,9 @@ routine not started yet (NOT STARTED), unless it is the running one. Opening it 
 
 ### Rest, alarm, screen
 
-- The countdown over a progress line with `+1 MIN` (writes the session's `rest`), then counting up past the end; gone
-  past 9:59 over. Times are server time.
+- The countdown over a progress line with `+1 MIN` (writes a `rest_change` record: GLOSSARY "Rest change"), then
+  counting up past the end; gone past 9:59 over. It redraws 15 ms after each turn of the second. Times are server
+  time.
 - The rest alarm picked in Settings is set on the Web Audio clock when the rest starts, and never played more than 2 s
   late. A browser plays sound only after a tap: until then the page says "Tap anywhere to hear the rest alarm." There
   is no notification.
@@ -100,8 +101,8 @@ store suite on real IndexedDB.
 
 ## Known limits
 
-- The board reads `rest.ends_at_ms` only from plan 6d-6: until then a `+1 MIN` on one side does not move the other's
-  countdown.
+- Deploy order: a board or web app from before the shared live state still writes and reads the session's `rest`; it
+  does not see a `+1 MIN` written as a `rest_change`. Update the server first, then every board and browser tab.
 - Another open tab does not leave on LOG OUT until it is reloaded, and a pending logout is retried only at the next
   start or login.
 - A tab that stays open offline is not closed when the session's end passes.

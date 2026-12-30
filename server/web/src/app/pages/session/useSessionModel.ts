@@ -5,6 +5,7 @@
  */
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
+import { newId } from '../../../model/ids';
 import type { NewPendingWrite } from '../../../model/localStore';
 import type { LoggedSet, RestAlarm, RestAlarmStop, Routine } from '../../../model/records';
 import { useOutbox, useOutboxState, useSnapshot } from '../../../model/ReplicaProvider';
@@ -189,8 +190,9 @@ export function useSessionModel(route: SessionRoute): SessionModel {
 
   const addRestMinute = () => {
     if (!ready || !session || !rest || writing.current) return;
-    const patch = { rest: { set_id: rest.setId, ends_at_ms: rest.endMs + REST_STEP_MS } };
-    write([{ id: session.sessionId, kind: 'session', patch }]);
+    // GLOSSARY "Rest change": its own record, so every tap on every device counts, two at once too.
+    const patch = { session_id: session.sessionId, set_id: rest.setId, add_ms: REST_STEP_MS };
+    write([{ id: newId(), kind: 'rest_change', patch }]);
   };
 
   const undo = () => {

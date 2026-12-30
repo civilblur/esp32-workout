@@ -134,7 +134,7 @@ export interface LogSetRequest {
 /** A record to enqueue; a new one's patch is its whole data. */
 export interface NewRecord {
   id: string;
-  kind: 'set' | 'session';
+  kind: 'set' | 'session' | 'rest_change';
   patch: Record<string, unknown>;
 }
 
