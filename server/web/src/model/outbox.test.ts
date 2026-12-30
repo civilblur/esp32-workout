@@ -521,6 +521,21 @@ test('the first enqueue to a durable store asks the browser to keep it', async (
   }
 });
 
+test('over plain HTTP, with no navigator.storage, a durable store queues, keeps and sends as ever (F06)', async () => {
+  // jsdom has none, as a browser over plain HTTP: made sure of here.
+  expect('storage' in navigator).toBe(false);
+  const server = new FakeServer();
+  const { outbox } = await open(server, { store: { ...memoryStore(), durable: true } });
+  server.down = true;
+  await outbox.enqueue([set('s1')]);
+  await settle();
+  expect(outbox.state()).toMatchObject({ waiting: 1, durable: true });
+  server.down = false;
+  await outbox.flush();
+  await settle();
+  expect(outbox.state().waiting).toBe(0);
+});
+
 test('a stale reply sends what is queued now, never an older patch over a newer confirmed one', async () => {
   const server = new FakeServer();
   server.board({
