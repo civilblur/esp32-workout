@@ -61,4 +61,7 @@ set_source_files_properties(${sim_sources} ${component_sources} PROPERTIES
 # main() is ours; SDL must not rename it to SDL_main.
 target_compile_definitions(sibyl_sim PRIVATE SDL_MAIN_HANDLED)
 target_link_libraries(sibyl_sim PRIVATE lvgl cjson stb SDL2::SDL2)
+# The CJK fallback's glyph table the device flashes to its fonts partition (sim_glyph_store.cpp reads it).
+target_compile_definitions(sibyl_sim PRIVATE
+  SIM_CJK_TABLE_PATH="${repo_root}/components/ui_kit/src/ui/fonts/font_cjk.bin")
 

@@ -5,6 +5,7 @@
 
 #include "media/ui/music_screen.h"
 #include "parts.h"
+#include "ui_kit/cjk_font.h"
 #include "ui_kit/widgets.h"
 
 namespace media::ui {
@@ -102,6 +103,8 @@ void fill_music(lv_obj_t* content, const MediaView& view, const TriggersView& tr
   parts->word = ui_kit::text(parts->status, Role::label, view.status);
   parts->title = ui_kit::text_cut(song, Role::title, view.title);
   parts->artist = ui_kit::text_cut(song, Role::body, view.artist);
+  ui_kit::use_cjk_fallback(parts->title);  // the song's words can be Chinese, Japanese, Korean
+  ui_kit::use_cjk_fallback(parts->artist);
   parts->message = ui_kit::paragraph(song, Role::body, view.unavailable, Tone::quiet);
 
   lv_obj_t* controls = ui_kit::line(root, Gap::paragraph);

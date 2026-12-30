@@ -33,12 +33,38 @@ The MUSIC tab and the session screen's media bar. Terms: GLOSSARY "Media bar", "
   WORKOUT MUSIC button does the same, its words in the song's two lines (the label, then the outcome); auto workout
   music's run at a session's first set shows there the same way (R44).
 
+## CJK in the song's words
+
+Owner 2026-12-29: "the music metadata needs to support displaying CJK too, right now it just shows rectangular
+blocks". The title and artist on MUSIC and in the media bar draw Chinese, Japanese and Korean with the CJK fallback
+(GLOSSARY; `ui_kit/cjk_font.h`, the type rule in DESIGN-LANGUAGE "Type scale and spacing"); the labels call
+`ui_kit::use_cjk_fallback`. Every other text is unchanged.
+
+- Glyphs: GNU Unifont 18.0.01 (SIL OFL 1.1, `firmware/assets/fonts/Unifont-OFL.txt`; pinned in
+  `firmware/tools/font_deps.txt`), cut by `firmware/tools/make_cjk_font.py`: Han of GB 2312, JIS X 0208 (cp932) and
+  Big5 level 1 (10 522 of 20 992), all 11 172 Hangul syllables, kana and CJK punctuation, Hangul jamo, enclosed CJK,
+  CJK compatibility ideographs, full- and halfwidth forms, symbols and dingbats (U+25A0–U+27BF, U+2B00–U+2BFF), U+FFFD;
+  23 934 glyphs.
+- What a character with no glyph shows: an emoji (U+1F000–U+1FAFF, flag tags) nothing; any other (rare Han such as
+  堃, anything beyond the first plane such as 𠮷) U+FFFD, drawn as a dotted square in a full-width cell. Before the table is read, or when it can't be, LVGL's box.
+- Flash: the table is 765 596 bytes in the 786 432-byte `fonts` partition (20 836 spare; the old empty `art`, same
+  offset and size), never in the app image. Big5 level 2 (about 190 KB) does not fit.
+- Memory: the index (7 576 bytes) and a 128-glyph cache (4 608 bytes) in PSRAM (`lv_malloc`), 12 184 bytes in all;
+  nothing kept in internal RAM but a few hundred bytes of static state. The index is read in 1 KB pieces at start (the
+  flash driver bounces a read into PSRAM through an internal buffer as big as the read); a glyph is read (32 bytes)
+  the first time it is drawn after leaving the cache.
+- Measured in the device build (2026-12-30): about 240 bytes of static internal RAM (the two twin fonts, the state),
+  about 4 KB of code; the app image 3 119 984 bytes, 40 % of its 5 MB slot free. Not yet measured on the board: the
+  lowest internal free at start (112 KB before; the change keeps nothing else in internal RAM, so it stays above the
+  100 KB floor).
+
 ## Files
 
 `firmware/components/media/` (`port/media_source.h`, `ui/`), `app/src/ui/music_controller.{h,cpp}`,
 `app/src/ui/media_slot_hold.h`, `app/include/app/ui/trigger_taps.h`, `trigger/ui/trigger_views.h` (the tap's words),
 `ui_kit` (play ring, skip buttons, level bars, volume bar, trigger buttons),
-`demo/demo_media_source.h`, `home_assistant/service/ha_media_source.h`. Host tests: `tests/host/media/`,
+`demo/demo_media_source.h`, `home_assistant/service/ha_media_source.h`, `ui_kit/cjk_font.h` (CJK). Host tests: `tests/host/media/`,
+`tests/host/ui_kit/glyph_table_test.cpp`, `glyph_scale_test.cpp`,
 `tests/host/demo/demo_media_source_test.cpp`, `tests/host/home_assistant/ha_media_source_test.cpp`.
 
 ## Rules
@@ -61,4 +87,6 @@ The MUSIC tab and the session screen's media bar. Terms: GLOSSARY "Media bar", "
 `music`, `music.paused`, `music.unavailable`, `session.media`, `session.media_unavailable`; plan 6c's in
 `sim/scenarios/sim_scenarios_triggers.cpp`: `music.triggers*`, `music.ha_player`, `music.no_previous`,
 `music.fixed_volume`, `session.media.workout_music*`, `session.media.auto_workout_music`,
-`session.media.auto_workout_music_unreachable`.
+`session.media.auto_workout_music_unreachable`. CJK: `music.cjk_{zh,ja,ko,mixed,missing,long}` and
+`session.media_cjk_{zh,ja,ko,mixed,missing,long}` (every character drawn, U+FFFD only in `missing`, an emoji
+nothing, a long line cut with "…").

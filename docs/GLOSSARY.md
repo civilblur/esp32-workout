@@ -209,6 +209,7 @@ One meaning per term. Use these in docs, code and conversation; add a term here 
 
 | Term | Meaning | Not to be confused with |
 | --- | --- | --- |
+| CJK fallback | The glyphs drawn for Chinese, Japanese and Korean characters in the media metadata (a song's title and artist on MUSIC and in the media bar), where Saira has none: GNU Unifont's, from the `fonts` flash partition (`ui_kit/cjk_font.h`). An emoji draws nothing; any other character in neither shows U+FFFD, the replacement character, drawn as a dotted square in a full-width cell (a solid one would read as the kanji 口), never LVGL's box. Other screen text has no fallback (it comes from the copy table, in English). | Japanese tag |
 | Status bar | The 32 px strip at the top of a tab page, with a 1 px line under it: the time on the left, the status word on the right. | Header |
 | Header | The 56 px bar at the top of a page, with a 1 px line under it. Two kinds: the Pairing header (a `‹` chevron in a 48 px target, then the title) for a page with a title; the Keyboard header (`‹ BACK`, no title) for a page without one. | Status bar |
 | Boot screen | The screen from power-on until the app's first screen (Boot.dc.html): the reticle with the training coefficient, the boot lines and the verdict. The start-up Wi-Fi join happens on it (no separate joining page); a safe start shows its own state of it (RESTARTS, START AGAIN). | Safe start |

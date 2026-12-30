@@ -79,3 +79,14 @@ TEST_CASE("a fitted cut reads whole: no broken punctuation before the ellipsis")
   CHECK(fit_one_line("→ Radiohuset / Ruddammen", 140, measure) == "→ Radiohuset…");
   CHECK(fit_one_line("Kista – Akalla", 80, measure) == "Kista…");
 }
+
+TEST_CASE("a cut CJK line loses its trailing ideographic punctuation before the ellipsis") {
+  CHECK(trim_cut_end("緒方恵美、") == "緒方恵美");
+  CHECK(trim_cut_end("夜に駆ける。") == "夜に駆ける");
+  CHECK(trim_cut_end("新世紀〜") == "新世紀");
+  CHECK(trim_cut_end("アイドル「") == "アイドル");
+  CHECK(trim_cut_end("春・") == "春");
+  CHECK(trim_cut_end("歌（") == "歌");
+  CHECK(trim_cut_end("歌\u3000") == "歌");
+  CHECK(fit_one_line("高橋洋子、林原めぐみ", 60, measure) == "高橋洋子…");  // 5 characters fit with "…": the "、" goes
+}

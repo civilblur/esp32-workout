@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <array>
 #include <functional>
+#include <utility>
 
 namespace demo {
 namespace {
@@ -24,8 +25,8 @@ DemoMediaSource::DemoMediaSource(shared::Scheduler& scheduler) : scheduler_(sche
 media::MediaState DemoMediaSource::get_state() const {
   const Song& song = kSongs[song_];
   return {.is_available = true,
-          .title = song.title,
-          .artist = song.artist,
+          .title = title_.empty() ? song.title : title_,
+          .artist = title_.empty() ? song.artist : artist_,
           .is_playing = is_playing_,
           .position_s = position_s_,
           .duration_s = song.duration_s,
@@ -54,7 +55,15 @@ void DemoMediaSource::set_volume(int32_t pct) {
   tell();
 }
 
+void DemoMediaSource::set_song_words(std::string title, std::string artist) {
+  title_ = std::move(title);
+  artist_ = std::move(artist);
+  tell();
+}
+
 void DemoMediaSource::skip(size_t songs) {
+  title_.clear();
+  artist_.clear();
   song_ = (song_ + songs) % kSongs.size();
   position_s_ = 0;
 }

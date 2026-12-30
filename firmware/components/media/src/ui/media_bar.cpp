@@ -3,6 +3,7 @@
 
 #include "media/ui/music_screen.h"
 #include "parts.h"
+#include "ui_kit/cjk_font.h"
 #include "ui_kit/widgets.h"
 
 namespace media::ui {
@@ -47,6 +48,8 @@ lv_obj_t* make_media_bar(lv_obj_t* slot, const MediaView& view, const WorkoutMus
   lv_obj_set_height(words, LV_SIZE_CONTENT);
   parts->title = ui_kit::text_cut(words, Role::body, view.title);
   parts->artist = ui_kit::text_cut(words, Role::body, view.artist, Tone::quiet);
+  ui_kit::use_cjk_fallback(parts->title);  // the song's words can be Chinese, Japanese, Korean
+  ui_kit::use_cjk_fallback(parts->artist);
   parts->message = ui_kit::paragraph(words, Role::body, view.unavailable, Tone::quiet);
 
   parts->workout_music = ui_kit::make_trigger_button(bar, std::move(actions.on_workout_music));

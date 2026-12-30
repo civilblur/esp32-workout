@@ -139,8 +139,12 @@ python3 -I firmware/tools/tests/tools/log_dump_test.py <image>
 
 ## Flash layout
 
-`firmware/partitions.csv`: nvs, otadata, phy_init, two 5 MB app slots, coredump, `art` (0.75 MB), `journal` (4 MB
-LittleFS, the logged sets waiting for the server) and `log` (1 MB event log at `0xf00000`).
+`firmware/partitions.csv`: nvs, otadata, phy_init, two 5 MB app slots, coredump, `fonts` (0.75 MB: the CJK
+fallback's glyph table, `tools/make_cjk_font.py` → `components/ui_kit/src/ui/fonts/font_cjk.bin`, 765 596 of 786 432
+bytes, written by every `idf.py flash`; the build and the generator fail when it no longer fits), `journal` (4 MB
+LittleFS, the logged sets waiting for the server) and `log` (1 MB event log at `0xf00000`). `fonts` was the empty
+`art` (artworks and large tables) until 2026-12-29, renamed at the same offset and size, so the journal and the log
+stay as they are; artworks would need room of their own.
 
 ## Safe start
 

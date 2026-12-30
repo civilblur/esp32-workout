@@ -110,7 +110,7 @@ Built so far (firmware base, look, domain, screens and sync; features: `docs/fea
 | Component | What |
 | --- | --- |
 | `shared` | `Result<T>`, main loop, NVS store, HTTP client, WebSocket client, the outgoing allowlist, backoff |
-| `ui_kit` | Widgets, fonts, colours, the dark/light themes, the boot heading |
+| `ui_kit` | Widgets, fonts, colours, the dark/light themes, the boot heading, the CJK fallback for the media metadata (`cjk_font.h`; its glyph table in the `fonts` partition) |
 | `copy` | The copy table (`COPY(id, sv, zh_hk, en)`, `copy::get_copy`) |
 | `calendar` | `Date` and day helpers (`calendar/date.h`) that `local_time` needs |
 | `local_time` | SNTP, time zone |
