@@ -203,3 +203,10 @@ Relayed from the esp32-music-display session, then answered in this repo's plan 
 - 2026-12-30: "you can't assume HTTPS every time … most of the time it will not be that". Plain HTTP on the local
   network is the normal case: every web feature must work, or have a fallback, without a secure context (no service
   worker, no Wake Lock). HTTPS is an extra, never a requirement.
+- 2026-12-30: "The web app doesn't need a screen on time as a web app so it is not expected for a web app to keep it
+  screen on." No screen-on workaround in the web app (no hidden video, no hint to raise the timeout); Wake Lock on a
+  secure context may stay as it was.
+- 2026-12-30: The web and the board must not compete over state; they stay in sync. Example: logging a set starts the
+  rest timer, and the timer should be the same on both devices (and on every open web session). Where they could
+  compete, the server is the single source of truth, because several web sessions may be open and syncing through
+  the server is quickest.
