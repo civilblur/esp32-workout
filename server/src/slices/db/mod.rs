@@ -601,6 +601,16 @@ impl Store {
     pub fn server_writer(&self) -> Result<String, StoreError> {
         server_writer_in(&self.lock())
     }
+
+    /// The id of the change log this store appends to; `None` when it has none (a test store).
+    pub fn log_id(&self) -> Option<String> {
+        self.inner
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .log
+            .as_ref()
+            .map(|l| l.log_id().to_string())
+    }
 }
 
 /// Takes the database at `path` down from its version to `to`, one step per down file, in one transaction, keeping

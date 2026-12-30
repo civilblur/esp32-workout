@@ -179,13 +179,23 @@ pub enum Backup {
     Skipped {
         newest: String,
     },
+    /// Today's copy exists already and stays as it is: the first copy of a day is never replaced (a restart after a
+    /// bad change must not overwrite the day's good copy); later changes are in the change log.
+    Kept {
+        today: String,
+    },
 }
 
-/// Writes today's copy (`backup_once`) unless the database holds the same as the newest backup in `dir`, so the
-/// copies kept are different states. The newest backup is read without the store lock; the lock is taken only for the
+/// Writes today's copy (`backup_once`) unless today's copy exists already (kept, decided before any digest) or the
+/// database holds the same as the newest backup in `dir`, so the copies kept are different states. The newest backup is read without the store lock; the lock is taken only for the
 /// digest of the live database and the copy, like the copy alone before. A newest backup that cannot be read counts
 /// as changed.
 pub fn backup_if_changed(s: &Store, dir: &Path, day: &str) -> Result<Backup, StoreError> {
+    let today = format!("workout-{day}.db");
+    // A file there that does not read as a copy (half written, not a database) is no good copy to keep: replaced.
+    if is_our_copy(&dir.join(&today)) {
+        return Ok(Backup::Kept { today });
+    }
     let newest = newest_backup(dir);
     let saved = newest
         .as_ref()
@@ -227,6 +237,18 @@ pub(in crate::slices) fn open_immutable(path: &Path) -> Result<Connection, Store
             | OpenFlags::SQLITE_OPEN_URI
             | OpenFlags::SQLITE_OPEN_NO_MUTEX,
     )?)
+}
+
+/// Whether `path` reads as a copy of this server's database (a schema version, a whole digest): not an empty file,
+/// another database or junk.
+fn is_our_copy(path: &Path) -> bool {
+    let Ok(c) = open_immutable(path) else {
+        return false;
+    };
+    let version: i64 = c
+        .query_row("PRAGMA user_version", [], |r| r.get(0))
+        .unwrap_or(0);
+    version >= 1 && content_digest(&c).is_ok()
 }
 
 /// The digest of a backup file, opened read-only and immutable: nothing is written beside it (no `-wal`, `-shm`).

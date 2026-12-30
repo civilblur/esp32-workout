@@ -11,6 +11,7 @@ use workoutd::slices::db::StoreError;
 use workoutd::slices::db::backup::{
     Backup, backup_if_changed, private_files, private_or_safe_dir, prune,
 };
+use workoutd::slices::db::change_log;
 use workoutd::slices::db::{LockError, ServerLock, Store, downgrade};
 use workoutd::slices::{HaConfig, Slices};
 
@@ -155,9 +156,13 @@ async fn backup_daily(state: AppState, config: Config) {
     ticks.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     loop {
         ticks.tick().await;
-        let (store, dir) = (state.slices.db.clone(), config.backup_dir());
+        let (store, dir, changes) = (
+            state.slices.db.clone(),
+            config.backup_dir(),
+            config.changes_dir(),
+        );
         let day = Day::from_ms_utc(state.clock.now_ms()).to_string();
-        let done = tokio::task::spawn_blocking(move || backup(&store, &dir, &day)).await;
+        let done = tokio::task::spawn_blocking(move || backup(&store, &dir, &changes, &day)).await;
         match done {
             Ok(Ok(())) => {}
             Ok(Err(e)) => eprintln!("backup failed: {e}"),
@@ -166,11 +171,20 @@ async fn backup_daily(state: AppState, config: Config) {
     }
 }
 
-fn backup(store: &Store, dir: &Path, day: &str) -> Result<(), StoreError> {
+fn backup(store: &Store, dir: &Path, changes: &Path, day: &str) -> Result<(), StoreError> {
     match backup_if_changed(store, dir, day)? {
         Backup::Written(path) => eprintln!("backup written: {}", path.display()),
         Backup::Skipped { newest } => eprintln!("backup skipped: nothing changed since {newest}"),
+        Backup::Kept { today } => {
+            eprintln!("backup skipped: {today} is kept; later changes are in the change log")
+        }
     }
     prune(dir, BACKUPS_KEPT).map_err(StoreError::Io)?;
+    if let Some(log_id) = store.log_id() {
+        let removed = change_log::prune(changes, dir, &log_id, day).map_err(StoreError::Io)?;
+        if removed > 0 {
+            eprintln!("change log: {removed} old file(s) removed");
+        }
+    }
     Ok(())
 }

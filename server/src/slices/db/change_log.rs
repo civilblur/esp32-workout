@@ -9,6 +9,7 @@
 
 use super::StoreError;
 use crate::day::Day;
+use rusqlite::OptionalExtension;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::fs::{File, OpenOptions};
@@ -361,6 +362,127 @@ pub(in crate::slices) fn sync_dir(dir: &Path) -> std::io::Result<()> {
     Ok(())
 }
 
+/// The place a copy holds in `change_log_state`, if it has one (a copy from before v4 has none).
+fn stored_place(copy: &Path) -> Result<Option<Place>, StoreError> {
+    let c = super::backup::open_immutable(copy)?;
+    let has_state: i64 = c.query_row(
+        "SELECT count(*) FROM sqlite_schema WHERE type = 'table' AND name = 'change_log_state'",
+        [],
+        |r| r.get(0),
+    )?;
+    if has_state == 0 {
+        return Ok(None);
+    }
+    Ok(c.query_row(
+        "SELECT log_id, n FROM change_log_state WHERE id = 1",
+        [],
+        |r| {
+            Ok(Place {
+                log_id: r.get(0)?,
+                n: r.get(1)?,
+            })
+        },
+    )
+    .optional()?)
+}
+
+/// Prunes the change log with the backups (spec "Keeping and pruning"), after `backup::prune`: a day file of the
+/// current log goes when every entry in it is at or below the smallest place among the kept daily backups of that log;
+/// folders of other logs go when no kept daily backup names them; today's file always stays; with no kept daily backup
+/// placed in the current log, 8 days of its files stay. A daily backup that cannot be read stops the pruning (nothing
+/// removed). Returns the files and folders removed.
+pub fn prune(
+    changes_dir: &Path,
+    backup_dir: &Path,
+    current_log: &str,
+    today: &str,
+) -> std::io::Result<usize> {
+    let mut places = Vec::new();
+    for entry in std::fs::read_dir(backup_dir)? {
+        let name = entry?.file_name().into_string().unwrap_or_default();
+        let is_daily = name
+            .strip_prefix("workout-")
+            .and_then(|n| n.strip_suffix(".db"))
+            .is_some_and(|day| Day::parse(day).is_some());
+        if !is_daily {
+            continue;
+        }
+        match stored_place(&backup_dir.join(&name)) {
+            Ok(Some(p)) => places.push(p),
+            Ok(None) => {}
+            Err(e) => {
+                eprintln!("change log prune skipped: {name} cannot be read: {e}");
+                return Ok(0);
+            }
+        }
+    }
+    let mut removed = 0;
+    // Other logs no kept daily backup names.
+    for entry in std::fs::read_dir(changes_dir)? {
+        let entry = entry?;
+        let name = entry.file_name().into_string().unwrap_or_default();
+        if name == current_log || !entry.file_type()?.is_dir() {
+            continue;
+        }
+        if !places.iter().any(|p| p.log_id == name) {
+            std::fs::remove_dir_all(entry.path())?;
+            removed += 1;
+        }
+    }
+    // The current log's day files.
+    let dir = changes_dir.join(current_log);
+    let mut files: Vec<(Day, PathBuf)> = std::fs::read_dir(&dir)?
+        .filter_map(|e| e.ok().map(|e| e.path()))
+        .filter_map(|p| {
+            let day = Day::parse(p.file_stem()?.to_str()?)?;
+            (p.extension()? == "jsonl").then_some((day, p))
+        })
+        .collect();
+    files.sort();
+    let today = Day::parse(today);
+    let newest = files.last().map(|(d, _)| *d);
+    let floor = places
+        .iter()
+        .filter(|p| p.log_id == current_log)
+        .map(|p| p.n)
+        .min();
+    let mut removed_here = 0;
+    for (day, path) in &files {
+        // Today's file and the newest stay (the newest is where the next entry goes).
+        if Some(*day) == today || Some(*day) == newest {
+            continue;
+        }
+        let goes = match floor {
+            Some(floor) => max_n_in(path)?.is_some_and(|max| max <= floor),
+            None => today.is_some_and(|t| day.0 < t.plus(-7).0),
+        };
+        if goes {
+            std::fs::remove_file(path)?;
+            removed_here += 1;
+        }
+    }
+    if removed_here > 0 {
+        sync_dir(&dir)?;
+    }
+    if removed > 0 {
+        sync_dir(changes_dir)?;
+    }
+    Ok(removed + removed_here)
+}
+
+/// The highest number in a day file's whole lines (`None` when it holds none, or a line does not parse: kept).
+fn max_n_in(path: &Path) -> std::io::Result<Option<i64>> {
+    let text = std::fs::read(path)?;
+    let mut max = None;
+    for line in text.split(|b| *b == b'\n').filter(|l| !l.is_empty()) {
+        match serde_json::from_slice::<LoggedChange>(line) {
+            Ok(e) => max = max.max(Some(e.n)),
+            Err(_) => return Ok(None),
+        }
+    }
+    Ok(max)
+}
+
 /// Every entry of every day file in `dir`, in file order then line order; a line that does not parse is an error
 /// unless it is the unfinished last line of the last file (`skip_partial_tail`).
 pub(in crate::slices) fn read_dir_entries(dir: &Path) -> Result<Vec<LoggedChange>, StoreError> {
@@ -413,6 +535,8 @@ pub enum Coverage {
 pub struct LogReader {
     dir: PathBuf,
     log_id: String,
+    /// The first number the log still holds (1 unless pruned).
+    first_n: i64,
     server_writer: String,
     covers_copy: Option<String>,
     entries: Vec<LoggedChange>,
@@ -445,24 +569,32 @@ impl LogReader {
             .collect();
         let is_voided = |n: i64| voided.iter().any(|(a, b)| *a <= n && n <= *b);
         let last_n = entries.last().map_or(0, |e| e.n);
+        // A pruned log starts later (spec "Keeping and pruning"): its numbers are whole from its first entry on.
+        let first_n = entries.first().map_or(1, |e| e.n);
         let present: std::collections::HashSet<i64> = entries.iter().map(|e| e.n).collect();
-        if let Some(missing) = (1..=last_n).find(|n| !present.contains(n) && !is_voided(*n)) {
+        if let Some(missing) = (first_n..=last_n).find(|n| !present.contains(n) && !is_voided(*n)) {
             return Err(damaged(missing));
         }
         let started = entries
             .iter()
-            .find(|e| e.owner == Owner::Log && e.kind == "started")
-            .ok_or_else(|| damaged(1))?;
-        let server_writer = started.body["server_writer"]
-            .as_str()
+            .find(|e| e.owner == Owner::Log && e.kind == "started");
+        // Only a pruned log may have lost its `started` entry.
+        if started.is_none() && first_n <= 1 {
+            return Err(damaged(1));
+        }
+        let server_writer = started
+            .and_then(|e| e.body["server_writer"].as_str())
             .unwrap_or_default()
             .to_string();
-        let covers_copy = started.body["covers_copy"].as_str().map(str::to_string);
+        let covers_copy = started
+            .and_then(|e| e.body["covers_copy"].as_str())
+            .map(str::to_string);
         let last_at_ms = entries.iter().map(|e| e.at_ms).max().unwrap_or(0);
         let last_day = newest_day_file(dir);
         Ok(LogReader {
             dir: dir.to_path_buf(),
             log_id: log_id.to_string(),
+            first_n,
             server_writer,
             covers_copy,
             entries,
@@ -477,7 +609,7 @@ impl LogReader {
         &self.log_id
     }
 
-    /// The server writer the log started with (`log/started`).
+    /// The server writer the log started with (`log/started`); empty once that entry is pruned.
     pub fn server_writer(&self) -> &str {
         &self.server_writer
     }
@@ -503,7 +635,8 @@ impl LogReader {
     }
 
     pub fn covers(&self, place: &Place) -> Coverage {
-        if place.log_id != self.log_id {
+        // Another log, or a place below what pruning left: the entries after it are not all here.
+        if place.log_id != self.log_id || place.n + 1 < self.first_n {
             return Coverage::OtherLog;
         }
         let entries = self
@@ -554,23 +687,8 @@ pub(in crate::slices) fn cut_torn_tail(dir: &Path) -> std::io::Result<()> {
 
 /// A copy's place: its `change_log_state` row, or `n` 0 of the log whose `log/started` names it in `covers_copy`.
 pub fn place_of_copy(copy: &Path, reader: &LogReader) -> Result<Option<Place>, StoreError> {
-    let c = super::backup::open_immutable(copy)?;
-    let has_state: i64 = c.query_row(
-        "SELECT count(*) FROM sqlite_schema WHERE type = 'table' AND name = 'change_log_state'",
-        [],
-        |r| r.get(0),
-    )?;
-    if has_state > 0 {
-        let row: Option<(String, i64)> = c
-            .query_row(
-                "SELECT log_id, n FROM change_log_state WHERE id = 1",
-                [],
-                |r| Ok((r.get(0)?, r.get(1)?)),
-            )
-            .ok();
-        if let Some((log_id, n)) = row {
-            return Ok(Some(Place { log_id, n }));
-        }
+    if let Some(place) = stored_place(copy)? {
+        return Ok(Some(place));
     }
     let name = copy.file_name().and_then(|n| n.to_str());
     if name.is_some() && name == reader.covers_copy() {
@@ -1168,6 +1286,170 @@ mod start_tests {
             "started",
             json!({"server_writer": "w", "covers_copy": null, "reason": "new database"}),
         )
+    }
+
+    /// A daily backup in `backups` for `day`, holding `place` in `change_log_state` (none: a copy from before v4).
+    fn fake_backup(backups: &Path, day: &str, place: Option<(&str, i64)>) {
+        std::fs::create_dir_all(backups).unwrap();
+        let c = rusqlite::Connection::open(backups.join(format!("workout-{day}.db"))).unwrap();
+        c.execute_batch("CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT)")
+            .unwrap();
+        if let Some((log, n)) = place {
+            c.execute_batch(
+                "CREATE TABLE change_log_state (id INTEGER PRIMARY KEY, log_id TEXT, n INTEGER)",
+            )
+            .unwrap();
+            c.execute(
+                "INSERT INTO change_log_state (id, log_id, n) VALUES (1, ?1, ?2)",
+                rusqlite::params![log, n],
+            )
+            .unwrap();
+        }
+    }
+
+    /// A log `log` in `changes` with one day file per `(day, first n, last n)`; n 1 is `started`.
+    fn fake_log(changes: &Path, log: &str, files: &[(&str, i64, i64)]) {
+        let dir = changes.join(log);
+        std::fs::create_dir_all(&dir).unwrap();
+        for (day, first, last) in files {
+            let mut text = String::new();
+            for n in *first..=*last {
+                let e = LoggedChange {
+                    n,
+                    at_ms: T0,
+                    by: "test:1".into(),
+                    owner: if n == 1 { Owner::Log } else { Owner::Records },
+                    kind: if n == 1 {
+                        "started".into()
+                    } else {
+                        "versions".into()
+                    },
+                    body: if n == 1 {
+                        json!({"server_writer": "s".repeat(32)})
+                    } else {
+                        json!({"records": []})
+                    },
+                };
+                text.push_str(&format!("{}\n", serde_json::to_string(&e).unwrap()));
+            }
+            std::fs::write(dir.join(format!("{day}.jsonl")), text).unwrap();
+        }
+    }
+
+    fn day_files(changes: &Path, log: &str) -> Vec<String> {
+        let mut v: Vec<String> = std::fs::read_dir(changes.join(log))
+            .unwrap()
+            .map(|e| e.unwrap().file_name().into_string().unwrap())
+            .collect();
+        v.sort();
+        v
+    }
+
+    const LOG: &str = "1111111111111111";
+    const T0: i64 = 1_798_106_400_000;
+
+    fn four_days(name: &str) -> (PathBuf, PathBuf, PathBuf) {
+        let dir = temp_dir(name);
+        let (changes, backups) = (dir.join("changes"), dir.join("backup"));
+        fake_log(
+            &changes,
+            LOG,
+            &[
+                ("2026-12-20", 1, 3),
+                ("2026-12-21", 4, 6),
+                ("2026-12-22", 7, 9),
+                ("2026-12-23", 10, 10),
+            ],
+        );
+        (dir, changes, backups)
+    }
+
+    #[test]
+    fn prune_keeps_every_file_after_the_oldest_backups_place() {
+        let (_dir, changes, backups) = four_days("prune-after");
+        fake_backup(&backups, "2026-12-21", Some((LOG, 5)));
+        fake_backup(&backups, "2026-12-22", Some((LOG, 8)));
+        assert_eq!(prune(&changes, &backups, LOG, "2026-12-23").unwrap(), 1);
+        assert_eq!(
+            day_files(&changes, LOG),
+            ["2026-12-21.jsonl", "2026-12-22.jsonl", "2026-12-23.jsonl"]
+        );
+        // The pruned log still reads, and still covers the oldest backup.
+        let r = LogReader::open_current(&changes, LOG).unwrap();
+        let place = Place {
+            log_id: LOG.into(),
+            n: 5,
+        };
+        assert_eq!(r.covers(&place), Coverage::Covered { entries: 5 });
+        assert_eq!(r.last_n(), 10);
+    }
+
+    #[test]
+    fn prune_removes_a_file_all_at_or_below_it() {
+        let (_dir, changes, backups) = four_days("prune-at");
+        fake_backup(&backups, "2026-12-22", Some((LOG, 6)));
+        assert_eq!(prune(&changes, &backups, LOG, "2026-12-23").unwrap(), 2);
+        assert_eq!(
+            day_files(&changes, LOG),
+            ["2026-12-22.jsonl", "2026-12-23.jsonl"]
+        );
+        let r = LogReader::open_current(&changes, LOG).unwrap();
+        let ns: Vec<i64> = r.after(6).iter().map(|e| e.n).collect();
+        assert_eq!(ns, [7, 8, 9, 10]);
+        // A copy below what is left is not covered.
+        let old = Place {
+            log_id: LOG.into(),
+            n: 2,
+        };
+        assert_eq!(r.covers(&old), Coverage::OtherLog);
+    }
+
+    #[test]
+    fn prune_keeps_todays_file() {
+        let (_dir, changes, backups) = four_days("prune-today");
+        fake_backup(&backups, "2026-12-23", Some((LOG, 10)));
+        assert_eq!(prune(&changes, &backups, LOG, "2026-12-23").unwrap(), 3);
+        assert_eq!(day_files(&changes, LOG), ["2026-12-23.jsonl"]);
+        let r = LogReader::open_current(&changes, LOG).unwrap();
+        assert_eq!(r.last_n(), 10);
+        assert!(r.after(10).is_empty());
+    }
+
+    #[test]
+    fn prune_removes_folders_of_other_logs_no_backup_names() {
+        let (_dir, changes, backups) = four_days("prune-other");
+        fake_log(&changes, "2222222222222222", &[("2026-12-10", 1, 2)]);
+        fake_log(&changes, "3333333333333333", &[("2026-12-12", 1, 2)]);
+        fake_backup(&backups, "2026-12-11", Some(("2222222222222222", 2)));
+        prune(&changes, &backups, LOG, "2026-12-23").unwrap();
+        assert!(changes.join("2222222222222222").exists());
+        assert!(!changes.join("3333333333333333").exists());
+        assert!(changes.join(LOG).exists());
+    }
+
+    #[test]
+    fn prune_without_any_placed_backup_keeps_8_days() {
+        let dir = temp_dir("prune-8");
+        let (changes, backups) = (dir.join("changes"), dir.join("backup"));
+        fake_log(
+            &changes,
+            LOG,
+            &[
+                ("2026-12-01", 1, 2),
+                ("2026-12-15", 3, 4),
+                ("2026-12-16", 5, 6),
+                ("2026-12-23", 7, 8),
+            ],
+        );
+        // A copy from before the log: no place.
+        fake_backup(&backups, "2026-12-22", None);
+        assert_eq!(prune(&changes, &backups, LOG, "2026-12-23").unwrap(), 2);
+        assert_eq!(
+            day_files(&changes, LOG),
+            ["2026-12-16.jsonl", "2026-12-23.jsonl"]
+        );
+        // Nothing a backup could start from is lost: the log still reads.
+        LogReader::open_current(&changes, LOG).unwrap();
     }
 
     #[test]
