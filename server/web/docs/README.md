@@ -84,10 +84,13 @@ server, and what plain HTTP takes away:
 
 The offline banner comes within a moment of the changes stream ending, and goes within 2 s of the server answering
 again: a visible tab asks every 2 s while offline, never while hidden (`OFFLINE_PROBE_MS`), and never while its last
-ask is still out. The records and stats requests give up after 8 s as offline (`REPLY_TIMEOUT_MS`), so a server whose
-address can't be reached (the phone on another network) shows the banner and "Not saved: offline" instead of a spinner;
-asks made while one waits join it (`Replica.refresh`), so the return brings one pull, not a backlog. While offline,
-Dashboard and Stats ask the server again only once it answers.
+ask is still out. The records and stats requests are offline when the reply's headers take more than 8 s
+(`REPLY_TIMEOUT_MS`; a write gets 1 ms more per 16 bytes it uploads, `writeTimeoutMs`), so a server whose address can't
+be reached (the phone on another network) shows the banner and "Not saved: offline" instead of a spinner. Once the
+headers are in, the body has no limit while bytes keep coming, only 25 s without one (`BODY_STALL_MS`), so a slow but
+working link still brings a whole page; and a first sync that fails part way goes on from its last page. Asks made
+while one waits join it (`Replica.refresh`), so the return brings one pull, not a backlog. While offline, Dashboard
+and Stats ask the server again only once it answers.
 
 ## Commands
 

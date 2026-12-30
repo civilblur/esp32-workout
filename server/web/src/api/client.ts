@@ -135,14 +135,54 @@ function noteReplyTime(response: Response, sentAt: number): void {
 }
 
 /**
- * The records and the stats get no longer than this for an answer: a server whose address can't be reached (the phone
- * on another network) leaves a request hanging until the system gives up, a minute or two. Without an answer by then
- * it is offline, so the banner says so and an editor's SAVE says "Not saved: offline" instead of spinning.
+ * The records and the stats get no longer than this for the reply's headers: a server whose address can't be reached
+ * (the phone on another network) leaves a request hanging until the system gives up, a minute or two. Without an
+ * answer by then it is offline, so the banner says so and an editor's SAVE says "Not saved: offline" instead of
+ * spinning. Headers prove the server answers: the body then has no limit as long as it keeps coming (`BODY_STALL_MS`),
+ * so a slow but working link still brings a whole page (review R1).
  */
 export const REPLY_TIMEOUT_MS = 8_000;
 
-/** A request to the server's API: JSON in and out, its errors as `ApiError`s. `timeoutMs`: offline past it. */
-export type ApiRequest = <T>(method: Method, path: string, body?: unknown, timeoutMs?: number) => Promise<T>;
+/** A reply body with no byte for this long has stopped: offline. */
+export const BODY_STALL_MS = 25_000;
+
+/** A write's limit for the headers grows with what it uploads: 1 ms per 16 bytes (16 KB/s), 1 MB about 70 s. */
+export function writeTimeoutMs(bodyLength: number): number {
+  return REPLY_TIMEOUT_MS + Math.ceil(bodyLength / 16);
+}
+
+/** No limit; a number of ms; or one worked out from the length of the JSON sent. */
+export type ReplyTimeout = number | ((bodyLength: number) => number) | undefined;
+
+/**
+ * A request to the server's API: JSON in and out, its errors as `ApiError`s. `timeout`: offline when the headers take
+ * longer, or the body stops for `BODY_STALL_MS`.
+ */
+export type ApiRequest = <T>(method: Method, path: string, body?: unknown, timeout?: ReplyTimeout) => Promise<T>;
+
+/** The body as text, read as it comes; one that stops for `stallMs` rejects. */
+async function readBody(response: Response, stallMs: number): Promise<string> {
+  if (response.body === null) return response.text();
+  const reader = response.body.getReader();
+  const decoder = new TextDecoder();
+  let text = '';
+  for (;;) {
+    let stall: ReturnType<typeof setTimeout> | undefined;
+    const stalled = new Promise<never>((_, reject) => {
+      stall = setTimeout(() => reject(new Error('the reply stopped')), stallMs);
+    });
+    try {
+      const { done, value } = await Promise.race([reader.read(), stalled]);
+      if (done) return text + decoder.decode();
+      text += decoder.decode(value, { stream: true });
+    } catch (error) {
+      void reader.cancel().catch(() => {});
+      throw error;
+    } finally {
+      clearTimeout(stall);
+    }
+  }
+}
 
 /** Sends to `/api/v1` with the session cookie; a 401 `unauthorized` calls `onUnauthorized`. */
 export function createApiRequest(options: ApiClientOptions = {}): {
@@ -172,8 +212,10 @@ export function createApiRequest(options: ApiClientOptions = {}): {
     try {
       const sentAt = Date.now();
       response = await send(base + path, init);
+      // The server answers: the limit was for this.
+      clearTimeout(timer);
       noteReplyTime(response, sentAt);
-      text = await response.text();
+      text = abort ? await readBody(response, BODY_STALL_MS) : await response.text();
     } catch {
       throw new ApiError(0, 'offline', 'the server did not answer');
     } finally {
@@ -189,13 +231,15 @@ export function createApiRequest(options: ApiClientOptions = {}): {
     return reply as T;
   }
 
-  const request: ApiRequest = <T>(method: Method, path: string, body?: unknown, timeoutMs?: number) =>
-    exchange<T>(
+  const request: ApiRequest = <T>(method: Method, path: string, body?: unknown, timeout?: ReplyTimeout) => {
+    const json = body === undefined ? undefined : JSON.stringify(body);
+    return exchange<T>(
       method,
       path,
-      body === undefined ? {} : { headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) },
-      timeoutMs,
+      json === undefined ? {} : { headers: { 'content-type': 'application/json' }, body: json },
+      typeof timeout === 'function' ? timeout(json?.length ?? 0) : timeout,
     );
+  };
 
   return { request, exchange };
 }
@@ -205,8 +249,7 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
 
   const get = <T>(path: string) => request<T>('GET', path);
   /** The records and the stats: offline once `REPLY_TIMEOUT_MS` passes without an answer. */
-  const timed = <T>(path: string, body?: unknown) =>
-    request<T>(body === undefined ? 'GET' : 'POST', path, body, REPLY_TIMEOUT_MS);
+  const timed = <T>(path: string) => request<T>('GET', path, undefined, REPLY_TIMEOUT_MS);
   const post = <T>(path: string, body?: unknown) => request<T>('POST', path, body);
   const remove = (path: string) => request<void>('DELETE', path);
 
@@ -230,7 +273,7 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
     removeMcpToken: (id) => remove(`/mcp-tokens/${id}`),
     issuePairingCode: () => post('/pairing-codes'),
     changes: (since, limit) => timed(`/changes?since=${since}${limit === undefined ? '' : `&limit=${limit}`}`),
-    writeRecords: (records) => timed('/records', { records }),
+    writeRecords: (records) => request('POST', '/records', { records }, writeTimeoutMs),
     uploadPicture: (jpeg) => exchange('POST', '/pictures', { headers: { 'content-type': 'image/jpeg' }, body: jpeg }),
     trainingDays: (q) => timed(`/stats/training-days${statsQuery(q)}`),
     muscleGroups: (q) => timed(`/stats/muscle-groups${statsQuery(q)}`),

@@ -305,8 +305,10 @@
 - "Can't reach the server." comes within a moment of the stream ending (was 10–15 s) and goes within 2 s of the
   server's return (was about 15 s): a visible tab asks every 2 s while offline, never while hidden (F18).
 - A server whose address can't be reached no longer stacks pulls: no probe starts while one is out, asks made while a
-  refresh waits join it (one pull on the return, not a backlog), and the records and stats requests turn offline after
-  8 s (`REPLY_TIMEOUT_MS`), so an editor's SAVE says "Not saved: offline" instead of spinning (review I1). While
+  refresh waits join it (one pull on the return, not a backlog), and the records and stats requests turn offline when
+  the reply's headers take more than 8 s (`REPLY_TIMEOUT_MS`, more for a large write), so an editor's SAVE says "Not
+  saved: offline" instead of spinning (review I1). A body has no limit while it keeps coming (25 s without a byte is
+  offline), and a first sync that fails part way goes on from its last page, so a slow link still finishes (R1). While
   offline, Dashboard and Stats ask the server again only once it answers, and work out the replica's numbers again
   only when it changes (review M7).
 - Session detail: HIDE on a set in the middle renumbers no other row (a hidden set keeps its place, unless it was

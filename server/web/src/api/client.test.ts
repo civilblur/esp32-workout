@@ -1,6 +1,14 @@
 import { fakeFetch, type FakeReply } from '../../test/fakeFetch';
 import { resetServerClockForTest, serverOffset } from '../model/serverClock';
-import { ApiError, createApiClient, pictureUrl, REPLY_TIMEOUT_MS, type ApiClient } from './client';
+import {
+  ApiError,
+  BODY_STALL_MS,
+  createApiClient,
+  pictureUrl,
+  REPLY_TIMEOUT_MS,
+  writeTimeoutMs,
+  type ApiClient,
+} from './client';
 import type { PulledRecord, WebWrite } from './types';
 
 const ID = '0123456789abcdef0123456789abcdef';
@@ -226,7 +234,7 @@ test('a picture’s URL', () => {
   expect(pictureUrl(ID)).toBe(`/api/v1/pictures/${ID}`);
 });
 
-test('the records and the stats with no answer in 8 s are offline; other routes wait (I1)', async () => {
+test('the records and the stats with no headers in 8 s are offline; other routes wait (I1)', async () => {
   vi.useFakeTimers();
   const aborted: string[] = [];
   // A server whose address can't be reached: nothing answers until the request is aborted.
@@ -239,14 +247,84 @@ test('the records and the stats with no answer in 8 s are offline; other routes 
     });
   const api = createApiClient({ fetch: hanging });
   const changes = rejection(api.changes(0));
-  const write = rejection(api.writeRecords([]));
   const stats = rejection(api.trainingDays({ range: '4w', today: '2026-12-30' }));
   let me = false;
   void api.me().catch(() => (me = true));
   await vi.advanceTimersByTimeAsync(REPLY_TIMEOUT_MS - 1);
   expect(aborted).toEqual([]);
   await vi.advanceTimersByTimeAsync(1);
-  for (const error of await Promise.all([changes, write, stats])) expect(error).toMatchObject({ status: 0, code: 'offline' });
+  for (const error of await Promise.all([changes, stats])) expect(error).toMatchObject({ status: 0, code: 'offline' });
   await vi.advanceTimersByTimeAsync(60_000);
   expect(me).toBe(false);
+});
+
+test("a write's limit grows with what it uploads (R1)", async () => {
+  vi.useFakeTimers();
+  let aborted = false;
+  let sent = '';
+  const hanging: typeof fetch = (_, init) =>
+    new Promise((_, reject) => {
+      sent = String(init?.body);
+      init?.signal?.addEventListener('abort', () => {
+        aborted = true;
+        reject(new DOMException('aborted', 'AbortError'));
+      });
+    });
+  const api = createApiClient({ fetch: hanging });
+  const big = Array.from({ length: 200 }, (_, n): WebWrite => ({
+    id: String(n).padStart(32, '0'),
+    kind: 'exercise',
+    hidden: false,
+    data: { name: 'x'.repeat(1000) },
+    base_change_no: 0,
+  }));
+  const write = rejection(api.writeRecords(big));
+  expect(writeTimeoutMs(sent.length)).toBeGreaterThan(REPLY_TIMEOUT_MS + 10_000);
+  await vi.advanceTimersByTimeAsync(writeTimeoutMs(sent.length) - 1);
+  expect(aborted).toBe(false);
+  await vi.advanceTimersByTimeAsync(1);
+  expect(await write).toMatchObject({ status: 0, code: 'offline' });
+});
+
+describe('once the headers are in, the body has no limit while it keeps coming (R1)', () => {
+  /** Headers at once; then the body's chunks, each `gapMs` after the last, or none after `stopAfter`. */
+  function trickling(chunks: string[], gapMs: number, stopAfter = Infinity): typeof fetch {
+    return () => {
+      const encoder = new TextEncoder();
+      let n = 0;
+      const body = new ReadableStream<Uint8Array>({
+        pull: (controller) =>
+          new Promise<void>((resolve) => {
+            if (n >= stopAfter) return; // stops: never another byte
+            setTimeout(() => {
+              if (n === chunks.length) controller.close();
+              else controller.enqueue(encoder.encode(chunks[n]));
+              n += 1;
+              resolve();
+            }, gapMs);
+          }),
+      });
+      return Promise.resolve(new Response(body, { status: 200 }));
+    };
+  }
+  const page = JSON.stringify({ records: [], next: 7, more: false, db_id: 'd' });
+  const parts = page.match(/.{1,8}/g)!;
+
+  test('a body that trickles past 8 s resolves', async () => {
+    vi.useFakeTimers();
+    const api = createApiClient({ fetch: trickling(parts, 3_000) });
+    let reply: unknown;
+    void api.changes(0).then((r) => (reply = r));
+    for (let n = 0; n <= parts.length + 2; n++) await vi.advanceTimersByTimeAsync(3_000);
+    expect(parts.length * 3_000).toBeGreaterThan(REPLY_TIMEOUT_MS);
+    expect(reply).toEqual(JSON.parse(page));
+  });
+
+  test(`a body that stops for ${BODY_STALL_MS / 1000} s is offline`, async () => {
+    vi.useFakeTimers();
+    const api = createApiClient({ fetch: trickling(parts, 1_000, 2) });
+    const reply = rejection(api.changes(0));
+    await vi.advanceTimersByTimeAsync(2_000 + BODY_STALL_MS);
+    expect(await reply).toMatchObject({ status: 0, code: 'offline' });
+  });
 });
