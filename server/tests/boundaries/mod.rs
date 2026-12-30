@@ -34,6 +34,7 @@ pub const ALLOWED: &[(&str, &[&str])] = &[
             "streams",
             "mcp_access",
             "training",
+            "live_session",
         ],
     ),
     ("mcp", &["mcp_access", "training", "stats"]),
@@ -41,6 +42,8 @@ pub const ALLOWED: &[(&str, &[&str])] = &[
     ("training", &["records", "stats", "db"]),
     // `db` beside `records`: the stats entry points answer `StoreError` (plan 1 Task 8).
     ("stats", &["records", "db"]),
+    // A projection: reads `records`' entry points; `db` for `StoreError`.
+    ("live_session", &["records", "db"]),
     // `sounds`: a SEND TEST checks the sound's name with `sounds::sound_name`.
     ("home_assistant", &["records", "accounts", "db", "sounds"]),
     ("devices", &["accounts", "streams", "db"]),

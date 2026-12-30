@@ -27,3 +27,11 @@ impl Credential for TestWho {
         "test:1".into()
     }
 }
+
+/// As if the server had opened a restored copy: the database id is made anew at its next read.
+pub fn forget_db_id(store: &super::Store) {
+    store
+        .lock()
+        .execute("DELETE FROM meta WHERE key = 'db_id'", [])
+        .expect("db_id forgotten");
+}

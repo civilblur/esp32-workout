@@ -57,6 +57,7 @@ SQL, `seams.rs` helpers for the integration tests only):
 | `training` | nothing (writes through `records.edit`) | Views for the MCP tools: `exercises`, `routines`, `sessions`, `session`, `settings`; commands: **`log_set`**, **`correct_set`**, **`set_hidden`**, **`save_exercise`**, **`save_routine`**, **`save_rotation`**; the retry-safe created ids (`model::created_id`, `RETRY_WINDOW_MS`), the running session, `DAY_SLACK` (Q5) |
 | `mcp_access` | `mcp_tokens` | **`create`** (a web session, under the lock; ≤ 20 live, no name twice), `list`, **`revoke`**, `authenticate` → `McpAuth` (the exact token: its id and hash; its account's password stamp, so a password change or a removed account ends it) |
 | `stats` | nothing | `training_days`, `muscle_groups`, `exercise_list`, `exercise_series` (four kinds through one `records.all_of_kinds`, computed after the lock) |
+| `live_session` | nothing (memory: an incremental index over `records.changes`) | `subscribe` (the decided live session state, rules L1–L7, GLOSSARY "Live session state"; published on every change number, at a session's end, never before the first load), `refresh`, `start`; a projection: reads only `records`' entry points, writes nothing |
 | `accounts` | `accounts`, `web_sessions`, the login limiter, the setup token | `needs_setup`, **`setup`**, **`login`**, **`logout`**, `authenticate` → `WebSession`, `list`, **`create`**, **`change_password`**, **`remove`**; argon2 off the lock |
 | `devices` | `devices`, the pairing code (memory) | **`issue_code`**, **`pair`**, `authenticate` → `DeviceAuth`, `name`, `list`, **`revoke`** |
 | `pictures` | `pictures` | **`upload`**, `read` |
@@ -69,6 +70,7 @@ Who may use whom (arrows point down; checked by `server/tests/slice_boundaries.r
 ```
 adapters:  api ──► every slice              mcp ──► mcp_access, training, stats
 slices:    stats ──► records, db            home_assistant ──► records, accounts, sounds, db
+           live_session ──► records, db
            training ──► records, stats, db  mcp_access ──► accounts, db
            devices ──► accounts, streams, db accounts ──► streams, db
            records ──► db   pictures ──► db   streams ──► db   sounds ──► (none)   db ──► (none)
