@@ -29,7 +29,7 @@ Design: `docs/superpowers/specs/2026-12-29-server-slices-and-mcp-design.md` ("MC
 | Views and commands | `server/src/slices/training/` (no tables; writes through `records.edit`) |
 | The tokens | `server/src/slices/mcp_access/` (owner of `mcp_tokens`), routes `server/src/api/mcp_tokens.rs` |
 | Content rules | `server/src/slices/records/model.rs` `check_content` |
-| Settings card | `server/web/src/app/pages/settings/McpTokensSection.tsx` |
+| Settings card | `server/web/src/app/pages/settings/McpTokensSection.tsx`, `McpTokenLayer.tsx` |
 
 ## Owner questions (defaults built; each in one place)
 
@@ -44,4 +44,12 @@ Design: `docs/superpowers/specs/2026-12-29-server-slices-and-mcp-design.md` ("MC
 
 ## Checked with
 
-(Filled in after the real-client check, plan 2 Task 13.)
+- **Claude Code 2.1.357, 2026-12-29** (plan 2 Task 13): a test server on `127.0.0.1:18795` with an empty data folder,
+  one account and one token; a one-off `claude -p --strict-mcp-config --mcp-config <file> --allowedTools
+  "mcp__workout-test__list_exercises,mcp__workout-test__log_set" -- "<prompt>"` (in 2.1.357 the prompt goes after
+  `--` when `--allowedTools` comes before it), so no configuration of the owner's was written. It used the **modern
+  era** (the server logged `server/discover`, `tools/list`, `list_exercises`, `log_set`, each `ok`), listed the 15
+  exercises and logged one set (Bench press, 20 kg × 8, a new session dated that day, both seen in `GET
+  /api/v1/changes`). With the token removed the same run got 401 and loaded no tools; nothing was written, and no
+  OAuth or HTML error came up.
+- The end-to-end walk `server/web/e2e/mcp.spec.ts` checks a token made in Settings against both eras and its removal.
