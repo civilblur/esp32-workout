@@ -1,7 +1,17 @@
 # Data safety before production: a change log, a restore tool, and security state that survives a restore
 
-Status: design, awaiting the independent expert review (owner's rule for architecture changes). Plan:
-`docs/superpowers/plans/2026-12-30-data-safety.md`. Nothing is built yet.
+Status: design revised after the expert review (`.superpowers/reviews/2026-12-30-data-safety-review.md`, verdict
+"build after fixes"; every finding is answered in "Review findings" at the end). Nothing is built yet. Two plans:
+
+- **Plan 1** (`docs/superpowers/plans/2026-12-30-data-safety.md`), enough for production: the server lock, the change
+  log, every owner through it, the boundary rules, the first copy of a day kept, `--restore` in its default and
+  `--no-replay` modes with the safety copy and the swap, `--list-backups` and removing a safety copy, `restore.sh`, the
+  README, drill runs A (plain binary) and D (Docker).
+- **Plan 2** (`docs/superpowers/plans/2026-12-30-data-safety-2.md`, outline only), "undo wrong data": `--until` (or
+  `--undo-token`, owner question Q7), reassert, dropped ranges, undoing a restore, `--list-changes`; built on a log that
+  has already run in production, with its own drill runs B and C.
+
+Each section below says **[plan 1]** or **[plan 2]** where it is not all plan 1.
 
 ## Intent
 
@@ -15,68 +25,69 @@ wrong data being added to the database" (`docs/OWNER-NOTES.md`, 2026-12-30). The
   hides, exercise, routine, settings and `ha_settings` edits, uploaded pictures.
 - **Security state goes back**: a removed account logs in again with its old password, a revoked MCP token works
   again, a new MCP token or account is gone.
-- The board and the web disagree afterwards: the board keeps pulled versions the server no longer has, and nothing
-  ever sends them back.
-- The README's restore steps have 7 errors (findings 1, 3, 4, 5, 6, 7, 11) and leave room for 4 more mistakes
-  (findings 8, 9, 10, and "the restore overwrites today's backup").
+- The board and the web disagree afterwards: the board keeps pulled versions the server no longer has.
+- The README's restore steps have 7 errors (findings 1, 3, 4, 5, 6, 7, 11) and leave room for more mistakes (findings
+  8, 9, 10).
 
 The owner's constraints (2026-12-30): backups and the new log may stay on the same disk (the owner copies that content
-to a remote place already); a local tool is enough; plain HTTP is the normal case (not relevant here: nothing in this
-design touches the browser).
+to a remote place already); a local tool is enough; plain HTTP is the normal case (nothing here touches the browser).
 
 ## Decisions
 
-| # | Decision | One line why |
-| --- | --- | --- |
-| D1 | **A server change log**: every change the owners commit is also appended, before the commit, to `<data>/changes/<log id>/<YYYY-MM-DD>.jsonl`; a restore replays the entries newer than the copy through the owners | The only option that brings back every web, MCP and board write, every picture and the security state, with no client online |
-| D2 | Rejected: WAL archiving (point-in-time by shipping SQLite's WAL frames) | Page-level: replays only onto the exact file it was cut from, carries a damaged page along, needs the server to control checkpoints, and cannot keep the board's records while dropping a bad MCP edit |
-| D3 | Security changes are replayed like the data (accounts made and removed, passwords changed, devices paired and revoked, MCP tokens made and revoked); every web login ends on a restore | Replay keeps revoked things revoked and changed passwords changed; logins are bookkeeping (not logged), so ending them all closes the "a logout is undone" gap at the cost of one login |
-| D4 | `workoutd --restore <copy>` does the whole restore inside the binary (lock, safety copy, checks, replay, atomic swap); `server/tools/restore.sh` only lists, asks, stops, runs it, starts and waits for health | One tested code path for Docker and the plain binary; no shell `cp`/`rm` in `sh -c`, no host `sqlite3`, files made by the server's own user |
-| D5 | A server lock (`<data>/workoutd.lock`) held by the serving process; `--restore` and `--downgrade-to` refuse while it is held | Finding 9: a downgrade or a restore under a running server |
-| D6 | The first copy of a day stays; later changes that day are in the change log | Findings 4 and 10: a restart (or a start after a restore) after a bad change no longer replaces that day's good copy |
-| D7 | Database version 4 adds `change_log_state` (the log's id and the number of the last committed entry), written in the same transaction as each logged change | Makes "which entries are committed" exact (write-ahead, then commit), gives every backup its place in the log for free, and fences out an older server that would write without logging |
+| # | Decision | Plan | One line why |
+| --- | --- | --- | --- |
+| D1 | **A server change log**: every change the owners commit is also appended, before the commit, to `<data>/changes/<log id>/<YYYY-MM-DD>.jsonl`; a restore replays the entries newer than the copy through the owners | 1 | The only option that brings back every web, MCP and board write, every picture and the security state, with no client online |
+| D2 | Rejected: WAL archiving | — | Page-level: replays only onto the exact file it was cut from, carries a damaged page along, needs the server to control checkpoints, cannot keep the board's records while dropping a bad MCP edit |
+| D3 | Security changes are replayed like the data; every web login ends on a restore | 1 | Revoked things stay revoked, changed passwords stay changed; logins are bookkeeping, so ending them all closes "a logout is undone" for one login |
+| D4 | `workoutd --restore <copy>` does the whole restore inside the binary; `server/tools/restore.sh` lists, asks, stops, runs it, starts and waits for health | 1 | One tested path for Docker and the plain binary; no shell `cp`/`rm`, no host `sqlite3`, files made by the server's own user |
+| D5 | A server lock (`<data>/workoutd.lock`); `--restore` and `--downgrade-to` refuse while it is held | 1 | Drill finding 9 |
+| D6 | The first copy of a day stays; later changes that day are in the change log | 1 | Drill findings 4 and 10 |
+| D7 | Database version 4 adds `change_log_state` (log id, last committed entry, server writer), written in the same transaction as each logged change | 1 | Makes "which entries are committed" exact, gives every copy its place in the log, fences out a server that would write without logging |
+| D8 | **The design depends on `PRAGMA synchronous = FULL`** (set in `Store::init` today) and on one connection under one mutex; a test pins the pragma | 1 | Only then does "an entry above the database's `n`" mean "never committed" after a power cut, and `n` order equal commit order |
+| D9 | Writes are refused at runtime outside the log's helpers: the connection is `query_only` except inside them, and bookkeeping runs under an SQLite authorizer limited to the bookkeeping columns | 1 | Text rules alone cannot force every write through the log (review Important 2) |
+| D10 | `--until`, reassert, dropped ranges, undoing a restore, `--list-changes` | 2 | Only "undo wrong data" needs them; the drill's losses and an accidental wipe are closed without them (review Important 5) |
 
 ## The options weighed (D1, D2)
 
 | Option | Covers | Against it |
 | --- | --- | --- |
-| **A. Server change log** (chosen) | every web, MCP and board record version, every new picture, accounts, devices, MCP tokens, board HA options; also with the board off or lost; the board's pulled copies equal the replayed versions, so the two agree again | one more file per day in the volume; every owner's write path passes through one helper; disk about the size of the changes since the oldest kept backup (pictures included) |
+| **A. Server change log** (chosen) | every web, MCP and board record version, every new picture, accounts, devices, MCP tokens, board HA options; also with the board off or lost; the board's pulled copies equal the replayed versions | one more file per day in the volume; every owner's write path passes through one helper; disk about the size of the changes since the oldest kept backup (pictures included) |
 | B. The board pushes its pulled records after "another database" | most web/MCP records, if the board pulled them | firmware, protocol and server change; no pictures, accounts or tokens; nothing written while the board was off |
 | C. The web replica pushes back what the new database lacks | what one open browser had cached | several tabs and phones with stale caches; the cache empties on the first pull |
 | D. Hourly backups | shrinks the window to an hour | does not close it; security state still goes back |
-| E. WAL archiving (D2) | everything, to any point in time | see D2; also a new kind of file the owner cannot read, and the replay bypasses the owners |
-| F. SQLite's session extension (changesets) | every row change | a new rusqlite feature (vendor and offline build change); applies rows directly, bypassing the owners (against the slice rule) |
+| E. WAL archiving (D2) | everything, to any point in time | see D2; a new kind of file the owner cannot read; the replay bypasses the owners |
+| F. SQLite's session extension | every row change | a new rusqlite feature that applies rows directly, bypassing the owners |
 
 ## Goals
 
-- G1. After a restore of any kept daily copy, with the change log intact, the server holds what it held just before
-  the restore: every record version (kind, hidden, data, writer, `changed_at_ms`), every picture, the accounts with
-  their passwords, the devices, the MCP tokens and the board's HA options. Web logins are the one exception (all end).
+- G1. After a restore of any covered copy in the default mode, the server holds what it held just before the restore:
+  every record version (kind, hidden, data, writer, `changed_at_ms`), every picture, the accounts with their passwords,
+  the devices, the MCP tokens and the board's HA options. Web logins are the one exception (all end).
 - G2. A restore never deletes anything: the live database becomes a safety copy inside the volume; a live database
   that cannot be read is kept as its raw files.
-- G3. "Never lose a logged set" (REQUIREMENTS P1, Y3) holds through a restore, also a partial one (`--until`): a set
-  that is not replayed comes back hidden, never gone.
-- G4. One owner writes the change log, through one entry point; every committed change of an owner is in it or the
-  write fails; the compiler, the boundary test and a runtime guard enforce it (section "Enforcement").
-- G5. The restore is one command in Docker and with the plain binary, refuses under a running server, and needs
-  nothing on the host but Docker (or the binary) and a shell.
+- G3. "Never lose a logged set" (REQUIREMENTS P1, Y3) holds through a restore: no swap happens while an entry failed
+  to replay (unless the owner says `--accept-partial`); plan 2's partial modes bring a dropped set back hidden.
+- G4. One owner writes the change log, through one entry point; a committed change of an owner is in the log or the
+  write fails; enforced at runtime (D9), by the compiler and by the boundary test ("Enforcement").
+- G5. One command in Docker and with the plain binary; refuses under a running server; needs nothing on the host but
+  Docker (or the binary) and a shell.
 - G6. The README's restore section matches what the tool does; the drill's 7 README errors are fixed.
 
 ## Non-goals
 
 - No remote copy (the owner does that). No change to the API, the board, the web app or the firmware.
-- No undo of a single record ("show me last week's version of this exercise"); `--until` works on time only.
-- No replay across change logs (after a downgrade or a lost log a new log starts; older copies restore as they were).
-- Home Assistant's session file (`home-assistant.json`) stays outside the database, its backups and the log, as today.
+- No undo of a single record. No replay across change logs: after a downgrade, a lost log or a partial restore a new
+  log starts, and older copies restore as they were.
+- Home Assistant's session file (`home-assistant.json`) stays outside the database, its backups and the log.
 
-## The change log
+## The change log [plan 1]
 
 ### Files
 
 ```
-<data>/changes/                      0700, owned by the db slice
-<data>/changes/<log id>/             one folder per log (32 hex, random, made when the log starts)
-<data>/changes/<log id>/2026-12-30.jsonl   0600, the entries appended on that UTC day
+<data>/changes/                            0700, owned by the db slice
+<data>/changes/<log id>/                   one folder per log (32 hex, random, made when the log starts)
+<data>/changes/<log id>/2026-12-30.jsonl   0600, entries appended while that file is the current day file
 ```
 
 Each line is one entry, JSON, ended by `\n`:
@@ -85,180 +96,197 @@ Each line is one entry, JSON, ended by `\n`:
 {"n": 1042, "at_ms": 1798106400000, "by": "mcp:3", "owner": "records", "kind": "versions", "body": {…}}
 ```
 
-- `n`: 1, 2, 3 … within a log, no gaps; given under the store lock, so the order of `n` is the order of commits.
-- `at_ms`: the server's clock when appended. `by`: the credential's `id_scope()` (`web:<account id>`, `mcp:<token id>`,
-  `device:<id>`), or `seed`, `restore`, `setup`, `pairing`. Only for reading the log (`--list-changes`); replay ignores it.
+- `n`: 1, 2, 3 … within a log, given under the store lock, **never used twice** (a failed write's number stays used:
+  its line is voided, below). The order of `n` is the order of commits.
+- `at_ms` = `max(the last entry's at_ms, now)`, and the day file is `max(the last file's day, the UTC day of now)`: a
+  clock stepped back at boot (a host without a clock chip) never writes into an older, maybe pruned, file.
+- `by`: the credential's `id_scope()` (`web:<account id>`, `mcp:<token id>`, `device-writer:<writer>`), or `seed`,
+  `restore`, `setup`, `pairing`. For reading the log only; replay ignores it (plan 2's undo uses it).
 - `owner` and `kind` say which owner replays it; `body` is that owner's own JSON, which `db` never reads.
 
 | owner | kind | body | Replayed as |
 | --- | --- | --- | --- |
-| `records` | `versions` | `{"records": [Record…]}`: every version the write stored (the ones that won), whole: id, kind, `changed_at_ms`, approx, writer, seq, hidden, data | `store::apply_records` (the conflict rule; no credential, no content rules, as a push) |
-| `pictures` | `added` | `{"id", "bytes": <base64>, "created_at_ms"}` (only a new picture) | insert unless stored; no size limit (it fit when made); the id must equal the bytes' id |
+| `records` | `versions` | `{"records": [Record…]}`: every version the write stored (the ones that won), whole: id, kind, `changed_at_ms`, approx, writer, seq, hidden, data | `apply_records` (the conflict rule; no credential, no content rules, as a push) |
+| `pictures` | `added` | `{"id", "bytes": <base64>, "created_at_ms"}` (only a new picture) | insert unless stored; no size limit; the id must equal the bytes' id |
 | `accounts` | `created` | `{"id", "username", "password_hash", "created_at_ms"}` | insert with that id |
 | `accounts` | `password` | `{"id", "password_hash"}` | set the hash |
-| `accounts` | `removed` | `{"id", "username"}` | delete (its web sessions and MCP tokens go by cascade, as live) |
+| `accounts` | `removed` | `{"id", "username"}` | delete (web sessions and MCP tokens go by cascade, as live) |
 | `devices` | `paired` | `{"id", "name", "token_hash", "created_at_ms"}` | insert with that id |
 | `devices` | `revoked` | `{"id", "at_ms"}` | revoke (keeps an earlier time) |
 | `mcp_access` | `created` | `{"id", "name", "account_id", "account_stamp", "token_hash", "created_at_ms"}` | insert with that id (`sqlite_sequence` follows) |
 | `mcp_access` | `revoked` | `{"id", "at_ms"}` | revoke |
 | `home_assistant` | `options` | `{"body": <the options object>}` (only when the body changed) | store the body |
+| `log` | `started` | `{"server_writer", "covers_copy": <file name> or null, "reason"}`: always entry 1 of a log | nothing; gives the restore the server writer, and makes `covers_copy` covered from 0 |
 | `log` | `void` | `{"from": n, "to": n}` | nothing: entries `from..=to` never committed |
-| `log` | `restored` | `{"copy", "copy_n", "until_ms" or null, "dropped": [[a, b]…], "db_id"}` | nothing itself; its `dropped` ranges stay dropped in every later replay |
+| `log` | `restored` | `{"copy", "copy_n", "mode", "db_id"}` (plan 2 adds `"dropped": [[a, b]…]`, `"until_ms"`) | nothing |
 
 Password and token **hashes** are in the log, as they are in the database and its backups; never a password or a
-token. The log is the same kind of secret as the database: 0700/0600, inside the volume, copied with it.
+token. The log is the same kind of secret as the database: 0700/0600, inside the volume. A remote copy needs
+`changes/` beside `backup/`: a copy without its log is "not covered" (README).
 
 ### Writing: write-ahead, then commit
 
-All changes that matter go through one helper of the db slice, `Locked::write`:
+All changes that matter go through one helper of the db slice, `Locked::write(now_ms, closure)`:
 
-1. begin a transaction; run the owner's closure, which does its SQL and returns `(T, Vec<Change>)`;
-2. if the closure changed rows (`Connection::total_changes()` moved) and returned no change: roll back and fail with
-   `StoreError::Internal("unlogged write")` (the runtime guard, G4);
-3. if there are changes and the store has a log: give each the next `n`, append the lines, `fsync` the file (and its
-   folder when the file is new); on any error roll back and fail (`StoreError::Io`), so the database never gets ahead
-   of the log;
-4. set `change_log_state.n` to the last `n` in the same transaction; commit;
-5. a failed commit appends `log/void` for those entries (best effort; the start check below covers a crash).
+1. If a `void` is pending (step 6), append it first; if that fails, the write fails (fail closed).
+2. Begin a transaction with `query_only` off for its scope; run the owner's closure, which does its SQL and returns
+   `(T, Vec<Change>)`.
+3. If the closure changed rows (`Connection::total_changes()` moved) and returned no change: roll back and fail with
+   `StoreError::Internal("unlogged write")`.
+4. If there are changes and the store has a log: give each the next `n`, append the lines, `fsync` the file (and its
+   folder when the file is new). On any error: roll back, mark those numbers used, set the pending `void` for them, and
+   fail (`StoreError::Io`). The database never gets ahead of the log.
+5. Set `change_log_state.n` to the last `n` in the same transaction; commit; `query_only` back on.
+6. A failed commit sets the pending `void` for those entries and tries to append it at once; if that fails it stays
+   pending, and **every logged write fails until it is written** (step 1). A write that cannot be logged is refused
+   anyway, so this adds no new risk, and no later commit can hide an uncommitted entry behind a higher `n`.
 
 The log lives inside the store's mutex beside the connection, so an append is under the store lock by construction: no
 second lock, no change to the lock order. A refused write (stale, invalid, a repeat that stores nothing) has no change
-and appends nothing. Bookkeeping writes (web sessions, `devices.last_seen_ms`, `mcp_tokens.last_used_ms`,
-`ha_options.updated_at_ms`) go through `Locked::bookkeeping`, which logs nothing; they are exactly the backup digest's
-bookkeeping lists (`BOOKKEEPING_TABLES`, `BOOKKEEPING_COLUMNS`), plus the new `change_log_state`.
+and appends nothing.
 
-A failed log write fails the request with 500 `internal` (as any store error today): the board keeps the batch in its
-journal and sends it again, the web outbox keeps the write and tries again. Nothing is lost; the server says
-`change log: <error>; write refused` in its log.
+**Bookkeeping** (web sessions, `devices.last_seen_ms`, `mcp_tokens.last_used_ms`, `ha_options.updated_at_ms`, and
+`change_log_state` itself) goes through `Locked::bookkeeping(closure)`: `query_only` off and an SQLite authorizer
+(rusqlite's `hooks` feature, a feature of the crate already vendored, no new dependency) that allows `INSERT`,
+`UPDATE` and `DELETE` only on `BOOKKEEPING_TABLES` and `UPDATE` only of a column in `BOOKKEEPING_COLUMNS`; anything
+else is `SQLITE_AUTH`. These are exactly the backup digest's lists, so "not logged" and "not counted" stay one list.
+
+`db_id` and `server_writer` are made when a database is opened (`Store::init`, and the restore build), never lazily:
+`db_id_in` and `server_writer_in` only read. Otherwise the first write on a fresh or restored database would change a
+`meta` row, and a repeated push that stores nothing would fail as an "unlogged write".
+
+A failed log write fails the request with 500 `internal`: the board keeps the batch in its journal and sends it again,
+the web outbox keeps the write and tries again. The server says `change log: <error>; write refused`.
 
 The seed (`apply_seed`) is logged like any write (it stores nothing on most starts).
 
 ### Starting: which log, and which entries are void
 
-`Store::open_for_server(path, backup_dir, changes_dir, day)` opens the log after the migrations:
+`Store::open_for_server(path, backup_dir, changes_dir, day)` opens the log after the migrations and the `db_id` and
+writer rows:
 
 | Database's `change_log_state` | Log folder | What happens |
 | --- | --- | --- |
-| no row (a new database, or one that came back from `--downgrade-to 3`) | any | a new log: new id, `n` 0, the row written |
-| `(id, n)` | `<id>/` with last entry `n` | go on |
-| `(id, n)` | last entry `m > n` | append `log/void {from: n+1, to: m}`: those were written ahead and never committed |
-| `(id, n)` | last entry `m < n`, or no folder | a new log, and a line in the server log: `change log <id> ends at <m> but the database is at <n>: a new change log starts; older copies restore as they were` |
+| no row (a new database, the first start on version 4, or after `--downgrade-to 3`) | any | a new log: new id, entry 1 `log/started {server_writer, covers_copy}`; `covers_copy` is the `workout-pre-v4-<day>.db` this start just made, else null |
+| `(id, n)` | `<id>/` ends at `n` | go on |
+| `(id, n)` | ends at `m > n` | append `log/void {from: n+1, to: m}`: written ahead, never committed |
+| `(id, n)` | ends at `m < n`, or no folder | a new log (`reason: "log behind the database"`), and a server line: `change log <id> ends at <m> but the database is at <n>: a new change log starts; older copies restore as they were` |
 
-A torn tail (bytes after the last `\n`, from a power cut) is cut first, as the board's journal does (GLOSSARY "Torn
-tail"); it was never committed (write-ahead, then commit).
+A torn tail (bytes after the last `\n`) is cut first, as the board's journal does (GLOSSARY "Torn tail"); it was
+never committed. Only the start check cuts it.
+
+### Reading
+
+`LogReader` reads a log read-only, also while the server appends: it skips a partial last line without cutting it,
+sorts every entry by `n`, and refuses a duplicate `n` or a gap no `void` explains ("change log <id> is damaged at
+<n>"). Entries in `void` ranges are left out of what it gives.
 
 ### Every copy knows its place
 
-`change_log_state` is a table, so `VACUUM INTO` carries it into every copy: the daily backups, the copy before a
-migration and the safety copy. A copy with `(id, n)` is **covered** when the current log is `id` and holds every entry
-after `n` (no gap). The backup digest leaves the table out (it moves with every logged change, which also changes what
-the digest counts).
+`change_log_state` is a table, so `VACUUM INTO` carries it into every copy: daily backups, the copy before a migration,
+the safety copy. A copy's **place** is its `(log id, n)`; a copy made just before the first version-4 start has no
+row, but is the state at `n = 0` of the log whose `started` entry names it in `covers_copy`. A copy is **covered** when
+its log is the current one and the reader gives every entry after its place (no gap). The backup digest leaves the
+table out (bookkeeping).
 
 ### Keeping and pruning
 
 At each daily backup, after `prune`: a day file of the current log is removed when every entry in it is at or below
 the smallest `n` among the kept daily backups of that log; folders of other logs are removed when no kept daily backup
 names them. Today's file always stays. When no kept daily backup has a place in the log (the first days after the
-upgrade), 8 days of files are kept. The safety copies and the copies before a migration are not counted: after a week
-they may be "not covered" and restore as they were (`--list-backups` says so).
+upgrade), 8 days of files are kept. Safety copies and copies before a migration are not counted: after a week they may
+be "not covered" (`--list-backups` says so).
 
 ### Database version 4
 
 `migrations/0004_change_log.sql`: `CREATE TABLE change_log_state (id INTEGER PRIMARY KEY CHECK (id = 1), log_id TEXT
-NOT NULL, n INTEGER NOT NULL);` Owner: `db`. `0004_change_log.down.sql`: `DROP TABLE change_log_state;`. A version-3
+NOT NULL, n INTEGER NOT NULL);`. Owner: `db`. `0004_change_log.down.sql`: `DROP TABLE change_log_state;`. A version-3
 server refuses a version-4 database ("database is version 4, this server knows up to 3"), so a server that does not log
-cannot write into a logged database unnoticed; the way back is `--downgrade-to 3` (or `2`: the steps run in one
-transaction, 4 → 3 → 2), after which the next logging server starts a new log. The copy before the migration
-(`workout-pre-v4-<day>.db`) is made as today.
+cannot write into a logged database unnoticed. The way back is `--downgrade-to 3` (or `2`: the steps run in one
+transaction, 4 → 3 → 2), **before** the older image is started: an older image alone refuses the database and, under
+compose's `unless-stopped`, restarts again and again (README).
 
 ## Restore
 
-### `workoutd --restore <copy> [--until <time> | --no-replay | --replay-all] `
+### `workoutd --restore <copy> [--no-replay] [--accept-partial]` [plan 1]
 
 `<copy>` is a name in `<data>/backup/`: a day `YYYY-MM-DD` (= `workout-YYYY-MM-DD.db`), `before-restore-<stamp>`,
-`pre-v<N>-<day>`, or the whole file name. A `/` or `..` is refused. Steps, all inside the binary, which runs as the
-server's user (in Docker: `docker compose run --rm --no-deps workoutd --restore …`, uid 10001, umask 077):
+`pre-v<N>-<day>`, or the whole file name. A `/` or `..` is refused. All steps run inside the binary, as the server's
+user (in Docker: `docker compose run --rm --no-deps workoutd --restore …`, uid 10001, umask 077):
 
 1. **Refuse** (exit 1, nothing changed) when: the server lock is held ("the server is running: stop it first"); the
    data folder is not owned by this user ("run as the server's user"); the copy is missing; its `PRAGMA
-   integrity_check` is not `ok` (opened read-only, immutable); its version is above `SCHEMA_VERSION`; or the change log
-   does not cover it and neither `--no-replay` nor `--until` was given ("the change log does not cover <copy>: what was
-   written after it cannot come back; run again with --no-replay to restore it as it was").
-2. **Safety copy** of the live database: `backup/workout-before-restore-<YYYYMMDDTHHMMSSZ>.db`, made as a backup
-   (through a `.tmp`, `VACUUM INTO`, no `db_id`, 0600; it carries its place in the log). Never pruned, never compared
-   by the daily skip; listed by `--list-backups`; removed by hand. When the live database cannot be read, its files
-   (`workout.db`, `-wal`, `-shm`, `-journal`) are copied as they are into `backup/damaged-<stamp>/` instead.
-3. **Build the restored database beside the live one**: copy the chosen copy to `<data>/workout.db.restore`
-   (0600), open it with `Store::open_for_restore` (migrations run; no copy before them: the chosen copy is that; the
-   current log is attached without the start check, which would call the entries after the copy `void`), build the
-   owners on it, and replay (next section). Then set its `change_log_state.n` to the log's last entry, write the
-   reasserted versions, end every web login, append `log/restored`, run `PRAGMA quick_check`, close (checkpoint: no
-   `-wal` left). The live database is opened only for the safety copy, without the log, and closed before this step:
-   one store at a time appends.
-4. **Swap**: close the live database; remove a leftover `workout.db-wal`, `-shm`, `-journal` (already kept by step 2
-   when it was damaged); `rename` `workout.db.restore` over `workout.db` (one folder, so atomic). A failure before the
-   rename removes the `.restore` files and leaves the live database as it was (exit 2). The entries appended in step 3
-   are then ahead of the live database's `n` and become `void` at the next start, as any uncommitted entry.
-5. **Print** the summary: the copy, the safety copy, the new `db_id`, how many entries were replayed per owner and how
-   many dropped, the accounts, devices and MCP tokens now live, and "every web login has ended". Exit 0, or 3 when some
-   entries could not be replayed (each one printed with its `n`, owner and the error; the rest were replayed).
+   integrity_check` is not `ok` (opened read-only, immutable); its version is above `SCHEMA_VERSION`; the log is
+   damaged (reader refusal); or the log does not cover the copy and `--no-replay` was not given ("the change log does
+   not cover <copy>: what was written after it cannot come back; run again with --no-replay to restore it as it was").
+2. **Read the live database's place, then make the safety copy.** The live database is opened without the log; its
+   `change_log_state.n` tells which entries were committed. Entries of the current log above it were never committed
+   (a crash, then a restore with no start in between): the restore appends `log/void` for them before anything else.
+   Then the safety copy `backup/workout-before-restore-<YYYYMMDDTHHMMSSZ>.db`, made as a backup (`.tmp`, `VACUUM INTO`,
+   no `db_id`, 0600, rename, `fsync` of the folder; it carries its place). Never pruned, never compared by the daily
+   skip, listed with its size, removed with `--remove-copy`. When the live database cannot be read, its files
+   (`workout.db`, `-wal`, `-shm`, `-journal`) are copied as they are into `backup/damaged-<stamp>/`, the whole tail of
+   the log is replayed (it favours keeping a set, P1) and the summary says "the live database could not be read: every
+   change after the copy was replayed, also any that may not have been committed".
+3. **Build the restored database beside the live one**: copy the chosen copy to `<data>/workout.db.restore` (0600) and
+   open it with `Store::open_for_restore` (migrations run, no copy before them: the chosen copy is that; `db_id` made;
+   `server_writer` set from the log's `started` entry when the copy has none; `synchronous = OFF`, since it is a
+   scratch file; the current log attached without the start check). Build the owners on it and replay (next section).
+   Then set `change_log_state` to the log's last entry, end every web login, apply the security fallback when
+   uncovered, append `log/restored`, run `PRAGMA quick_check`, checkpoint, close, `fsync` the file once. The live
+   database stays closed during this step: one store at a time appends.
+4. **Stop on any failure** before the swap: an entry that cannot be replayed, `quick_check`, a disk error. Exit 2,
+   nothing changed: the `.restore` files are removed, the entries step 3 appended are voided (pending void as in
+   "Writing"; the next start would void them too), and every failed entry is printed with its `n`, owner and error.
+   `--accept-partial` lets the swap go ahead with the failed entries left out (they stay in the log and the safety
+   copy); the summary lists them.
+5. **Swap**: remove a leftover `workout.db-wal`, `-shm`, `-journal` (already kept by step 2 when damaged); `rename`
+   `workout.db.restore` over `workout.db` (one folder, so atomic); `fsync` the folder.
+6. **Print** the summary: the copy, the safety copy (or the damaged folder), the new `db_id`, entries replayed per
+   owner, the accounts, devices and MCP tokens now live, "every web login has ended: log in again". Exit 0 (or 3 with
+   `--accept-partial` and failed entries).
 
-### Replay
+### Replay [plan 1]
 
-Entries of the current log with `n` above the copy's `n`, in order, without:
+The reader's entries of the current log with `n` above the copy's place, in order, `void` ranges left out (plan 2 also
+leaves out dropped ranges). Each entry goes to its owner's replay entry point (`owner` field), which writes it through
+`Locked::replay(n, closure)`: `query_only` off, the same unlogged-write guard, `change_log_state.n = n`, nothing
+appended (the entry is already in the log). On the build file each commit costs no `fsync` (`synchronous = OFF`), so a
+week of a few thousand entries replays in seconds on an SD card.
 
-- the `void` ranges;
-- the `dropped` ranges of every `restored` entry above the copy's `n` (an earlier restore's choice stays);
-- the dropped entries of this restore (below).
+**Modes in plan 1:**
 
-Each entry goes to its owner's replay entry point (`owner` field), which writes it through `Locked::replay(n, …)`: the
-same transaction rules, `change_log_state.n` set to that `n`, nothing appended (the entry is already in the log).
-
-**Modes** (only server-written record versions can be dropped; device record versions, pictures, accounts, devices,
-MCP tokens and HA options are always replayed):
-
-| Mode | Server-written record versions after the copy | For |
+| Mode | What is replayed | Log afterwards |
 | --- | --- | --- |
-| default (a daily copy, the copy before a migration) | all replayed | a damaged or lost database |
-| `--until <time>` | replayed up to `<time>` (`at_ms` ≤ it), dropped after | wrong data written after a known time (a bad MCP run) |
-| `--no-replay` | all dropped | going back to the copy as it was, for the server's own edits |
-| default for a `before-restore-…` copy | all dropped (as `--no-replay`); `--replay-all` replays them | undoing a restore |
+| default (a covered copy) | every entry | the same log goes on |
+| `--no-replay` | device record versions, pictures, accounts, devices, MCP tokens and HA options when the log covers the copy; nothing when it does not. Record versions written by the server are not replayed | a new log (`started` with `reason: "partial restore"`): older copies then restore only as they were, so no later replay mixes the skipped versions back in |
 
-Why the board's records are never dropped: the board sends every own record again after the restore anyway; dropping
-them would only make the server and the board fight. A wrong board set is corrected on the board, as today.
+A `--no-replay` restore of a covered copy prints "<k> web and MCP changes since the copy were not brought back; the
+board and open browsers may still show some of them" (plan 2's reassert closes that).
 
-**Dropped versions must not come back from a client.** The board and the web hold the dropped versions they pulled,
-and the board keeps a pulled version that beats the one it pulls next (the drill: 17 records only on the board). So
-after the replay, for every record id touched by a dropped entry, the records owner writes one new server version
-(`Records::reassert`), logged like any write:
+**Security without a covering log** (`--no-replay` on an uncovered copy): every MCP token is revoked (each one logged),
+every web login ends, and the summary lists the accounts and devices with "an account removed, a password changed or a
+device revoked since <copy> is back as it was then: check these". Devices are not revoked (pairing the board again is
+work on the device).
 
-- the record is stored: its stored data and hidden flag again, at time `max(now, newest dropped changed_at_ms + 1,
-  stored changed_at_ms + 1)`, so it beats every copy a client holds;
-- the record is not stored (the dropped entry made it): the newest dropped version, **hidden**, at that time. A set
-  logged on the web or by MCP after `<time>` is so kept, hidden everywhere, and SHOW brings it back (G3).
+### Listing and removing [plan 1]
 
-**Security without a covering log** (`--no-replay` on a copy the log does not cover): every MCP token is revoked
-(each one logged), every web login ends, and the summary lists the accounts and devices with "an account removed, a
-password changed or a device revoked since <copy> is back as it was then: check these". Devices are not revoked (the
-owner would have to pair the board again on the device).
+- `workoutd --list-backups`: every copy in `backup/` (daily, before restore, before a migration) and every
+  `damaged-…` folder, newest first: name, made (UTC and local), size, records, sets, pictures, accounts, and the
+  change log ("covered: 37 changes after it" or "not covered: restores as it was"). Reads the copies (immutable) and
+  the log (reader) only, so it also runs while the server runs.
+- `workoutd --remove-copy <name>`: removes one `before-restore-…`, `pre-v…` copy or `damaged-…` folder (never a daily
+  copy: those are pruned), after printing its size. No lock needed: it does not touch the live database.
+- **Local time:** the image has no time zone data and runs in UTC, so `restore.sh` passes the host's current offset
+  (`WORKOUTD_LOCAL_OFFSET=$(date +%z)`) and times print as `2026-12-30 20:15 UTC (21:15 local)`. The offset is today's,
+  so a copy from before a daylight-saving change may be an hour off in the local column; the UTC column is exact.
 
-### Listing
-
-- `workoutd --list-backups`: every file in `backup/` that is a copy (daily, before restore, before a migration), newest
-  first: name, size, records, sets, pictures, accounts, and the change log ("covered: 37 changes after it" or "not
-  covered: restores as it was"). Reads the copies (immutable) and the log only, so it also runs while the server runs.
-- `workoutd --list-changes <copy>`: the entries after that copy, one line each: `n`, UTC time, who (account name, MCP
-  token name, device name), owner and a short summary ("2 sets, 1 session", "exercise Skull crushers", "MCP token
-  removed"). For picking `--until`.
-
-Times on screen and in `--until` are UTC, `YYYY-MM-DDTHH:MM[:SS]Z`, as the backups' names are UTC days.
-
-### `server/tools/restore.sh`
+### `server/tools/restore.sh` [plan 1]
 
 ```
 server/tools/restore.sh                         list the copies
-server/tools/restore.sh --changes <copy>        what came after a copy
-server/tools/restore.sh <copy> [--until <time> | --no-replay | --replay-all] [--yes]
+server/tools/restore.sh <copy> [--no-replay] [--accept-partial] [--yes]
+server/tools/restore.sh --remove <name>         remove a safety copy, a copy before a migration or a damaged folder
   Docker (default): [--compose-file <file>] [--project <name>]   default server/compose.yaml, service workoutd
   Plain binary:     --binary <path> --data <dir> [--url <http://host:port>]
 ```
@@ -267,23 +295,44 @@ Docker: lists (`run --rm --no-deps workoutd --list-backups`), shows the chosen c
 server stops for it. [y/N]` (unless `--yes`), `stop`s the service and checks `ps --status running -q` is empty, runs
 `run --rm --no-deps workoutd --restore …`, then **always** `start`s the service again (the live database is consistent
 after every exit code: restored, or untouched), waits up to 60 s for `exec -T workoutd wget -qO-
-http://127.0.0.1:8787/api/v1/health`, and prints the server's lines since the start (`backup …`). Exit: the restore's
-code, or 4 when health did not come.
+http://127.0.0.1:8787/api/v1/health`, and prints the server's lines since the start. Exit: the restore's code, or 4
+when health did not come.
 
-Plain binary: the script cannot know how the server is run, so it does not stop or start it; the binary refuses while
-the server holds the lock. It runs `WORKOUT_DATA_DIR=<dir> <binary> --list-backups` and `--restore …`, says "start
-workoutd again", and with `--url` waits up to 120 s for `<url>/api/v1/health`.
+Plain binary: the script does not stop or start the server (it cannot know how it runs); the binary refuses while the
+server holds the lock. It runs `WORKOUT_DATA_DIR=<dir> <binary> --list-backups` and `--restore …`, says "start workoutd
+again", and with `--url` waits up to 120 s for `<url>/api/v1/health`.
 
-Nothing is written outside the volume (or `--data`); nothing goes into the repo (finding 5).
+Nothing is written outside the volume (or `--data`); nothing goes into the repo (drill finding 5).
 
-### The server lock
+### Undo wrong data [plan 2]
+
+Outline in plan 2; the design it builds on:
+
+- **`--until <time>`** replays server-written record versions up to `<time>` and drops the later ones; device record
+  versions, pictures and security entries are always replayed (the board resends its records anyway). `<time>` must
+  carry `Z` or an explicit offset (`2026-12-30T21:15+01:00`); a time with neither is refused; the confirmation shows it
+  in UTC and local time. **Owner question Q7**: drop every server-written edit after `<time>`, or only one MCP token's
+  (`--undo-token <name> --since <time>`, recommended: simpler, and it never touches what the owner did by hand).
+- **Reassert**: for every record id a dropped entry touched, one new server version beats every client's copy: the
+  stored data again, or (when not stored) the newest dropped version **hidden**, so a set is never gone (G3). A board
+  edit made offline before the restore and synced after it loses to a reassert of the same id (exercises, settings, a
+  hide; never a logged set, whose new id is in no dropped entry): the README says so and the summary lists the
+  reasserted ids.
+- **Dropped ranges**: the `restored` entry lists the dropped entries; every later replay leaves them out, so a partial
+  restore keeps the same log instead of starting a new one.
+- **Undoing a restore**: restoring a `before-restore-…` copy drops that restore's own entries (`by` `restore`) and the
+  server-written record versions after it, and replays device and security entries.
+- **`--list-changes <copy>`**: the entries after a copy, one line each (n, UTC and local time, who, owner, summary), to
+  pick `<time>`.
+
+### The server lock [plan 1]
 
 `<data>/workoutd.lock` (0600), held with `File::try_lock` (std) by the serving process from before the database opens
-until it exits; the kernel lets it go when the process dies, so a crash leaves no stale lock. `--restore` and
-`--downgrade-to` take it too and refuse when it is held. In Docker both containers share the volume and the VM's kernel,
-so the lock holds across them. A mixed setup (a host binary and a container on one bind mount) is not supported.
+until it exits; the kernel lets it go when the process dies. `--restore` and `--downgrade-to` take it and refuse when
+it is held. In Docker both containers share the volume and the VM's kernel, so the lock holds across them. A mixed
+setup (a host binary and a container on one bind mount) is not supported.
 
-### Daily backups
+### Daily backups [plan 1]
 
 - The first copy of a day stays: when `workout-<today>.db` exists, the backup is skipped with `backup skipped:
   workout-<today>.db is kept; later changes are in the change log`. Otherwise as today: written when the content
@@ -292,29 +341,31 @@ so the lock holds across them. A mixed setup (a host binary and a container on o
   good copy (finding 10).
 - The digest also leaves out `change_log_state`.
 
-## Enforcement (G4)
+## Enforcement (G4) [plan 1]
 
-The slice rule: one owner writes, through one entry point. Here the owner of `<data>/changes/` is `db`
-(`slices/db/change_log.rs`); its entry points are `Locked::write` (append, then commit) and `Locked::replay` (commit
-without append). What makes every committed change pass through them:
+The owner of `<data>/changes/` is `db` (`slices/db/change_log.rs`); its entry points are `Locked::write` (append, then
+commit) and `Locked::replay` (commit without append); `Locked::bookkeeping` is the one unlogged path. What makes every
+committed change pass through them:
 
-1. **Compiler.** `change_log` is a private module of `db`; `Locked::write`, `Locked::replay`, `Locked::bookkeeping`,
-   `Change` and `WriteTx` are `pub(in crate::slices)`. Adapters cannot reach any of it.
-2. **Boundary test, new rules** (`server/tests/slice_boundaries.rs`, each with a passing and a failing fixture):
-   - rule 9: `.transaction(`, `.unchecked_transaction(`, `.savepoint(`, `Transaction::new` and `.commit()` only in
-     `src/slices/db/`: a slice cannot commit around the log;
+1. **Runtime, the real guarantee (D9).** The connection is `PRAGMA query_only = 1` except inside `Locked::write`,
+   `Locked::replay`, `Locked::bookkeeping` and the db slice's own init, migrations and copies: any other write fails
+   with `SQLITE_READONLY`, in every test of every path. Inside `write` and `replay`, the unlogged-write guard; inside
+   `bookkeeping`, the authorizer.
+2. **Compiler.** `change_log` is a private module of `db`; `Locked::{write, replay, bookkeeping}`, `Change`,
+   `WriteTx` and `Bookkeeping` are `pub(in crate::slices)`.
+3. **Boundary test, fast lints** (`server/tests/slice_boundaries.rs`, each with passing and failing fixtures):
+   - rule 9: `.transaction(`, `.unchecked_transaction(`, `.savepoint(`, `Transaction::new`, `.commit()`, `query_only`
+     and `.authorizer(` only in `src/slices/db/`;
    - rule 10: in a slice's `store.rs`, a function whose body holds a write statement (rule 4's `INSERT`, `UPDATE`,
-     `DELETE`, `REPLACE`) takes `&WriteTx` or `&Bookkeeping`; a `&Bookkeeping` function writes only a table in
-     `BOOKKEEPING_TABLES` or a column in `BOOKKEEPING_COLUMNS` (made `pub` in `slices/db/backup.rs` so the test reads
-     the same lists);
-   - rule 11: file writes (`File::create`, `OpenOptions`, `fs::write`, `fs::rename`, `fs::remove_file`, `fs::copy`,
-     `create_dir`, `DirBuilder`, `set_permissions`, `try_lock`) only in `src/slices/db/{backup.rs, change_log.rs,
-     files.rs, lock.rs}` and `src/slices/home_assistant/session_file.rs`;
-   - rule 12: a `replay` or `reassert` entry point is called only from `src/slices/restore/`;
+     `DELETE`, `REPLACE`), **or names a `const`/`static` that holds one**, takes `&WriteTx` or `&Bookkeeping`;
+   - rule 11: file writes only in `src/slices/db/{backup.rs, change_log.rs, files.rs, lock.rs}` and
+     `src/slices/home_assistant/session_file.rs`: `File::create`, `File::options`, `OpenOptions`, `fs::write`,
+     `fs::rename`, `fs::remove_file`, `fs::remove_dir_all`, `fs::copy`, `create_dir`, `DirBuilder`, `set_permissions`,
+     `try_lock`, matched on resolved paths (`use std::fs as f; f::write` counts, as rule 2 resolves aliases), and any
+     `tokio::fs` write;
+   - rule 12: a `replay` entry point is called only from `src/slices/restore/` (plan 2 adds `reassert`);
    - `ALLOWED` gains `restore ──► db, records, pictures, accounts, devices, mcp_access, home_assistant` and
      `api ──► restore` (`src/main.rs` is in the `api` role); `OWNERS` gains `change_log_state ──► db`.
-3. **Runtime guard.** `Locked::write` fails a closure that changed rows and returned no change, in every test of every
-   write that exists today.
 4. **Replay proof.** `server/tests/restore.rs` calls every write entry point once on a server with a log, after a
    backup, then restores that backup and compares the content digest and every table (less bookkeeping) with the
    state before the restore. A write that logs too little or the wrong body fails it.
@@ -323,47 +374,45 @@ without append). What makes every committed change pass through them:
 
 | Slice | Owns | New entry points |
 | --- | --- | --- |
-| `db` | `meta`, `change_log_state`, the database file, the backups, **the change log, the server lock** | `Store::open_for_server(path, backup_dir, changes_dir, day)`; slices only: `Locked::{write, replay, bookkeeping}`, `Change`, `WriteTx`, `Bookkeeping`, `change_log::Reader` (entries after a place, coverage), `files::{safety_copy, build_beside, swap_in}`; `ServerLock::take(data_dir)`; `downgrade` takes the lock and goes several versions down |
-| `records` | as today | `replay(&LoggedChange)`, `reassert(ids, dropped)` |
+| `db` | `meta`, `change_log_state`, the database file, the backups, **the change log, the server lock** | `Store::open_for_server(path, backup_dir, changes_dir, day)`, `Store::open_for_restore`; slices only: `Locked::{write, replay, bookkeeping}`, `Change`, `WriteTx`, `Bookkeeping`, `LogReader`, `files::{resolve_copy, check_copy, live_place, safety_copy, build_beside, swap_in, discard, remove_copy}`; `ServerLock::take`; `downgrade` takes the lock and goes several versions down |
+| `records` | as today | `replay(&LoggedChange)` (plan 2: `reassert`) |
 | `pictures`, `accounts`, `devices`, `mcp_access`, `home_assistant` | as today | each `replay(&LoggedChange)`; `accounts::end_all_logins()` (bookkeeping); `mcp_access::revoke_all()` (logged) |
-| **`restore`** (new, no tables) | nothing | `Restore::list_backups`, `list_changes`, `run(RestoreRequest) -> RestoreReport`; writes only through the owners |
+| **`restore`** (new, no tables) | nothing | `list_backups`, `remove_copy`, `run(RestoreRequest) -> RestoreReport` (plan 2: `list_changes`); writes only through the owners |
 
-`main.rs` gains `--list-backups`, `--list-changes <copy>`, `--restore <copy> [mode]`, takes the server lock before it
-opens the database, and keeps `--downgrade-to <n>` (now behind the lock).
+`main.rs` gains `--list-backups`, `--remove-copy <name>`, `--restore <copy> [--no-replay] [--accept-partial]`, takes the
+server lock before it opens the database, and keeps `--downgrade-to <n>` behind the lock.
 
-## Owner questions (each has a default the plan builds)
+## Owner questions (each has a default the plans build)
 
 | # | Question | Default built |
 | --- | --- | --- |
-| Q1 | Should a restore end every web login, so everyone logs in once more? | Yes: a logout since the copy cannot come back that way; the web keeps unsent writes and sends them after the login |
-| Q2 | A copy the change log does not cover (older than about a week, or after a downgrade): end every MCP token too? Revoke the devices? | MCP tokens: yes (cheap to make again). Devices: no, listed with a warning (pairing the board again is work on the device) |
-| Q3 | With `--until`, what happens to a web or MCP set logged after that time? | It comes back hidden (SHOW restores it); never gone (P1) |
-| Q4 | The first copy of a day stays and later changes that day live in the change log. OK? | Yes |
-| Q5 | `--until` times and the backup list in UTC? | Yes, `YYYY-MM-DDTHH:MMZ`, as the backup names |
-| Q6 | Safety copies (`workout-before-restore-…`) are never pruned: remove by hand? | Yes, as the copies before a migration |
+| Q1 | Should a restore end every web login? | Yes: the web keeps unsent writes and sends them after the login |
+| Q2 | A copy the change log does not cover: end every MCP token too? Revoke the devices? | MCP tokens: yes. Devices: no, listed with a warning |
+| Q3 | (plan 2) A web or MCP set logged after `--until`'s time? | It comes back hidden (SHOW restores it) |
+| Q4 | The first copy of a day stays; later changes that day live in the change log. OK? | Yes |
+| Q5 | Times | Orchestrator ruling: `--until` (plan 2) needs `Z` or an explicit offset, a time with neither is refused; every time shows both UTC and local (plan 1's backup list too) |
+| Q6 | Safety copies | Never pruned; `--remove-copy` / `restore.sh --remove` removes one; sizes shown in the list (orchestrator ruling) |
+| Q7 | (plan 2) `--until` drops every server-written edit after the time, or only one MCP token's (`--undo-token <name> --since <time>`)? | Open, asked before plan 2; recommended `--undo-token` |
 
 ## Risks
 
-- **A write path forgets to log.** The runtime guard catches a closure that writes and returns nothing; the replay
-  proof catches a wrong body; rules 9 and 10 stop a commit or a write statement around the helper.
-- **The log is lost or cut.** Detected at start (the database is ahead of the log): a new log starts and older copies
-  say "not covered". A restore of an uncovered copy needs `--no-replay`, so it never claims to bring back what it cannot.
-- **Disk full.** The log write fails before the commit: the write is refused and retried by the board or the web; the
-  restore's safety copy or build fails before the swap and changes nothing.
-- **fsync cost.** One extra `fsync` per write under the store lock; the server is sized for one home (OWNER-NOTES
-  2026-12-29) and writes are a few per minute.
-- **Restoring a copy made between an earlier restore's copy and that restore** replays later writes onto data that
-  restore dropped; the result is still complete (nothing is lost, the dropped data stays in that copy) but mixed.
-  Rare; `--list-changes` shows the `restored` entries.
-- **Replay of an entry fails** (should not happen: entries were committed once on the same lineage): reported with its
-  `n`, the rest replayed, exit 3; the safety copy undoes the restore.
+- **A write path forgets to log.** `query_only` refuses any write outside the helpers; the guard catches a closure
+  that writes and returns nothing; the authorizer keeps bookkeeping to its columns; the replay proof catches a wrong
+  body.
+- **The log is lost, cut or damaged.** Detected at start (a new log) or by the reader (a restore refuses); a restore of
+  an uncovered copy needs `--no-replay`, so it never claims to bring back what it cannot.
+- **Disk full.** The log write fails before the commit: refused, retried by the board or the web; a pending `void`
+  blocks logged writes until it is written. The restore fails before the swap and changes nothing.
+- **`synchronous` changed later.** The design's crash reasoning needs `FULL` (D8); `db::tests::the_store_runs_with_synchronous_full` fails if it changes.
+- **fsync cost.** One extra `fsync` per write under the store lock (10–40 ms on an SD card, a few writes a minute).
+- **Restore during a stepped clock.** `at_ms` and the day file never go back (Files).
 
 ## Drill findings and where each is answered
 
 | Finding | Answer |
 | --- | --- |
 | 1 README gives the wrong reason for the loss | README rewritten: the board keeps and resends its records; with the change log nothing written since the copy is lost |
-| 2 Web/MCP writes lost, the board keeps showing them | D1 replay; `reassert` for `--until` |
+| 2 Web/MCP writes lost, the board keeps showing them | D1 replay (plan 1); reassert for partial modes (plan 2) |
 | 3 Revoked MCP tokens and removed accounts come back | D3 |
 | 4 Restoring an older copy overwrites today's backup | D6 |
 | 5 The safety copy lands in the git checkout | the safety copy is made by the binary inside the volume |
@@ -377,3 +426,24 @@ opens the database, and keeps `--downgrade-to <n>` (now behind the lock).
 The slices spec's line "Restoring a backup stays only for a damaged file (a backup can be a day old, and sets the
 board sent since are gone from its journal)" (`2026-12-29-server-slices-and-mcp-design.md`, "Upgrade and rollback") is
 corrected to point here.
+
+## Review findings (2026-12-30 expert review) and what was done
+
+| # | Finding | Done |
+| --- | --- | --- |
+| I1 | An entry never committed can still be replayed (crash then restore; a hole after a failed `void`; number reuse) | Fixed: the restore reads the live place and voids the entries above it before replaying, or replays the tail and says so when the live database is unreadable ("Restore" step 2); a failed commit leaves a pending `void` that blocks every logged write until written ("Writing" steps 1, 6); a number is never used twice and the reader refuses a duplicate or an unexplained gap ("Files", "Reading"). Plan 1 Tasks 2, 3, 9, 10 |
+| I2 | Text rules can't force every write through the log | Fixed: `query_only` outside the helpers and an authorizer for bookkeeping (D9, "Enforcement" 1); rule 10 also catches a module-level `const`. Plan 1 Tasks 2, 7 |
+| I3 | `db_id` and the server writer made lazily break the guard and the restore | Fixed: both made at open, the accessors only read; the writer is in the log's `started` entry and set on a restored copy that lacks it ("Writing", "Restore" step 3). Plan 1 Tasks 2, 3, 10 |
+| I4 | A partial replay still swaps | Fixed: any failure stops before the swap (exit 2), `--accept-partial` for the owner's explicit choice ("Restore" step 4). Plan 1 Task 10 |
+| I5 | More scope than production needs first | Fixed: two plans; plan 2 (outline) holds `--until`, reassert, dropped ranges, undoing a restore, `--list-changes`; plan 1's `--no-replay` starts a new log instead of keeping dropped ranges (D10, "Replay") |
+| M6 | Day files and clock steps | Fixed: `at_ms` and the day file never go back; the reader sorts by `n` and checks numbers ("Files", "Reading"). Plan 1 Tasks 2, 3 |
+| M7 | fsync the folder after each rename | Fixed: safety copy, swap and a new log folder `fsync` their folder ("Restore" steps 2, 5; "Writing" step 4). Plan 1 Tasks 2, 9 |
+| M8 | Replay speed | Fixed: the build file runs with `synchronous = OFF` and is `fsync`ed once before the swap ("Replay"). A transaction across owners was not taken: each owner takes the lock itself; with no `fsync` per commit the per-entry commits are cheap. Plan 1 Tasks 3, 10 |
+| M9 | Reading a live log | Fixed: the reader skips a partial last line without cutting it; only the start check cuts ("Reading"). Plan 1 Task 3 |
+| M10 | No coverage in the first week | Fixed: `started.covers_copy` names `workout-pre-v4-<day>.db`, covered from 0 ("Starting", "Every copy knows its place"). Plan 1 Task 3 |
+| M11 | Rule 11 can be evaded | Fixed: `File::options`, aliases resolved, `tokio::fs`, with fixtures ("Enforcement" 3). Plan 1 Task 7 |
+| M12 | Undoing a restore under-specified | Moved to plan 2 and specified: drops that restore's own entries (`by` `restore`) ("Undo wrong data") |
+| M13 | Reassert can override an offline board edit | Plan 2: said in the README's `--until` text; the summary lists the reasserted ids ("Undo wrong data") |
+| M14 | Tasks 2 and 8 too big | Fixed: plan 1 splits Task 2 into Tasks 2 (version 4, `write`, guard, append) and 3 (start check, reader, coverage), and Task 8 into Tasks 9 (`db::files`) and 10 (`restore`); findings I1–I4 in plan 1's Review Focus |
+| M15 | Left out: remote copy needs `changes/`; image rollback order; safety copy sizes | Fixed: README items in plan 1 Task 13; sizes and `--remove-copy` in `--list-backups` ("Listing and removing"), plan 1 Tasks 9, 11 |
+| Ruling | The design depends on `synchronous = FULL` | D8; pinned by `db::tests::the_store_runs_with_synchronous_full` (plan 1 Task 2) |
