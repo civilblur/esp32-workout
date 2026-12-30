@@ -230,6 +230,16 @@
 
 ### Changed
 
+- The media bar shows every trigger button that fits at every width (walk F07; owner 2026-12-29: "should also display
+  as icon in the workout bottom row music control"): wide, with labels when all fit so, else every one as its glyph
+  alone (named by its label, and by a hover title); a phone as many glyphs as leave the song 6rem (390 px: one,
+  430 px: two). Only what does not fit goes into ⋯. `layOut` returns `glyphOnly`; a drawn bar still too wide first
+  turns labels into glyphs.
+- A dumbbell exercise's sets read per dumbbell in session detail and its correction editor, as Stats' KG EACH:
+  `17.5 kg each × 12`, `WEIGHT (KG EACH)` (walk F14).
+- The MCP token's copy-by-hand line on a touch screen says `Selected: touch and hold it, then tap Copy.`, not Ctrl+C
+  (walk F15).
+
 - The rest alarm's line reads what happens when a rest runs out in the present: `Sends to … when a rest runs out.`,
   `Plays on … when a rest runs out.` (was `Sent to`, `Played on`; `Sent to …` is now only the test's answer; UX review
   2026-12-30). The board's lines say the same.
@@ -277,6 +287,17 @@
   During the auto-scroll the lifted row stays under the pointer.
 
 ### Fixed
+
+- Stats: the exercise charts end today, as the range line says, so the rest of this week adds no month or year (a
+  4W range of 7–30 Dec 2026 no longer ends in 2027), and a month name that would run past the chart's right edge is
+  left out (390 px: no `202`) (walk F12).
+- FIRST ACCOUNT checks USER NAME and PASSWORD as the server does before sending, so an empty field is said at once,
+  not after the setup token (walk F19).
+- Session detail: the selected set's fade spans its whole row, HIDE included (walk F20).
+- The exercise editor's REST says that each routine keeps its own rest (`For adding it to a routine. Each routine
+  keeps its own rest.`), as the design has it (walk F11).
+- A test reads the board's copy table and checks that SEND TEST, STOP TEST and the rest alarm lines say the board's
+  words (walk F16).
 
 - Home Assistant screens after the visual review (plan 6e): the media bar measures its trigger buttons as drawn
   (hidden), so SHUFFLE PLAYLIST fits beside the song at 1280 px; More music controls closes on any press outside it,

@@ -28,6 +28,19 @@ const fields: Record<string, FieldName> = {
   bad_password: 'password',
 };
 
+/**
+ * The server's own checks of a new account (`slices/accounts/model.rs`, R24), done here first so an empty or wrong
+ * field is said at once, before the setup token is checked (walk F19): the code it would give, or null.
+ */
+export function checkNewAccount(username: string, password: string): 'bad_username' | 'bad_password' | null {
+  const name = [...username.toLowerCase()];
+  const possible =
+    name.length >= 1 && name.length <= 32 && name.every((ch) => /^[a-z0-9_.-]$/.test(ch)) && name.some((ch) => ch !== '.');
+  if (!possible) return 'bad_username';
+  const length = [...password].length;
+  return length >= 6 && length <= 128 ? null : 'bad_password';
+}
+
 export interface LoginPageProps {
   mode: 'login' | 'setup';
   /** Why this form is shown, when that needs saying. */
@@ -63,6 +76,13 @@ export function LoginPage({ mode, notice, onBeforeSubmit, onSignedIn, onAlreadyS
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     if (sending.current) return;
+    const wrong = setup ? checkNewAccount(username, password) : null;
+    if (wrong) {
+      setCode(wrong);
+      // Also when the code is the same as the last one's.
+      (wrong === 'bad_username' ? usernameInput : passwordInput).current?.focus();
+      return;
+    }
     sending.current = true;
     setBusy(true);
     setCode(null);

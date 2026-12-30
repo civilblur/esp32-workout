@@ -142,6 +142,26 @@ test('without a clipboard (plain HTTP) COPY selects the text to copy by hand', a
   expect(window.getSelection()?.toString()).toBe(TOKEN);
 });
 
+test('without a clipboard on a touch screen, the line says how to copy by touch, not Ctrl+C (walk F15)', async () => {
+  const { user } = await open(server([]));
+  Object.defineProperty(navigator, 'clipboard', { value: undefined, configurable: true });
+  const media = window.matchMedia;
+  const coarse = vi.spyOn(window, 'matchMedia').mockImplementation((query: string) =>
+    query === '(pointer: coarse)' ? ({ ...media(query), matches: true } as MediaQueryList) : media(query),
+  );
+  try {
+    await user.click(button(words.newToken));
+    const layer = screen.getByRole('dialog', { name: words.newToken });
+    await user.type(within(layer).getByLabelText(words.name), 'Claude Code');
+    await user.click(within(layer).getByRole('button', { name: words.makeToken }));
+    await user.click(within(layer).getByRole('button', { name: words.copyToken }));
+    expect(within(layer).getByText(words.copyByHandTouch)).toBeInTheDocument();
+    expect(within(layer).queryByText(words.copyByHand)).toBeNull();
+  } finally {
+    coarse.mockRestore();
+  }
+});
+
 test('a refused name says why at the field', async () => {
   const { user } = await open({
     ...server([]),

@@ -284,6 +284,8 @@ export const copy = {
     rest: 'REST',
     restShorter: 'Rest 15 seconds shorter',
     restLonger: 'Rest 15 seconds longer',
+    /** Under REST: a routine row keeps its own rest (design "Rest timer"); this is where a new row starts. */
+    restHelp: 'For adding it to a routine. Each routine keeps its own rest.',
     note: 'NOTE',
     notePlaceholder: 'Your own reminder, e.g. seat at 4',
     steps: 'STEPS',
@@ -477,6 +479,8 @@ export const copy = {
     copied: 'COPIED',
     /** The browser gave no clipboard (plain HTTP on the home network): the text is selected instead. */
     copyByHand: 'Selected: copy it with Ctrl+C or Cmd+C.',
+    /** The same on a touch screen (a coarse pointer), which has no Ctrl+C (walk F15). */
+    copyByHandTouch: 'Selected: touch and hold it, then tap Copy.',
     addToClaude: 'ADD TO CLAUDE CODE',
     copyCommand: 'COPY COMMAND',
     address: 'ADDRESS',
@@ -819,6 +823,9 @@ export const copy = {
     unhideSet: (n: number, name: string) => `Unhide set ${n} of ${name}`,
     /** A set of an exercise the records do not hold. */
     unknownExercise: 'Unknown exercise',
+    /** A dumbbell exercise's set and weight: per dumbbell, as Stats' KG EACH says (walk F14). */
+    setDetailEach: (kg: string, reps: number) => `${kg} kg each × ${reps}`,
+    weightEach: 'WEIGHT (KG EACH)',
   },
   leave: { title: 'Leave without saving?', leave: 'LEAVE' },
   /** In a page's place when the first load of the records failed. */

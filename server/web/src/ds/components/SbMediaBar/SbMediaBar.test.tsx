@@ -106,21 +106,21 @@ test('wide: the triggers with their labels in their order, and volume, no ⋯ wh
   expect(onTriggerClick).toHaveBeenCalledExactlyOnceWith('w');
 });
 
-test('wide: what does not fit beside the song goes into More music controls, the workout music kept first', async () => {
+test('wide: what does not fit beside the song, even as glyphs, goes into More music controls, the workout music kept first', async () => {
   setTestWidth(1280);
-  const many = Array.from({ length: 6 }, (_, i) => ({ key: `t${i}`, label: `Trigger number ${i}` }));
+  const many = Array.from({ length: 14 }, (_, i) => ({ key: `t${i}`, label: `Trigger number ${i}` }));
   const { onTriggerClick } = bar({ triggers: [...many, music] });
   const inBar = within(region())
     .getAllByRole('button')
     .filter((b) => b.dataset.part === 'trigger')
-    .map((b) => b.textContent);
+    .map((b) => b.getAttribute('aria-label'));
   expect(inBar[0]).toBe('Trigger number 0');
   expect(inBar).toContain('Workout music');
-  expect(inBar.length).toBeLessThan(7);
+  expect(inBar.length).toBeLessThan(15);
   await userEvent.click(more()!);
   const menu = screen.getByRole('menu', { name: 'More music controls' });
   const items = within(menu).getAllByRole('menuitem');
-  expect(items.length + inBar.length).toBe(7);
+  expect(items.length + inBar.length).toBe(15);
   // Volume stays in the bar while it is wide.
   expect(within(menu).queryByRole('slider')).toBeNull();
   await userEvent.click(items[0]!);
@@ -146,7 +146,7 @@ test('medium: every trigger button as its glyph, named by its label, in its orde
   expect(onVolume).toHaveBeenCalledExactlyOnceWith(60);
 });
 
-test('phone: the workout music button is its glyph alone, named by its label', () => {
+test('phone: the trigger buttons as their glyphs alone, named by their labels, as many as fit (390 px: one)', () => {
   setTestWidth(390);
   bar();
   const glyph = button('Workout music');
@@ -154,6 +154,23 @@ test('phone: the workout music button is its glyph alone, named by its label', (
   expect(glyph.dataset.part).toBe('trigger');
   expect(within(region()).queryByRole('button', { name: 'Shuffle playlist' })).toBeNull();
   expect(more()).toBeInTheDocument();
+});
+
+test('wide: when the labels do not all fit, every trigger button as its glyph beside the song (owner 2026-12-29)', () => {
+  // Wide, the test's bar 1024 px (its room too): the three labels need more than the room left beside the song.
+  setTestWidth(1024);
+  bar({ triggers: [shuffle, music, { key: 'l', label: 'Lights down' }] });
+  const inBar = within(region())
+    .getAllByRole('button')
+    .filter((b) => b.dataset.part === 'trigger');
+  expect(inBar.map((b) => b.getAttribute('aria-label'))).toEqual(['Shuffle playlist', 'Workout music', 'Lights down']);
+  expect(inBar.map((b) => b.textContent)).toEqual(['', '', '']);
+  expect(inBar.every((b) => b.dataset.glyphOnly === 'true')).toBe(true);
+  // Two bolts look alike: hovering one names it.
+  expect(inBar.map((b) => b.title)).toEqual(['Shuffle playlist', 'Workout music', 'Lights down']);
+  // Volume stays in the bar, and nothing is left for ⋯.
+  expect(screen.getByRole('slider', { name: 'Volume' })).toBeInTheDocument();
+  expect(more()).toBeNull();
 });
 
 test('More music controls closes on ⋯ again, Escape and a press outside', async () => {
@@ -340,14 +357,16 @@ test('More music controls: the arrow keys, Home and End move between its trigger
 describe('what fits beside the song', () => {
   const sample = [shuffle, music];
 
-  test("the mockup's measures: 1280 both triggers and volume, 1024 the workout music one, the other in ⋯", () => {
+  test("the mockup's measures: 1280 both triggers with labels and volume; 1024 both as glyphs and volume", () => {
     // The bar's content box: 1280 − the 220 px side menu − 20 + 32 px insets; 1024 − the 96 px rail − 12 + 24.
     expect([...layOut(sample, true, 1008).shown].map((t) => t.label).sort()).toEqual(['Shuffle playlist', 'Workout music']);
-    expect([...layOut(sample, true, 892).shown].map((t) => t.label)).toEqual(['Workout music']);
+    expect(layOut(sample, true, 1008).glyphOnly).toBe(false);
+    expect([...layOut(sample, true, 892).shown].map((t) => t.label)).toEqual(['Workout music', 'Shuffle playlist']);
+    expect(layOut(sample, true, 892).glyphOnly).toBe(true);
     expect(layOut(sample, true, 892).volumeInBar).toBe(true);
   });
 
-  test('with the drawn widths: a label narrower than its estimate still fits (1280, three triggers)', () => {
+  test('with the drawn widths: a label narrower than its estimate still fits; labels that do not all fit turn into glyphs', () => {
     const lights: SbMediaBarTrigger = { key: 'l', label: 'Lights down' };
     const three = [shuffle, music, lights];
     // As Chromium draws them at 1280: "Shuffle playlist" 217 px, where 16 characters estimate 250.
@@ -356,41 +375,50 @@ describe('what fits beside the song', () => {
       ['Workout music', 197],
       ['Lights down', 181],
     ]);
-    const shown = (widths?: Map<string, number>) => [...layOut(three, true, 1008, widths).shown].map((t) => t.label);
-    expect(shown()).toEqual(['Workout music']);
-    expect(shown(drawn)).toEqual(['Workout music', 'Shuffle playlist']);
+    // 1008 − 140 − 128 − 188 − 32 = 520 beside the song: three labels (213 + 233 + 197 with gaps) need more, so all
+    // three as glyphs.
+    expect(layOut(three, true, 1008, drawn).glyphOnly).toBe(true);
+    expect(layOut(three, true, 1008, drawn).shown.size).toBe(3);
+    // 948: 460 beside the song. The two estimated (217 + 250) need more; drawn (217 + 233) they fit with their labels.
+    const labelled = (widths?: Map<string, number>) => !layOut(sample, true, 948, widths).glyphOnly;
+    expect(labelled()).toBe(false);
+    expect(labelled(drawn)).toBe(true);
     // A label not measured (0: not laid out) is estimated.
-    expect(shown(new Map([['Shuffle playlist', 0]]))).toEqual(['Workout music']);
-    // Dropped ones go from the last fitted.
-    expect([...layOut(three, true, 1008, drawn, 1).shown].map((t) => t.label)).toEqual(['Workout music']);
+    expect(labelled(new Map([['Shuffle playlist', 0], ['Workout music', 197]]))).toBe(false);
+    // Drawn still too wide: the first drop turns the labels into glyphs, the next moves the last fitted into ⋯.
+    expect(layOut(sample, true, 948, drawn, 1).glyphOnly).toBe(true);
+    expect(layOut(sample, true, 948, drawn, 1).shown.size).toBe(2);
+    expect([...layOut(sample, true, 948, drawn, 2).shown].map((t) => t.label)).toEqual(['Workout music']);
   });
 
   test('the bar measures its trigger buttons, drawn hidden, and fits them by those widths', async () => {
-    // The test's resize observer reports this as the bar's room too: the 1280 px desktop's 1008.
-    setTestWidth(1008);
-    const drawn: Record<string, number> = { 'Shuffle playlist': 217, 'Workout music': 197, 'Lights down': 181 };
+    // The test's resize observer reports this as the bar's room too: 948, where only the drawn widths fit both labels.
+    setTestWidth(948);
+    const drawn: Record<string, number> = { 'Shuffle playlist': 217, 'Workout music': 197 };
     const rect = vi.spyOn(HTMLElement.prototype, 'getBoundingClientRect').mockImplementation(function (this: HTMLElement) {
       const width = drawn[this.dataset.label ?? ''] ?? 0;
       return { width, height: 44, top: 0, left: 0, right: width, bottom: 44, x: 0, y: 0, toJSON: () => ({}) };
     });
-    bar({ triggers: [shuffle, music, { key: 'l', label: 'Lights down' }] });
-    await waitFor(() => expect(within(region()).getByRole('button', { name: 'Shuffle playlist' })).toBeInTheDocument());
-    expect(within(region()).queryByRole('button', { name: 'Lights down' })).toBeNull();
+    bar();
+    await waitFor(() => expect(within(region()).getByRole('button', { name: 'Shuffle playlist' })).toHaveTextContent('Shuffle playlist'));
+    expect(more()).toBeNull();
     // The measured copies are hidden from the read-out.
     expect(document.querySelector('[data-part="measure"]')).toHaveAttribute('aria-hidden', 'true');
     rect.mockRestore();
   });
 
-  test('the song keeps room for the widest status line: a trigger that would leave it less goes into ⋯', () => {
+  test('the song keeps room for the widest status line: labels that would leave it less turn into glyphs, then go into ⋯', () => {
     const drawn = new Map([
       ['Shuffle playlist', 217],
       ['Workout music', 197],
     ]);
-    const shown = (songPx: number) =>
-      [...layOut(sample, true, 1008, drawn, 0, songPx).shown].map((t) => t.label).sort();
-    // 8rem: both fit (round 1); "Home Assistant couldn't run it" at 214 px: SHUFFLE PLAYLIST goes into ⋯.
-    expect(shown(0)).toEqual(['Shuffle playlist', 'Workout music']);
-    expect(shown(214)).toEqual(['Workout music']);
+    const at = (songPx: number) => layOut(sample, true, 1008, drawn, 0, songPx);
+    // 8rem: both fit with their labels; "Home Assistant couldn't run it" at 214 px: both as glyphs; 600 px: none.
+    expect(at(0).glyphOnly).toBe(false);
+    expect(at(0).shown.size).toBe(2);
+    expect(at(214).glyphOnly).toBe(true);
+    expect(at(214).shown.size).toBe(2);
+    expect(at(600).shown.size).toBe(0);
   });
 
   test('the bar measures its status lines, drawn hidden on one line, and keeps the song that room', async () => {
@@ -402,23 +430,28 @@ describe('what fits beside the song', () => {
       return { width, height: 44, top: 0, left: 0, right: width, bottom: 44, x: 0, y: 0, toJSON: () => ({}) };
     });
     bar({ statusTexts: ['Done', 'Not run'] });
-    await waitFor(() => expect(more()).toBeInTheDocument());
-    expect(within(region()).queryByRole('button', { name: 'Shuffle playlist' })).toBeNull();
-    expect(within(region()).getByRole('button', { name: 'Workout music' })).toBeInTheDocument();
+    // Both labels no longer fit beside it: both as glyphs.
+    await waitFor(() => expect(within(region()).getByRole('button', { name: 'Shuffle playlist' })).toHaveTextContent(''));
+    expect(within(region()).getByRole('button', { name: 'Workout music' })).toHaveTextContent('');
     // Drawn from an attribute: no second match for the words on the page.
     expect(region()).not.toHaveTextContent('Not run');
     rect.mockRestore();
   });
 
-  test('under 900 px: the trigger buttons as glyphs, as many as fit, volume in ⋯; a phone the workout music one alone', () => {
+  test('under 900 px: the trigger buttons as glyphs, as many as fit, volume in ⋯; a phone with its tighter room', () => {
     // 700 - 140 - 128 - 32 - 44 = 356: five 64 px glyphs; the sample's two both fit, the workout music one first.
     expect([...layOut(sample, false, 700).shown].map((t) => t.label)).toEqual(['Workout music', 'Shuffle playlist']);
     expect(layOut(sample, false, 700).volumeInBar).toBe(false);
     expect(layOut([shuffle], false, 700).shown.size).toBe(1);
     // 400: 56 px, no glyph's room.
     expect(layOut(sample, false, 400).shown.size).toBe(0);
-    expect([...layOut(sample, false, 358, new Map(), 0, 0, true).shown].map((t) => t.label)).toEqual(['Workout music']);
-    expect(layOut([shuffle], false, 358, new Map(), 0, 0, true).shown.size).toBe(0);
+    // The 390 px phone's 378: 378 − 140 − 96 − 4 − 48 − 4 = 86, one 52 px glyph; 430 px: two.
+    const phone = (px: number, triggers = sample) => [...layOut(triggers, false, px, new Map(), 0, 0, true).shown].map((t) => t.label);
+    expect(phone(378)).toEqual(['Workout music']);
+    expect(phone(418)).toEqual(['Workout music', 'Shuffle playlist']);
+    // Not only the workout music one: the first in order when there is none.
+    expect(phone(378, [shuffle])).toEqual(['Shuffle playlist']);
+    expect(layOut(sample, false, 378, new Map(), 0, 0, true).glyphOnly).toBe(true);
   });
 
   test('drawn wider than its room: one more goes into ⋯ until it fits', async () => {

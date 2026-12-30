@@ -30,6 +30,9 @@ const NAME_CODES = ['bad_name', 'name_taken'];
 
 type Copied = 'token' | 'command' | 'address';
 
+/** A touch screen (its main pointer coarse): no keyboard shortcut to copy with. */
+const isTouch = () => typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches;
+
 interface LayerProps {
   onClose: () => void;
   /** A token was made, or refused past the cap: the list behind is out of date. */
@@ -167,7 +170,7 @@ function Made({ token, onDone }: { token: NewMcpToken; onDone: () => void }) {
       {block(what, text, what === 'token' ? 'accent' : 'default', what === 'token' ? 'anywhere' : 'spaces')}
       {byHand === what && (
         <SbText variant="body" aria-live="polite">
-          {words.copyByHand}
+          {isTouch() ? words.copyByHandTouch : words.copyByHand}
         </SbText>
       )}
       <SbBox>

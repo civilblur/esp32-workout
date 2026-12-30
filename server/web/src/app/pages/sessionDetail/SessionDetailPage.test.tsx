@@ -46,11 +46,12 @@ const records = [
   record(SECOND, 'set', setData(2, 55_000, 7)),
 ];
 
-async function open(path = PATH, width = 1280, store = memoryStore()) {
+async function open(path = PATH, width = 1280, store = memoryStore(), extra: PulledRecord[] = []) {
   setTestWidth(width);
   history.replaceState(null, '', path);
   const api = fakeApi({
-    changes: () => Promise.resolve({ records: [...seedRecords, ...records], next: 9999, more: false, db_id: 'd' }),
+    changes: () =>
+      Promise.resolve({ records: [...seedRecords, ...records, ...extra], next: 9999, more: false, db_id: 'd' }),
     // Never answered: what is written stays a pending write.
     writeRecords: () => new Promise(() => {}),
   });
@@ -134,6 +135,30 @@ describe('the session detail page', () => {
     expect(screen.queryByRole('button', { name: correctSecond })).not.toBeInTheDocument();
     expect(screen.queryByText(copy.unsaved)).not.toBeInTheDocument();
     expect(save()).toBeDisabled();
+  });
+
+  it('wide: the selected row is marked across its full width, HIDE included (walk F20)', async () => {
+    const { user } = await open();
+    await user.click(button(correctSecond));
+    const row = button(correctSecond).closest('li')!;
+    expect(row).toHaveAttribute('data-selected', 'true');
+    expect(row.className).toContain('bg-(image:--sb-gradient-accent-fade)');
+    // The fade is the row's, not the set button's alone.
+    expect(button(correctSecond).className).not.toContain('gradient');
+    expect(within(row).getByRole('button', { name: words.hideSet(2, 'Bench press') })).toBeInTheDocument();
+  });
+
+  it("a dumbbell exercise's weight reads per dumbbell, as Stats' KG EACH (walk F14)", async () => {
+    const rows = named('Bent-over rows').id;
+    const dumbbellSet = record('d'.repeat(32), 'set', { ...setData(3, 17_500, 12), exercise_id: rows });
+    const { user } = await open(PATH, 1280, memoryStore(), [dumbbellSet]);
+    const value = words.setDetailEach('17.5', 12);
+    expect(value).toBe('17.5 kg each × 12');
+    await user.click(button(words.correct(3, 'Bent-over rows', value)));
+    expect(screen.getByText(words.loggedAt(value, '07:33'))).toBeInTheDocument();
+    expect(screen.getByRole('spinbutton', { name: words.weightEach })).toBeInTheDocument();
+    // A barbell's stays as it was.
+    expect(button(correctSecond)).toBeInTheDocument();
   });
 
   it('says "Unsaved changes" until SAVE, and leaving asks', async () => {

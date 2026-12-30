@@ -3,12 +3,18 @@ import { useId, useLayoutEffect, useRef } from 'react';
 
 import { SbBox, SbButton, SbCard, SbHeading, SbStepper, SbText } from '../../../ds';
 import { formatKg } from '../../../model/kg';
-import type { LoggedSet } from '../../../model/records';
+import type { Exercise, LoggedSet } from '../../../model/records';
 import { MAX_REPS, MAX_WEIGHT_G, WEIGHT_STEP_G } from '../../../model/session';
 import { copy } from '../../copy';
 import { formatTime } from '../../dates';
 
 const words = copy.session;
+
+/** A set's weight and reps as the list and LOGGED say them: a dumbbell's per dumbbell, as Stats' KG EACH (walk F14). */
+export function setDetail(exercise: Exercise | null | undefined, set: Pick<LoggedSet, 'weightG' | 'reps'>): string {
+  const kg = formatKg(set.weightG);
+  return exercise?.equipment === 'dumbbell' ? copy.sessionDetail.setDetailEach(kg, set.reps) : words.setDetail(kg, set.reps);
+}
 
 export interface SetNumbers {
   weightG: number;
@@ -18,21 +24,24 @@ export interface SetNumbers {
 interface FieldsProps {
   /** The set as logged. */
   set: LoggedSet;
+  /** The set's exercise, for its unit: a dumbbell's weight is per dumbbell. */
+  exercise: Exercise | null | undefined;
   draft: SetNumbers;
   onChange: (draft: SetNumbers) => void;
 }
 
-export function SetFields({ set, draft, onChange }: FieldsProps) {
+export function SetFields({ set, exercise, draft, onChange }: FieldsProps) {
   const weightId = useId();
   const repsId = useId();
+  const weight = exercise?.equipment === 'dumbbell' ? copy.sessionDetail.weightEach : words.weight;
   return (
     <>
       <div className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-sb-xs gap-y-sb-sm">
         <SbText id={weightId} variant="label" tone="description">
-          {words.weight}
+          {weight}
         </SbText>
         <SbStepper
-          label={words.weight}
+          label={weight}
           aria-labelledby={weightId}
           size="xl"
           value={draft.weightG}
@@ -67,7 +76,7 @@ export function SetFields({ set, draft, onChange }: FieldsProps) {
           {copy.sessionDetail.logged}
         </SbText>
         <SbText variant="body" className="tabular-nums">
-          {copy.sessionDetail.loggedAt(words.setDetail(formatKg(set.weightG), set.reps), formatTime(set.loggedAtMs))}
+          {copy.sessionDetail.loggedAt(setDetail(exercise, set), formatTime(set.loggedAtMs))}
         </SbText>
       </SbBox>
     </>

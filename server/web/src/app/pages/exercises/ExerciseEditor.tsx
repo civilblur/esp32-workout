@@ -51,7 +51,7 @@ function Form({ snapshot, draft, record, errors, problem, onChange, onDelete, wi
 
   // The sizes are for the two beside each other: in a column they would be heights.
   const rest = (
-    <Group label={words.rest} className={wide ? 'grow basis-36' : undefined}>
+    <Group label={words.rest} description={words.restHelp} className={wide ? 'grow basis-36' : undefined}>
       <SbStepper
         label={words.rest}
         value={draft.restS}

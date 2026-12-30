@@ -6,7 +6,7 @@ import { ApiError, type ApiClient } from '../../api/client';
 import { SbProvider } from '../../ds';
 import { AppServicesProvider } from '../context';
 import { copy } from '../copy';
-import { LoginPage } from './LoginPage';
+import { checkNewAccount, LoginPage } from './LoginPage';
 
 const text = copy.login;
 
@@ -152,6 +152,33 @@ test.each([
   expect(field()).toBeInvalid();
   expect(field()).toHaveFocus();
   expect(password()).toHaveValue('');
+});
+
+test('first account: an empty user name, then a short password, are said at their fields before anything is sent (walk F19)', async () => {
+  const api = fakeApi();
+  const { user } = open('setup', api);
+  await user.click(screen.getByRole('button', { name: text.createAccount }));
+  expect(await screen.findByRole('alert')).toHaveTextContent(text.badUsername);
+  expect(username()).toBeInvalid();
+  expect(username()).toHaveFocus();
+  await user.type(username(), 'alex');
+  await user.type(password(), 'abc');
+  await user.click(screen.getByRole('button', { name: text.createAccount }));
+  expect(await screen.findByRole('alert')).toHaveTextContent(text.badPassword);
+  expect(password()).toHaveFocus();
+  expect(api.setup).not.toHaveBeenCalled();
+});
+
+test("the new account's checks are the server's (R24)", () => {
+  expect(checkNewAccount('', 'secret1')).toBe('bad_username');
+  expect(checkNewAccount('..', 'secret1')).toBe('bad_username');
+  expect(checkNewAccount('a b', 'secret1')).toBe('bad_username');
+  expect(checkNewAccount('x'.repeat(33), 'secret1')).toBe('bad_username');
+  // Lowercased first, as the server does.
+  expect(checkNewAccount('Alex.B-2_', 'secret1')).toBeNull();
+  expect(checkNewAccount('alex', '')).toBe('bad_password');
+  expect(checkNewAccount('alex', 'x'.repeat(129))).toBe('bad_password');
+  expect(checkNewAccount('alex', 'ü'.repeat(6))).toBeNull();
 });
 
 test('a first account made meanwhile leads to the login', async () => {

@@ -77,7 +77,7 @@ const SIZES = {
   sm: { plot: 48, left: 4, top: 8, radius: 3.25 },
   lg: { plot: 240, left: 32, top: 32, radius: 4 },
 } as const;
-/** The room one character of a y label may take, and the air beside it. */
+/** The room one character of a y or month label may take, and the air beside it. */
 const CHARACTER = 8;
 const LABEL_AIR = 4;
 const RIGHT = 8;
@@ -141,7 +141,10 @@ export function SbPointChart({
   const motion = (style: Record<string, number>) => (entering ? (style as CSSProperties) : undefined);
   // Points closer than their own size shrink, so ten years still read as a line.
   const dense = points.length > 1 && inner / (points.length - 1) < radius * 2;
-  const ticks = thinTicks(monthTicks(first, last, messages.months), inner, MONTH_GAP);
+  // A month whose name would run past the chart's right edge is left out (390 px: no "202").
+  const ticks = thinTicks(monthTicks(first, last, messages.months), inner, MONTH_GAP).filter(
+    (tick) => left + scaleX(tick.day, first, last, inner) + LABEL_AIR + tick.label.length * CHARACTER <= width,
+  );
 
   // Value labels from the newest backwards, skipping those that would touch.
   const labelled = new Set<number>();

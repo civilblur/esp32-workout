@@ -128,7 +128,7 @@
     text-underline-offset: 4px;
   }
 
-  /* A trigger button: glyph and label, outlined; on a phone the glyph alone in a 48 px square. */
+  /* A trigger button: glyph and label, outlined; where the labels do not all fit, the glyph alone in a 48 px square. */
   [data-component="SbMediaBar"] [data-part="trigger"] {
     display: flex;
     flex: none;
@@ -168,9 +168,9 @@
 
   [data-component="SbMediaBar"] [data-part="trigger"][data-glyph-only] {
     justify-content: center;
-    /* approved-override: the 48 px glyph button under 900 px */
+    /* approved-override: the 48 px glyph button */
     width: 48px;
-    /* approved-override: the 48 px glyph button under 900 px */
+    /* approved-override: the 48 px glyph button */
     height: 48px;
     padding: 0;
   }

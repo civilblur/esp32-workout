@@ -202,6 +202,11 @@ test('the form edits groups, equipment, rest and note', async () => {
   });
 });
 
+test('REST says the routines keep their own rest (design "Rest timer")', async () => {
+  await open(`/exercises/${idOf('Shoulder press')}`);
+  expect(screen.getByRole('group', { name: words.rest })).toHaveAccessibleDescription(words.restHelp);
+});
+
 test('NOTE comes before STEPS, and the steps are edited and saved as written', async () => {
   const { user, api } = await open(`/exercises/${idOf('Shoulder press')}`);
   const note = screen.getByRole('textbox', { name: words.note });

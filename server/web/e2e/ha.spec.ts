@@ -622,7 +622,24 @@ test.describe('the media bar, in a session', () => {
     await shot(page, 'session', 'done');
   });
 
+  test('every trigger button beside the song where it fits, as its glyph where the labels do not all fit', async ({ page }) => {
+    await open(page);
+    const inBar = region(page).locator('button[data-part="trigger"]');
+    // Owner 2026-12-29: the triggers as icons in the bar, as the board's. From 600 px all three fit as glyphs (the
+    // three labels need more than the desktop's room beside the song); a 390 px phone has room for one.
+    const expected = width() >= 600 ? ['Shuffle playlist', 'Workout music', 'Lights down'] : ['Workout music'];
+    await expect(inBar).toHaveCount(expected.length);
+    expect(await inBar.evaluateAll((buttons) => buttons.map((b) => b.getAttribute('aria-label')))).toEqual(expected);
+    expect(await inBar.evaluateAll((buttons) => buttons.every((b) => b.hasAttribute('data-glyph-only')))).toBe(true);
+    // Nothing cut: the bar never scrolls for them.
+    expect(await region(page).evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+    // Wide, volume is in the bar too, so nothing is left for ⋯.
+    if (width() >= 900) await expect(region(page).getByRole('button', { name: bar.more })).toHaveCount(0);
+    await shot(page, 'session', 'triggers');
+  });
+
   test('More music controls open; it closes on a tap outside it and after a trigger in it runs', async ({ page }) => {
+    test.skip(width() >= 900, 'wide, every trigger button and volume fit beside the song: no ⋯');
     await open(page);
     const more = region(page).getByRole('button', { name: bar.more });
     const menu = page.getByRole('menu', { name: bar.more });
@@ -635,10 +652,10 @@ test.describe('the media bar, in a session', () => {
     await shot(page, 'session', 'more-closed');
     await more.click();
     const item = menu.getByRole('menuitem', { name: 'Lights down' });
-    if (width() >= 600 && width() < 900) {
-      // Every trigger button as its glyph in the bar (owner 2026-12-29); ⋯ holds volume.
+    if (width() >= 600) {
+      // Every trigger button as its glyph in the bar; ⋯ holds volume alone.
       await expect(item).toHaveCount(0);
-      await expect(region(page).getByRole('button', { name: 'Lights down', exact: true })).toBeVisible();
+      await expect(menu.getByRole('slider', { name: bar.volume })).toBeVisible();
       return;
     }
     await item.click();

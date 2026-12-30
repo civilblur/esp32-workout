@@ -133,7 +133,8 @@ interface ExercisesProps {
 
 function Exercises({ stats, openId, onOpen }: ExercisesProps) {
   const { exercises, firstWeek, today } = stats;
-  const last = addDays(weekStart(today), 6);
+  // The axis ends today, as the range above says: no month or year of the rest of this week (F12, walk 2026-12-30).
+  const last = today;
   // A month's point stands on the month's first day, which may be before the range.
   const first = exercises.reduce((day, { series }) => {
     const from = series.points[0]!.day;

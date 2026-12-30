@@ -122,6 +122,15 @@ test('121 monthly points draw one mark each, and labels and ticks thin out', () 
   expect(document.querySelectorAll('[tabindex="0"]')).toHaveLength(1);
 });
 
+test('a month name that would run past the right edge is left out (390 px: no "202")', () => {
+  setTestWidth(320);
+  render(<SbPointChart {...props} size="sm" first="2026-10-12" last="2027-01-03" />);
+  const texts = [...document.querySelectorAll('svg text')].map((t) => t.textContent);
+  expect(texts).toEqual(expect.arrayContaining(['NOV', 'DEC']));
+  // 1 Jan stands 2 days from the end: "2027" would be cut.
+  expect(texts).not.toContain('2027');
+});
+
 test('no points says so', () => {
   render(<SbPointChart {...props} points={[]} />);
   expect(screen.getByText('No data in this range')).toBeInTheDocument();
