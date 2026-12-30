@@ -93,6 +93,7 @@ test('NEW TOKEN shows the token once, COPY puts it on the clipboard, and closing
   expect(rows()).toEqual([`Claude Code${words.made('29 Dec', words.you)}${words.neverUsed}${words.remove}`]);
   const command = `claude mcp add --transport http workout ${window.location.origin}/mcp --header "Authorization: Bearer ${TOKEN}"`;
   expect(within(layer).getByText(command)).toBeInTheDocument();
+  expect(within(layer).getByText(words.commandHolds)).toBeInTheDocument();
 
   await user.click(within(layer).getByRole('button', { name: words.copyToken }));
   expect(writeText).toHaveBeenLastCalledWith(TOKEN);

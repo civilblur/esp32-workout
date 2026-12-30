@@ -159,12 +159,17 @@ function Made({ token, onDone }: { token: NewMcpToken; onDone: () => void }) {
       {text}
     </SbText>
   );
-  const part = (what: Copied, label: string, text: string, button: string, primary = false) => (
+  const part = (what: Copied, label: string, text: string, button: string, primary = false, note?: string) => (
     <SbBox direction="column" gap="2xs">
       <SbText variant="label" tone="description">
         {label}
       </SbText>
       {block(what, text, what === 'token' ? 'accent' : 'default', what === 'token' ? 'anywhere' : 'spaces')}
+      {note && (
+        <SbText variant="body" tone="description">
+          {note}
+        </SbText>
+      )}
       {byHand === what && (
         <SbText variant="body" aria-live="polite">
           {words.copyByHand}
@@ -183,7 +188,7 @@ function Made({ token, onDone }: { token: NewMcpToken; onDone: () => void }) {
   return (
     <SbBox direction="column" gap="md">
       <SbText variant="body">{words.shownOnce}</SbText>
-      {part('command', words.addToClaude, claudeCommand(token.token), words.copyCommand, true)}
+      {part('command', words.addToClaude, claudeCommand(token.token), words.copyCommand, true, words.commandHolds)}
       <SbBox direction="column" gap="md" className="border-t border-sb-outline pt-sb-md">
         <SbText variant="body" tone="description">
           {words.otherAssistant}
