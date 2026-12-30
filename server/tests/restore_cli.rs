@@ -158,3 +158,34 @@ fn a_restore_exits_0_and_the_server_starts_on_it() {
     assert_eq!(health(server.1), Some(200));
     server.stop();
 }
+
+#[test]
+fn a_server_beside_an_unreadable_log_folder_starts_and_says_it_is_quarantined() {
+    let dir = common::temp_dir();
+    let folder = "e".repeat(32);
+    std::fs::create_dir_all(dir.join("changes").join(&folder)).unwrap();
+    let port = free_port();
+    let mut child = workoutd(&dir, port)
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let until = Instant::now() + Duration::from_secs(120);
+    while health(port) != Some(200) {
+        assert!(
+            Instant::now() < until && child.try_wait().unwrap().is_none(),
+            "the server did not come up"
+        );
+        std::thread::sleep(Duration::from_millis(100));
+    }
+    Command::new("kill")
+        .arg(child.id().to_string())
+        .status()
+        .unwrap();
+    let out = child.wait_with_output().unwrap();
+    let err = String::from_utf8_lossy(&out.stderr);
+    assert!(
+        err.contains(&folder) && err.contains("quarantined"),
+        "{err}"
+    );
+}

@@ -288,7 +288,7 @@ impl HaState {
         let at = e.body["at_ms"].as_i64().unwrap_or(e.at_ms);
         self.db
             .lock()
-            .replay(e.n, |tx| store::put_body(tx, body, at))
+            .commit_replayed(e.n, |tx| store::put_body(tx, body, at))
     }
 
     /// The options the board sent last, and when; `None` before any.
@@ -1122,7 +1122,7 @@ mod tests {
 
     #[test]
     fn replay_of_ha_options_stores_the_body() {
-        let ha = HaState::new(Arc::new(Store::enforcing_for_tests().unwrap()), None, None);
+        let ha = HaState::new(Arc::new(Store::replaying_for_tests().unwrap()), None, None);
         let v = json!({"entity": "light.gym"});
         let e = LoggedChange {
             n: 2,

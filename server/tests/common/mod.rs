@@ -80,6 +80,7 @@ impl TestApp {
         workoutd::slices::db::change_log::LogReader::open_current(&dir.join("changes"), &log_id)
             .unwrap()
             .after(0)
+            .unwrap()
     }
 
     pub fn unseeded() -> TestApp {

@@ -133,6 +133,119 @@ pub(in crate::slices) fn live_place(db: &Path) -> Result<Option<Place>, StoreErr
     Ok(read().ok().flatten())
 }
 
+/// The live database before a restore.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Live {
+    /// Its place in its change log.
+    Placed(Place),
+    /// It can be read but has no change log place (from before version 4).
+    NoPlace,
+    /// It cannot be read (missing, not a database, damaged): the safety copy keeps its files as they are.
+    Unreadable,
+}
+
+/// The live database's place, read as the safety copy reads it (opened read-write so a `-wal` is read with it, never
+/// checkpointed on close; `quick_check` must pass), so it is `Unreadable` exactly when the safety copy keeps the files
+/// as they are. Only a restore calls it, under the server lock.
+pub(in crate::slices) fn live_state(db: &Path) -> Live {
+    let read = || -> Result<Option<Place>, StoreError> {
+        let c = open_live(db)?;
+        let check: String = c.query_row("PRAGMA quick_check", [], |r| r.get(0))?;
+        if check != "ok" {
+            return Err(StoreError::Internal(check));
+        }
+        let has_state: i64 = c.query_row(
+            "SELECT count(*) FROM sqlite_schema WHERE type = 'table' AND name = 'change_log_state'",
+            [],
+            |r| r.get(0),
+        )?;
+        if has_state == 0 {
+            return Ok(None);
+        }
+        Ok(c.query_row(
+            "SELECT log_id, n FROM change_log_state WHERE id = 1",
+            [],
+            |r| {
+                Ok(Place {
+                    log_id: r.get(0)?,
+                    n: r.get(1)?,
+                })
+            },
+        )
+        .optional()?)
+    };
+    match read() {
+        Ok(Some(p)) => Live::Placed(p),
+        Ok(None) => Live::NoPlace,
+        Err(_) => Live::Unreadable,
+    }
+}
+
+/// Opens the live database read-write without checkpointing on close, after checking it is a database at all (a file
+/// that is not is never opened, so nothing beside it, a `-wal`, is touched).
+fn open_live(db: &Path) -> Result<Connection, StoreError> {
+    let mut magic = [0u8; 16];
+    std::io::Read::read_exact(
+        &mut std::fs::File::open(db).map_err(StoreError::Io)?,
+        &mut magic,
+    )
+    .map_err(StoreError::Io)?;
+    if &magic != b"SQLite format 3\0" {
+        return Err(StoreError::Internal("not a database".into()));
+    }
+    let c = Connection::open_with_flags(
+        db,
+        OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX,
+    )?;
+    // Closing must not checkpoint a `-wal` into a database that may be damaged: the files stay as they were.
+    c.set_db_config(
+        rusqlite::config::DbConfig::SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE,
+        true,
+    )?;
+    Ok(c)
+}
+
+/// Moves every page of the live database's `-wal` into the file and empties the `-wal`
+/// (`wal_checkpoint(TRUNCATE)`), right after its safety copy holds them: the swap then never removes a `-wal` with
+/// pages in it (a cut between that removal and the rename would lose them).
+pub(in crate::slices) fn checkpoint_live(db: &Path) -> Result<(), StoreError> {
+    let c = open_live(db)?;
+    let (busy, _, _): (i64, i64, i64) =
+        c.query_row("PRAGMA wal_checkpoint(TRUNCATE)", [], |r| {
+            Ok((r.get(0)?, r.get(1)?, r.get(2)?))
+        })?;
+    if busy != 0 {
+        return Err(StoreError::Internal(
+            "the live database is in use: its -wal cannot be emptied".into(),
+        ));
+    }
+    Ok(())
+}
+
+/// Records in `db` changed after `change_no` (a copy's newest change): what an uncovered restore leaves out of the
+/// live database (they stay in its safety copy).
+pub(in crate::slices) fn records_changed_after(
+    db: &Path,
+    change_no: i64,
+) -> Result<i64, StoreError> {
+    let c = open_immutable(db)?;
+    Ok(c.query_row(
+        "SELECT count(*) FROM records WHERE change_no > ?1",
+        [change_no],
+        |r| r.get(0),
+    )?)
+}
+
+/// A copy's newest change number (0 when it has no record).
+pub(in crate::slices) fn newest_change_no(copy: &Path) -> Result<i64, StoreError> {
+    let c = open_immutable(copy)?;
+    Ok(
+        c.query_row("SELECT coalesce(max(change_no), 0) FROM records", [], |r| {
+            r.get(0)
+        })?,
+    )
+}
+
 /// The safety copy a restore makes first.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum SafetyCopy {
@@ -166,25 +279,7 @@ pub(in crate::slices) fn safety_copy(
 ) -> Result<SafetyCopy, StoreError> {
     let name = format!("workout-before-restore-{stamp}.db");
     let made = (|| -> Result<PathBuf, StoreError> {
-        // Not a database at all: not opened, so nothing beside it (a `-wal`) is touched.
-        let mut magic = [0u8; 16];
-        std::io::Read::read_exact(
-            &mut std::fs::File::open(db).map_err(StoreError::Io)?,
-            &mut magic,
-        )
-        .map_err(StoreError::Io)?;
-        if &magic != b"SQLite format 3\0" {
-            return Err(StoreError::Internal("not a database".into()));
-        }
-        let c = Connection::open_with_flags(
-            db,
-            OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_NO_MUTEX,
-        )?;
-        // Closing must not checkpoint a `-wal` into a database that may be damaged: the files stay as they were.
-        c.set_db_config(
-            rusqlite::config::DbConfig::SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE,
-            true,
-        )?;
+        let c = open_live(db)?;
         let check: String = c.query_row("PRAGMA quick_check", [], |r| r.get(0))?;
         if check != "ok" {
             return Err(StoreError::Internal(check));
@@ -258,8 +353,13 @@ pub(in crate::slices) fn build_beside(copy: &Path, db: &Path) -> Result<PathBuf,
 
 /// Puts the built database in place of the live one: a leftover `-wal`, `-shm`, `-journal` of the live database
 /// removed, then one `rename` in one folder, then the folder `fsync`ed. The build must be closed and checkpointed: a
-/// `-wal` with content beside it is refused.
-pub(in crate::slices) fn swap_in(built: &Path, db: &Path) -> Result<(), StoreError> {
+/// `-wal` with content beside it is refused. When the live database was copied (`live_copied`), it was checkpointed
+/// after its copy: a live `-wal` with pages in it is refused too (it is never removed).
+pub(in crate::slices) fn swap_in(
+    built: &Path,
+    db: &Path,
+    live_copied: bool,
+) -> Result<(), StoreError> {
     let [_, built_wal, _, _] = db_files(built);
     if std::fs::metadata(&built_wal).is_ok_and(|m| m.len() > 0) {
         return Err(StoreError::Internal(
@@ -267,6 +367,11 @@ pub(in crate::slices) fn swap_in(built: &Path, db: &Path) -> Result<(), StoreErr
         ));
     }
     let [_, wal, shm, journal] = db_files(db);
+    if live_copied && std::fs::metadata(&wal).is_ok_and(|m| m.len() > 0) {
+        return Err(StoreError::Internal(
+            "the live database's -wal still holds pages: it is not removed".into(),
+        ));
+    }
     for f in [wal, shm, journal] {
         match std::fs::remove_file(&f) {
             Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(StoreError::Io(e)),
@@ -562,13 +667,63 @@ mod tests {
         let copy = backups.join("workout-2026-12-29.db");
         let built = build_beside(&copy, &db).unwrap();
         assert_eq!(built, dir.join("workout.db.restore"));
-        swap_in(&built, &db).unwrap();
+        // The live database was not copied (its files are in `damaged-…`): its leftovers go.
+        swap_in(&built, &db, false).unwrap();
         assert!(!built.exists());
         assert!(!dir.join("workout.db-wal").exists());
         assert!(!dir.join("workout.db-shm").exists());
         assert_eq!(std::fs::read(&db).unwrap(), std::fs::read(&copy).unwrap());
         // discard of nothing is fine.
         discard(&built);
+    }
+
+    #[test]
+    fn swap_in_never_removes_a_live_wal_with_pages_once_copied() {
+        let (dir, db, backups) = data("swapwal");
+        std::fs::write(dir.join("workout.db-wal"), b"committed pages").unwrap();
+        let copy = backups.join("workout-2026-12-29.db");
+        let built = build_beside(&copy, &db).unwrap();
+        let live = std::fs::read(&db).unwrap();
+        assert!(swap_in(&built, &db, true).is_err());
+        assert_eq!(
+            std::fs::read(dir.join("workout.db-wal")).unwrap(),
+            b"committed pages"
+        );
+        assert_eq!(std::fs::read(&db).unwrap(), live);
+    }
+
+    #[test]
+    fn checkpoint_live_moves_the_wal_into_the_file() {
+        let (dir, db, _backups) = data("ckpt");
+        // Committed pages only in the `-wal`, as a killed server leaves them.
+        let c = Connection::open(&db).unwrap();
+        c.set_db_config(
+            rusqlite::config::DbConfig::SQLITE_DBCONFIG_NO_CKPT_ON_CLOSE,
+            true,
+        )
+        .unwrap();
+        c.execute_batch(
+            "PRAGMA journal_mode = WAL; PRAGMA wal_autocheckpoint = 0; \
+             INSERT INTO meta (key, value) VALUES ('only_in_wal', '1');",
+        )
+        .unwrap();
+        drop(c);
+        let wal = dir.join("workout.db-wal");
+        assert!(std::fs::metadata(&wal).unwrap().len() > 0);
+        checkpoint_live(&db).unwrap();
+        assert_eq!(std::fs::metadata(&wal).map_or(0, |m| m.len()), 0);
+        // The file alone holds the row now.
+        let _ = std::fs::remove_file(&wal);
+        let _ = std::fs::remove_file(dir.join("workout.db-shm"));
+        let c = open_immutable(&db).unwrap();
+        let v: String = c
+            .query_row(
+                "SELECT value FROM meta WHERE key = 'only_in_wal'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(v, "1");
     }
 
     #[test]

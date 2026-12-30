@@ -221,21 +221,23 @@ impl McpAccess {
         let b = &e.body;
         let id = b["id"].as_i64().ok_or_else(|| bad("no id"))?;
         let text = |key: &str| b[key].as_str().ok_or_else(|| bad(&format!("no {key}")));
-        self.db.lock().replay(e.n, |tx| match e.kind.as_str() {
-            "created" => store::insert_with_id(
-                tx,
-                id,
-                text("name")?,
-                b["account_id"]
-                    .as_i64()
-                    .ok_or_else(|| bad("no account_id"))?,
-                text("account_stamp")?,
-                text("token_hash")?,
-                b["created_at_ms"].as_i64().unwrap_or(0),
-            ),
-            "revoked" => store::revoke(tx, id, b["at_ms"].as_i64().unwrap_or(0)).map(|_| ()),
-            other => Err(bad(&format!("unknown kind {other}"))),
-        })
+        self.db
+            .lock()
+            .commit_replayed(e.n, |tx| match e.kind.as_str() {
+                "created" => store::insert_with_id(
+                    tx,
+                    id,
+                    text("name")?,
+                    b["account_id"]
+                        .as_i64()
+                        .ok_or_else(|| bad("no account_id"))?,
+                    text("account_stamp")?,
+                    text("token_hash")?,
+                    b["created_at_ms"].as_i64().unwrap_or(0),
+                ),
+                "revoked" => store::revoke(tx, id, b["at_ms"].as_i64().unwrap_or(0)).map(|_| ()),
+                other => Err(bad(&format!("unknown kind {other}"))),
+            })
     }
 
     /// The live token of a bearer string, if any (anything not of the token's form is none at once); its
@@ -282,7 +284,7 @@ mod tests {
     const T0: i64 = 1_798_106_400_000;
 
     fn access() -> McpAccess {
-        let db = Arc::new(Store::enforcing_for_tests().unwrap());
+        let db = Arc::new(Store::replaying_for_tests().unwrap());
         crate::slices::accounts::insert_for_tests(&db, 1, "owner");
         McpAccess::new(db, Arc::new(FixedClock::new(T0)))
     }

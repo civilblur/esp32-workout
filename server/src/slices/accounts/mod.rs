@@ -474,18 +474,20 @@ impl Accounts {
                 .map(str::to_string)
                 .ok_or_else(|| bad(&format!("no {key}")))
         };
-        self.db.lock().replay(e.n, |tx| match e.kind.as_str() {
-            "created" => store::insert_with_id(
-                tx,
-                id,
-                &text("username")?,
-                &text("password_hash")?,
-                b["created_at_ms"].as_i64().unwrap_or(0),
-            ),
-            "password" => store::set_password(tx, id, &text("password_hash")?),
-            "removed" => store::remove_by_id(tx, id),
-            other => Err(bad(&format!("unknown kind {other}"))),
-        })
+        self.db
+            .lock()
+            .commit_replayed(e.n, |tx| match e.kind.as_str() {
+                "created" => store::insert_with_id(
+                    tx,
+                    id,
+                    &text("username")?,
+                    &text("password_hash")?,
+                    b["created_at_ms"].as_i64().unwrap_or(0),
+                ),
+                "password" => store::set_password(tx, id, &text("password_hash")?),
+                "removed" => store::remove_by_id(tx, id),
+                other => Err(bad(&format!("unknown kind {other}"))),
+            })
     }
 
     /// Ends every web login (a restore: everyone logs in again). Bookkeeping, not logged.
@@ -562,7 +564,7 @@ mod tests {
     }
 
     fn fresh() -> Accounts {
-        let db = Arc::new(Store::enforcing_for_tests().unwrap());
+        let db = Arc::new(Store::replaying_for_tests().unwrap());
         let clock = Arc::new(FixedClock::new(T0));
         let streams = Arc::new(Streams::new(db.clone(), clock.clone()));
         Accounts::new(db, clock, streams, None).unwrap()

@@ -73,6 +73,9 @@ pub struct Store {
 struct Inner {
     conn: Connection,
     log: Option<ChangeLog>,
+    /// Set only by `open_for_restore`: the helpers that commit without appending (`commit_replayed`,
+    /// `advance_to_log_end`, `void_uncommitted`) refuse on any other store, so no live path writes past the log.
+    restore_build: bool,
     #[cfg(test)]
     fail_next_commit: bool,
 }
@@ -278,13 +281,23 @@ impl Locked<'_> {
         }
     }
 
+    /// Refuses unless this store is a restore's build (`open_for_restore`).
+    fn restore_build_only(&self) -> Result<(), StoreError> {
+        if self.inner.restore_build {
+            Ok(())
+        } else {
+            Err(StoreError::Internal("replay outside a restore".into()))
+        }
+    }
+
     /// Commits an entry already in the log (a restore's replay): `query_only` off, no unlogged-write guard, nothing
-    /// appended, `change_log_state.n` set to `n` in the same transaction.
-    pub(in crate::slices) fn replay<E, F>(&mut self, n: i64, f: F) -> Result<(), E>
+    /// appended, `change_log_state.n` set to `n` in the same transaction. Refused outside a restore's build.
+    pub(in crate::slices) fn commit_replayed<E, F>(&mut self, n: i64, f: F) -> Result<(), E>
     where
         E: From<StoreError>,
         F: FnOnce(&WriteTx<'_>) -> Result<(), E>,
     {
+        self.restore_build_only()?;
         let conn = &self.inner.conn;
         let _writable = Writable::on(conn)?;
         let tx = WriteTx {
@@ -312,6 +325,7 @@ impl Locked<'_> {
 
     /// Sets `change_log_state.n` to the attached log's last entry (after a replay that left out voided entries).
     pub(in crate::slices) fn advance_to_log_end(&mut self) -> Result<i64, StoreError> {
+        self.restore_build_only()?;
         let Some(last) = self.inner.log.as_ref().map(|l| l.last_n()) else {
             return Err(StoreError::Internal("no change log attached".into()));
         };
@@ -329,6 +343,7 @@ impl Locked<'_> {
         to: i64,
         now_ms: i64,
     ) -> Result<(), StoreError> {
+        self.restore_build_only()?;
         let log = self
             .inner
             .log
@@ -376,6 +391,12 @@ impl Locked<'_> {
     #[cfg(test)]
     pub(in crate::slices) fn log_mut(&mut self) -> Option<&mut ChangeLog> {
         self.inner.log.as_mut()
+    }
+
+    /// Lets an owner's unit test replay on an ordinary store (only a restore's build may otherwise).
+    #[cfg(test)]
+    pub(in crate::slices) fn allow_replay_for_tests(&mut self) {
+        self.inner.restore_build = true;
     }
 
     #[cfg(test)]
@@ -430,6 +451,14 @@ impl Store {
     #[cfg(test)]
     pub(in crate::slices) fn enforcing_for_tests() -> Result<Store, StoreError> {
         Store::init(Connection::open_in_memory()?, true)
+    }
+
+    /// `enforcing_for_tests` on which an owner's unit test may replay (as on a restore's build).
+    #[cfg(test)]
+    pub(in crate::slices) fn replaying_for_tests() -> Result<Store, StoreError> {
+        let s = Store::enforcing_for_tests()?;
+        s.lock().allow_replay_for_tests();
+        Ok(s)
     }
 
     /// Starts a new change log for this database: its folder, entry 1 `log/started`, and the `change_log_state` row.
@@ -494,6 +523,7 @@ impl Store {
         covers_copy: Option<&str>,
         now_ms: i64,
     ) -> Result<(), StoreError> {
+        change_log::remove_interrupted_starts(changes_dir);
         let state: Option<(String, i64)> = self
             .lock()
             .query_row(
@@ -517,7 +547,12 @@ impl Store {
             );
             return self.start_log(changes_dir, None, "log behind the database", now_ms);
         }
-        change_log::cut_torn_tail(&dir).map_err(StoreError::Io)?;
+        // A tail that cannot be cut now is cut by the next append (`write_lines`); the reader skips it meanwhile.
+        if let Err(e) = change_log::cut_torn_tail(&dir) {
+            eprintln!(
+                "change log {log_id}: its newest file cannot be cut back ({e}); the next write cuts it"
+            );
+        }
         let reader = match change_log::LogReader::open_dir(&dir, &log_id) {
             Ok(reader) => reader,
             Err(e) => {
@@ -537,12 +572,23 @@ impl Store {
         if reader.last_n() > n {
             // Written ahead, never committed.
             log.void_later(n + 1, reader.last_n());
-            log.write_pending_void(now_ms)?;
-            let _w = Writable::on(&l)?;
-            l.execute(
-                "UPDATE change_log_state SET n = ?1 WHERE id = 1",
-                [log.last_n()],
-            )?;
+            match log.write_pending_void(now_ms) {
+                Ok(()) => {
+                    let _w = Writable::on(&l)?;
+                    l.execute(
+                        "UPDATE change_log_state SET n = ?1 WHERE id = 1",
+                        [log.last_n()],
+                    )?;
+                }
+                // A full disk, say: the server starts with the void pending, the state row stays at `n`; reads and
+                // pulls work, and every logged write writes the void first (and fails until it can).
+                Err(e) => eprintln!(
+                    "change log {log_id}: entries {} to {} were never committed and their void cannot be written \
+                     yet ({e}); writes fail until it can",
+                    n + 1,
+                    reader.last_n()
+                ),
+            }
         }
         l.inner.log = Some(log);
         Ok(())
@@ -579,6 +625,7 @@ impl Store {
                 l.execute_batch("PRAGMA synchronous = OFF")?;
             }
             l.inner.log = log.map(ChangeLog::from_reader);
+            l.inner.restore_build = true;
         }
         Ok(store)
     }
@@ -614,6 +661,7 @@ impl Store {
             inner: Mutex::new(Inner {
                 conn,
                 log: None,
+                restore_build: false,
                 #[cfg(test)]
                 fail_next_commit: false,
             }),

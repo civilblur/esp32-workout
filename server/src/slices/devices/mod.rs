@@ -163,19 +163,21 @@ impl Devices {
         let bad = |what: &str| StoreError::Internal(format!("change log entry {}: {what}", e.n));
         let b = &e.body;
         let id = b["id"].as_i64().ok_or_else(|| bad("no id"))?;
-        self.db.lock().replay(e.n, |tx| match e.kind.as_str() {
-            "paired" => store::insert_with_id(
-                tx,
-                id,
-                b["name"].as_str().ok_or_else(|| bad("no name"))?,
-                b["token_hash"]
-                    .as_str()
-                    .ok_or_else(|| bad("no token_hash"))?,
-                b["created_at_ms"].as_i64().unwrap_or(0),
-            ),
-            "revoked" => store::revoke(tx, id, b["at_ms"].as_i64().unwrap_or(0)).map(|_| ()),
-            other => Err(bad(&format!("unknown kind {other}"))),
-        })
+        self.db
+            .lock()
+            .commit_replayed(e.n, |tx| match e.kind.as_str() {
+                "paired" => store::insert_with_id(
+                    tx,
+                    id,
+                    b["name"].as_str().ok_or_else(|| bad("no name"))?,
+                    b["token_hash"]
+                        .as_str()
+                        .ok_or_else(|| bad("no token_hash"))?,
+                    b["created_at_ms"].as_i64().unwrap_or(0),
+                ),
+                "revoked" => store::revoke(tx, id, b["at_ms"].as_i64().unwrap_or(0)).map(|_| ()),
+                other => Err(bad(&format!("unknown kind {other}"))),
+            })
     }
 }
 
@@ -289,7 +291,7 @@ mod tests {
         }
         f.devices.revoke(&who, 1).unwrap();
         let fresh = Devices::new(
-            Arc::new(Store::enforcing_for_tests().unwrap()),
+            Arc::new(Store::replaying_for_tests().unwrap()),
             Arc::new(FixedClock::new(T0)),
             f.streams.clone(),
         );

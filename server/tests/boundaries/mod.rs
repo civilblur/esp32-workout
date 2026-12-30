@@ -352,8 +352,9 @@ pub fn string_literals(text: &str) -> Vec<String> {
 /// rule. Empty when the server keeps its boundaries.
 pub fn check(files: &[SourceFile], migrations: &[SourceFile]) -> Vec<String> {
     let mut out = Vec::new();
+    let test_only = test_only_files(files);
     for f in files {
-        check_file(f, &mut out);
+        check_file(f, test_only.contains(&f.path), &mut out);
     }
     for m in migrations {
         rule7(m, &mut out);
@@ -361,7 +362,49 @@ pub fn check(files: &[SourceFile], migrations: &[SourceFile]) -> Vec<String> {
     out
 }
 
-fn check_file(f: &SourceFile, out: &mut Vec<String>) {
+/// The files declared `#[cfg(test)] mod <name>;` by their parent (`<dir>/<name>.rs` beside a `mod.rs`, or
+/// `<file stem>/<name>.rs`): test code only, which rules 11 and 12 skip. A file is skipped only when so declared, never
+/// by its name alone.
+pub fn test_only_files(files: &[SourceFile]) -> std::collections::HashSet<String> {
+    let mut out = std::collections::HashSet::new();
+    for f in files {
+        let code = code_only(&f.text);
+        let mut from = 0;
+        while let Some(i) = code[from..].find("#[cfg(test)]") {
+            let at = from + i + "#[cfg(test)]".len();
+            from = at;
+            let mut rest = code[at..].trim_start();
+            if let Some(r) = rest.strip_prefix("pub") {
+                rest = r.trim_start();
+                if rest.starts_with('(') {
+                    let Some(close) = rest.find(')') else {
+                        continue;
+                    };
+                    rest = rest[close + 1..].trim_start();
+                }
+            }
+            let Some(r) = rest.strip_prefix("mod ") else {
+                continue;
+            };
+            let name = ident_at(r.trim_start());
+            if name.is_empty() || !r.trim_start()[name.len()..].trim_start().starts_with(';') {
+                continue;
+            }
+            let dir = match f
+                .path
+                .strip_suffix("/mod.rs")
+                .or_else(|| f.path.strip_suffix("/lib.rs"))
+            {
+                Some(d) => d.to_string(),
+                None => f.path.trim_end_matches(".rs").to_string(),
+            };
+            out.insert(format!("{dir}/{name}.rs"));
+        }
+    }
+    out
+}
+
+fn check_file(f: &SourceFile, test_only: bool, out: &mut Vec<String>) {
     let path = f.path.as_str();
     let role = role(path);
     let code = code_only(&f.text);
@@ -376,8 +419,10 @@ fn check_file(f: &SourceFile, out: &mut Vec<String>) {
     rule6(path, role, &code, out);
     rule9(path, &code, &literals, out);
     rule10(path, &f.text, out);
-    rule11(path, &code, out);
-    rule12(path, &code, out);
+    if !test_only {
+        rule11(path, &code, out);
+        rule12(path, &code, out);
+    }
 }
 
 /// `code` with the relative paths that reach a crate-root module from outside `src/slices/` written as
@@ -1048,10 +1093,7 @@ const FILE_WRITERS: &[&str] = &[
 /// Rule 11: file writes only in `FILE_WRITERS`, matched after `use … as` aliases of `std::fs`, `std::fs::File`,
 /// `std::fs::OpenOptions` and `tokio::fs` are resolved.
 fn rule11(path: &str, code: &str, out: &mut Vec<String>) {
-    if FILE_WRITERS.contains(&path)
-        || path.ends_with("/test_support.rs")
-        || path.ends_with("/tests.rs")
-    {
+    if FILE_WRITERS.contains(&path) {
         return;
     }
     let mut code = without_test_modules(code);
@@ -1099,6 +1141,8 @@ fn rule11(path: &str, code: &str, out: &mut Vec<String>) {
         "create_dir_all",
         "DirBuilder",
         "set_permissions",
+        "fs::hard_link",
+        "symlink",
     ]
     .into_iter()
     .filter(|w| !find_word(&code, w).is_empty())
@@ -1154,16 +1198,14 @@ fn without_test_modules(code: &str) -> String {
     code
 }
 
-/// Rule 12: an owner's `replay` entry point is called only from `src/slices/restore/`. `db` (whose `Locked::replay`
-/// the owners call) and a file that defines a `fn replay` (an owner, calling its helper and in its own tests) may.
+/// Rule 12: an owner's `replay` entry point is called only from `src/slices/restore/` (and from test code). No file
+/// is exempt: the owners commit a replayed entry through `Locked::commit_replayed`, which refuses at run time outside
+/// a restore's build.
 fn rule12(path: &str, code: &str, out: &mut Vec<String>) {
-    if path.starts_with("src/slices/restore/") || path.starts_with("src/slices/db/") {
+    if path.starts_with("src/slices/restore/") {
         return;
     }
-    if !find_word(code, "fn replay").is_empty() {
-        return;
-    }
-    if code.contains(".replay(") {
+    if without_test_modules(code).contains(".replay(") {
         out.push(format!(
             "{path}: .replay( outside src/slices/restore/ (rule 12)"
         ));

@@ -384,6 +384,11 @@ fn run_restore(
              have been committed"
         );
     }
+    if report.live_no_place {
+        println!(
+            "the live database has no change log place (from before version 4): no change log covers the copy"
+        );
+    }
     if let Some(log) = &report.log_replayed {
         println!("change log replayed: {log}");
     }
@@ -413,6 +418,12 @@ fn run_restore(
             report.copy
         );
         println!("every MCP token was revoked");
+        if let Some(n) = report.records_left_out.filter(|n| *n > 0) {
+            println!(
+                "{n} records the replaced database had changed after the copy are not in the restored one (they \
+                 are in the database before the restore)"
+            );
+        }
     }
     if let Some(after) = &report.after_copy {
         println!(

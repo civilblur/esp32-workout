@@ -606,15 +606,25 @@ async fn an_unreadable_log_folder_makes_the_copy_uncovered() {
         restore(req(&dir, &copy, Mode::Default)),
         Err(RestoreError::Refused(_))
     ));
-    // --no-replay starts a new log, which cannot be numbered beside that folder: nothing changes.
-    let before = sha(&dir.join(DB_FILE));
-    let Err(RestoreError::BeforeSwap { error, .. }) = restore(req(&dir, &copy, Mode::NoReplay))
-    else {
-        panic!("swapped")
-    };
-    assert!(
-        error.contains("ffffffffffffffffffffffffffffffff"),
-        "{error}"
+    // --no-replay goes ahead: its new log is numbered past that folder and names it.
+    let report = restore(req(&dir, &copy, Mode::NoReplay)).unwrap();
+    assert!(!report.covered);
+    assert!(report.mcp_tokens.is_empty());
+    let new_log = files::live_place(&dir.join(DB_FILE))
+        .unwrap()
+        .unwrap()
+        .log_id;
+    let started =
+        &crate::slices::db::change_log::read_dir_entries(&dir.join(CHANGES_DIR).join(&new_log))
+            .unwrap()[0];
+    assert_eq!(
+        started.body["unreadable"],
+        serde_json::json!(["ffffffffffffffffffffffffffffffff"])
     );
-    assert_eq!(sha(&dir.join(DB_FILE)), before);
+    // A restore of an unreadable live database beside it still refuses.
+    std::fs::write(dir.join(DB_FILE), vec![0x42u8; 8192]).unwrap();
+    assert!(matches!(
+        restore(req(&dir, &copy, Mode::Default)),
+        Err(RestoreError::Refused(_))
+    ));
 }

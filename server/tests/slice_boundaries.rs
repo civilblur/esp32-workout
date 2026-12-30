@@ -732,13 +732,52 @@ fn rule11_refuses_a_file_write_outside_its_files() {
         file,
         "#[cfg(test)]\nmod tests { fn t() { std::fs::create_dir_all(\"x\").unwrap(); } }",
     );
-    passes(
-        "src/slices/db/test_support.rs",
-        r#"fn t() { std::fs::create_dir_all("x").unwrap(); }"#,
+    // A test file is skipped only when its parent declares it `#[cfg(test)] mod`, never by its name alone.
+    let declared = |parent: &str, decl: &str, child: &str, text: &str| {
+        check(
+            &[SourceFile::new(parent, decl), SourceFile::new(child, text)],
+            &[],
+        )
+    };
+    assert!(
+        declared(
+            "src/slices/db/mod.rs",
+            "#[cfg(test)]\npub(in crate::slices) mod test_support;",
+            "src/slices/db/test_support.rs",
+            r#"fn t() { std::fs::create_dir_all("x").unwrap(); }"#,
+        )
+        .is_empty()
     );
-    passes(
+    assert!(
+        declared(
+            "src/slices/restore/mod.rs",
+            "#[cfg(test)]\nmod tests;",
+            "src/slices/restore/tests.rs",
+            r#"fn t() { std::fs::write("x", b"y").unwrap(); }"#,
+        )
+        .is_empty()
+    );
+    let undeclared = declared(
+        "src/slices/restore/mod.rs",
+        "mod tests;",
         "src/slices/restore/tests.rs",
         r#"fn t() { std::fs::write("x", b"y").unwrap(); }"#,
+    );
+    assert!(
+        undeclared.iter().any(|m| m.contains("rule 11")),
+        "{undeclared:?}"
+    );
+    fails(
+        file,
+        r#"fn f() { std::fs::hard_link("a", "b").unwrap(); }"#,
+        "rule 11",
+        "fs::hard_link",
+    );
+    fails(
+        file,
+        r#"fn f() { std::os::unix::fs::symlink("a", "b").unwrap(); }"#,
+        "rule 11",
+        "symlink",
     );
     // A read is not a write.
     passes(
@@ -762,6 +801,19 @@ fn rule12_refuses_replay_outside_restore() {
     passes(
         "src/slices/training/mod.rs",
         "pub(in crate::slices) fn replay(&self, e: &LoggedChange) -> Result<(), StoreError> { Ok(()) }",
+    );
+    // An owner file that defines its own `fn replay` is not exempt: calling `.replay(` on a live path fails.
+    fails(
+        "src/slices/records/mod.rs",
+        "pub(in crate::slices) fn replay(&self, e: &LoggedChange) -> Result<(), StoreError> { Ok(()) }\n\
+         fn edit(&self, e: &LoggedChange) { self.db.lock().replay(e.n, |tx| Ok(())).unwrap(); }",
+        "rule 12",
+        ".replay(",
+    );
+    // Its own unit tests may.
+    passes(
+        "src/slices/records/mod.rs",
+        "#[cfg(test)]\nmod tests { fn t(r: &Records, e: &LoggedChange) { r.replay(e, None).unwrap(); } }",
     );
 }
 

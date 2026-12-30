@@ -50,6 +50,85 @@ pub struct LoggedChange {
     pub body: Value,
 }
 
+/// The parts of a line that the start check, the list, pruning and the order of logs need (spec "Reading"): the
+/// body is skipped but for a `void`'s range and a `started` entry's writer and copy, so a picture's bytes are never
+/// held in memory. A restore reads the whole entries it replays (`LogReader::after`).
+#[derive(Debug, Clone, Deserialize)]
+pub(in crate::slices) struct SlimEntry {
+    pub n: i64,
+    pub at_ms: i64,
+    pub owner: Owner,
+    pub kind: String,
+    #[serde(default)]
+    pub body: SlimBody,
+}
+
+#[derive(Debug, Clone, Default)]
+pub(in crate::slices) struct SlimBody {
+    from: Option<i64>,
+    to: Option<i64>,
+    server_writer: Option<String>,
+    covers_copy: Option<String>,
+}
+
+impl<'de> Deserialize<'de> for SlimBody {
+    fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<SlimBody, D::Error> {
+        use serde::de::{IgnoredAny, MapAccess, SeqAccess, Visitor};
+        struct V;
+        impl<'de> Visitor<'de> for V {
+            type Value = SlimBody;
+            fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                f.write_str("a change log entry's body")
+            }
+            fn visit_map<A: MapAccess<'de>>(self, mut m: A) -> Result<SlimBody, A::Error> {
+                let mut b = SlimBody::default();
+                while let Some(key) = m.next_key::<String>()? {
+                    match key.as_str() {
+                        "from" => b.from = m.next_value::<Value>()?.as_i64(),
+                        "to" => b.to = m.next_value::<Value>()?.as_i64(),
+                        "server_writer" => {
+                            b.server_writer = m.next_value::<Value>()?.as_str().map(str::to_string)
+                        }
+                        "covers_copy" => {
+                            b.covers_copy = m.next_value::<Value>()?.as_str().map(str::to_string)
+                        }
+                        _ => {
+                            m.next_value::<IgnoredAny>()?;
+                        }
+                    }
+                }
+                Ok(b)
+            }
+            fn visit_seq<A: SeqAccess<'de>>(self, mut s: A) -> Result<SlimBody, A::Error> {
+                while s.next_element::<IgnoredAny>()?.is_some() {}
+                Ok(SlimBody::default())
+            }
+            fn visit_bool<E>(self, _: bool) -> Result<SlimBody, E> {
+                Ok(SlimBody::default())
+            }
+            fn visit_i64<E>(self, _: i64) -> Result<SlimBody, E> {
+                Ok(SlimBody::default())
+            }
+            fn visit_u64<E>(self, _: u64) -> Result<SlimBody, E> {
+                Ok(SlimBody::default())
+            }
+            fn visit_f64<E>(self, _: f64) -> Result<SlimBody, E> {
+                Ok(SlimBody::default())
+            }
+            fn visit_str<E>(self, _: &str) -> Result<SlimBody, E> {
+                Ok(SlimBody::default())
+            }
+            fn visit_unit<E>(self) -> Result<SlimBody, E> {
+                Ok(SlimBody::default())
+            }
+            fn visit_none<E>(self) -> Result<SlimBody, E> {
+                Ok(SlimBody::default())
+            }
+        }
+        d.deserialize_any(V)
+    }
+}
+
 /// The open log a store appends to. Lives inside the store's mutex, beside the connection.
 #[derive(Debug)]
 pub(in crate::slices) struct ChangeLog {
@@ -73,7 +152,11 @@ pub(in crate::slices) struct ChangeLog {
 pub const CHANGES_DIR: &str = "changes";
 
 impl ChangeLog {
-    /// Starts a new log in `changes_dir`: a new folder and its entry 1, `log/started`.
+    /// Starts a new log in `changes_dir`, atomically: built in `.new-<id>/` (its `GENERATION`, then entry 1
+    /// `log/started`, each `fsync`ed), then renamed to `<id>/` and `changes/` `fsync`ed. An interrupted start leaves
+    /// only a `.new-*` folder, which nothing reads and the next start removes. A folder whose generation cannot be
+    /// read is quarantined, not a reason to refuse: the new log is numbered past the readable ones, and names it (in
+    /// `GENERATION`, in its `started` entry and in a server line); `newest_log` refuses while it is there.
     pub(in crate::slices) fn start_new(
         changes_dir: &Path,
         server_writer: &str,
@@ -85,28 +168,50 @@ impl ChangeLog {
         private_dir_synced(changes_dir).map_err(io)?;
         let log_id = crate::ids::random_hex(16);
         let dir = changes_dir.join(&log_id);
+        let staging = changes_dir.join(format!("{STARTING_PREFIX}{log_id}"));
         // The log's place in the order of logs: never the clock (it can step back), and never pruned.
-        let generation = highest_generation(changes_dir)
-            .map_err(io)?
+        let (highest, unreadable) = highest_generation(changes_dir).map_err(io)?;
+        let generation = highest
             .checked_add(1)
             .ok_or_else(|| StoreError::Internal("no change log generation is left".into()))?;
-        private_dir_synced(&dir).map_err(io)?;
-        write_generation(&dir, generation).map_err(io)?;
-        let mut log = ChangeLog::resume(&dir, &log_id, 0, 0, None);
-        log.append(
-            now_ms,
-            &[Change {
-                owner: Owner::Log,
-                kind: "started",
-                by: "server".into(),
-                body: json!({
-                    "server_writer": server_writer,
-                    "covers_copy": covers_copy,
-                    "reason": reason,
-                }),
-            }],
-        )?;
-        Ok(log)
+        for name in &unreadable {
+            eprintln!(
+                "change log folder {name} has no readable generation: quarantined (left out of the order of logs); \
+                 a restore of an unreadable live database refuses until it is moved out of changes/"
+            );
+        }
+        let started = (|| -> Result<ChangeLog, StoreError> {
+            private_dir_synced(&staging).map_err(io)?;
+            write_generation(&staging, generation, &unreadable).map_err(io)?;
+            let mut log = ChangeLog::resume(&staging, &log_id, 0, 0, None);
+            let mut body = json!({
+                "server_writer": server_writer,
+                "covers_copy": covers_copy,
+                "reason": reason,
+            });
+            if !unreadable.is_empty() {
+                body["unreadable"] = json!(unreadable);
+            }
+            log.append(
+                now_ms,
+                &[Change {
+                    owner: Owner::Log,
+                    kind: "started",
+                    by: "server".into(),
+                    body,
+                }],
+            )?;
+            std::fs::rename(&staging, &dir).map_err(io)?;
+            sync_dir(changes_dir).map_err(io)?;
+            log.dir = dir.clone();
+            Ok(log)
+        })();
+        if started.is_err() {
+            // Both are this start's own folders: no database names them.
+            let _ = std::fs::remove_dir_all(&staging);
+            let _ = std::fs::remove_dir_all(&dir);
+        }
+        started
     }
 
     /// A log that already has entries up to `last_n` (the start check and the reader fill these in).
@@ -383,15 +488,30 @@ pub(in crate::slices) fn stored_place(copy: &Path) -> Result<Option<Place>, Stor
 /// highest there each time a log starts. Written once, `fsync`ed with the folder; pruning never removes it.
 pub(in crate::slices) const GENERATION_FILE: &str = "GENERATION";
 
-/// A log's generation, read from its folder.
+/// The prefix of a log folder being started (`.new-<id>`): never read as a log; removed at the next start.
+pub(in crate::slices) const STARTING_PREFIX: &str = ".new-";
+
+/// A log's generation, read from its folder (the first line of `GENERATION`).
 pub(in crate::slices) fn generation_of(dir: &Path) -> std::io::Result<u64> {
-    std::fs::read_to_string(dir.join(GENERATION_FILE))?
-        .trim()
-        .parse()
-        .map_err(|_| std::io::Error::other(format!("{} has no generation", dir.display())))
+    generation_file(dir).map(|(g, _)| g)
 }
 
-fn write_generation(dir: &Path, generation: u64) -> std::io::Result<()> {
+/// `GENERATION`: the generation, then one `unreadable <folder>` line per folder left out when this log was numbered.
+fn generation_file(dir: &Path) -> std::io::Result<(u64, Vec<String>)> {
+    let text = std::fs::read_to_string(dir.join(GENERATION_FILE))?;
+    let mut lines = text.lines();
+    let generation = lines
+        .next()
+        .and_then(|l| l.trim().parse().ok())
+        .ok_or_else(|| std::io::Error::other(format!("{} has no generation", dir.display())))?;
+    let unreadable = lines
+        .filter_map(|l| l.strip_prefix("unreadable "))
+        .map(str::to_string)
+        .collect();
+    Ok((generation, unreadable))
+}
+
+fn write_generation(dir: &Path, generation: u64, unreadable: &[String]) -> std::io::Result<()> {
     let path = dir.join(GENERATION_FILE);
     let mut f = OpenOptions::new()
         .write(true)
@@ -402,34 +522,82 @@ fn write_generation(dir: &Path, generation: u64) -> std::io::Result<()> {
         use std::os::unix::fs::PermissionsExt;
         f.set_permissions(std::fs::Permissions::from_mode(0o600))?;
     }
-    f.write_all(format!("{generation}\n").as_bytes())?;
+    let mut text = format!("{generation}\n");
+    for name in unreadable {
+        text.push_str(&format!("unreadable {name}\n"));
+    }
+    f.write_all(text.as_bytes())?;
     f.sync_all()?;
     sync_dir(dir)
 }
 
-/// The highest generation among the log folders in `changes_dir` (0 when there is none). Fails closed: a folder whose
-/// generation cannot be read is an error naming it, so a new log never reuses or undercuts its number.
-fn highest_generation(changes_dir: &Path) -> std::io::Result<u64> {
+/// The highest readable generation among the log folders in `changes_dir` (0 when there is none), and the folders
+/// whose generation cannot be read (quarantined: left out, never a reason to refuse a start). `.new-*` folders are
+/// interrupted starts: not logs. Only a `changes/` that cannot be listed is an error.
+fn highest_generation(changes_dir: &Path) -> std::io::Result<(u64, Vec<String>)> {
     let entries = match std::fs::read_dir(changes_dir) {
         Ok(e) => e,
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(0),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok((0, Vec::new())),
         Err(e) => return Err(e),
     };
     let mut highest = 0;
+    let mut unreadable = Vec::new();
     for entry in entries {
-        let entry = entry?;
-        if entry.file_type()?.is_dir() {
-            let g = generation_of(&entry.path()).map_err(|e| {
-                std::io::Error::other(format!(
-                    "change log folder {} has no readable generation ({e}): a new log cannot be numbered; \
-                     move that folder out of changes/",
-                    entry.path().display()
-                ))
-            })?;
-            highest = highest.max(g);
+        let entry = match entry {
+            Ok(entry) => entry,
+            Err(e) => {
+                unreadable.push(format!("(an entry of changes/: {e})"));
+                continue;
+            }
+        };
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if name.starts_with(STARTING_PREFIX) {
+            continue;
+        }
+        match entry.file_type() {
+            Ok(t) if t.is_dir() => {}
+            Ok(_) => continue,
+            Err(_) => {
+                unreadable.push(name);
+                continue;
+            }
+        }
+        match generation_of(&entry.path()) {
+            Ok(g) => highest = highest.max(g),
+            Err(_) => unreadable.push(name),
         }
     }
-    Ok(highest)
+    unreadable.sort();
+    Ok((highest, unreadable))
+}
+
+/// Removes the folder of a log a failed restore started (best effort: no database names it).
+pub(in crate::slices) fn remove_log(changes_dir: &Path, log_id: &str) {
+    if log_id.is_empty() || log_id.contains('/') || log_id.starts_with('.') {
+        return;
+    }
+    if let Err(e) = std::fs::remove_dir_all(changes_dir.join(log_id)) {
+        eprintln!("change log {log_id} (started by a restore that did not finish) stays: {e}");
+    }
+}
+
+/// Removes the `.new-*` folders of interrupted log starts (best effort: one that stays is never read). Only the start
+/// check calls it, under the server lock.
+pub(in crate::slices) fn remove_interrupted_starts(changes_dir: &Path) {
+    let Ok(entries) = std::fs::read_dir(changes_dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        let name = entry.file_name().to_string_lossy().into_owned();
+        if name.starts_with(STARTING_PREFIX) {
+            match std::fs::remove_dir_all(entry.path()) {
+                Ok(()) => eprintln!("change log: removed {name} (a log start that did not finish)"),
+                Err(e) => {
+                    eprintln!("change log: {name} (a log start that did not finish) stays: {e}")
+                }
+            }
+        }
+    }
 }
 
 /// The newest log in `changes_dir` (a restore whose live database cannot be read): the highest generation. Fails
@@ -442,6 +610,7 @@ pub(in crate::slices) fn newest_log(changes_dir: &Path) -> Result<Option<String>
         Err(e) => return Err(StoreError::Io(e)),
     };
     let mut logs: Vec<(u64, String)> = Vec::new();
+    let mut numbered_without: Vec<(String, String)> = Vec::new();
     for entry in folders {
         let entry = entry.map_err(StoreError::Io)?;
         if !entry.file_type().map_err(StoreError::Io)?.is_dir() {
@@ -451,8 +620,16 @@ pub(in crate::slices) fn newest_log(changes_dir: &Path) -> Result<Option<String>
             .file_name()
             .into_string()
             .map_err(|_| StoreError::Internal("a change log folder name is not UTF-8".into()))?;
-        let generation = generation_of(&entry.path()).map_err(StoreError::Io)?;
-        if read_dir_entries(&entry.path())?.is_empty() {
+        if name.starts_with(STARTING_PREFIX) {
+            continue;
+        }
+        let (generation, unreadable) = generation_file(&entry.path()).map_err(|e| {
+            StoreError::Internal(format!(
+                "change log folder {name} has no readable generation ({e}): move it out of changes/"
+            ))
+        })?;
+        numbered_without.extend(unreadable.into_iter().map(|u| (name.clone(), u)));
+        if read_slim_entries(&entry.path())?.is_empty() {
             return Err(StoreError::Internal(format!(
                 "change log {name} holds no entry"
             )));
@@ -464,6 +641,16 @@ pub(in crate::slices) fn newest_log(changes_dir: &Path) -> Result<Option<String>
         return Err(StoreError::Internal(
             "two change logs have the same generation".into(),
         ));
+    }
+    // A log numbered while a folder could not be read: that folder's place in the order is unknown.
+    if let Some((log, folder)) = numbered_without
+        .iter()
+        .find(|(_, folder)| logs.iter().any(|(_, name)| name == folder))
+    {
+        return Err(StoreError::Internal(format!(
+            "change log {log} was numbered while {folder} could not be read: their order is unknown; move {folder} \
+             out of changes/"
+        )));
     }
     Ok(logs.pop().map(|(_, name)| name))
 }
@@ -559,7 +746,7 @@ fn max_n_in(path: &Path) -> std::io::Result<Option<i64>> {
     let text = std::fs::read(path)?;
     let mut max = None;
     for line in text.split(|b| *b == b'\n').filter(|l| !l.is_empty()) {
-        match serde_json::from_slice::<LoggedChange>(line) {
+        match serde_json::from_slice::<SlimEntry>(line) {
             Ok(e) => max = max.max(Some(e.n)),
             Err(_) => return Ok(None),
         }
@@ -567,9 +754,52 @@ fn max_n_in(path: &Path) -> std::io::Result<Option<i64>> {
     Ok(max)
 }
 
-/// Every entry of every day file in `dir`, in file order then line order; a line that does not parse is an error
-/// unless it is the unfinished last line of the last file (`skip_partial_tail`).
+/// Every entry of every day file in `dir`, in file order then line order; a line that does not parse is an error.
+/// Only whole lines: an unfinished last line (an append under way, or a torn tail) is left alone.
+#[cfg(test)]
 pub(in crate::slices) fn read_dir_entries(dir: &Path) -> Result<Vec<LoggedChange>, StoreError> {
+    read_entries_where(dir, |_| true)
+}
+
+/// `read_dir_entries` with only the slim parts of each line.
+pub(in crate::slices) fn read_slim_entries(dir: &Path) -> Result<Vec<SlimEntry>, StoreError> {
+    let mut out = Vec::new();
+    for_each_line(dir, |path, line| {
+        out.push(parse_line::<SlimEntry>(path, line)?);
+        Ok(())
+    })?;
+    Ok(out)
+}
+
+/// The whole entries whose slim parts `keep` accepts (each line is read slim first, whole only when kept).
+fn read_entries_where(
+    dir: &Path,
+    mut keep: impl FnMut(&SlimEntry) -> bool,
+) -> Result<Vec<LoggedChange>, StoreError> {
+    let mut out = Vec::new();
+    for_each_line(dir, |path, line| {
+        if keep(&parse_line::<SlimEntry>(path, line)?) {
+            out.push(parse_line::<LoggedChange>(path, line)?);
+        }
+        Ok(())
+    })?;
+    Ok(out)
+}
+
+fn parse_line<T: serde::de::DeserializeOwned>(path: &Path, line: &[u8]) -> Result<T, StoreError> {
+    serde_json::from_slice(line).map_err(|e| {
+        StoreError::Internal(format!(
+            "change log {} has a line that cannot be read: {e}",
+            path.display()
+        ))
+    })
+}
+
+/// Calls `f` with each whole line of each day file of `dir`, files in name (day) order. Read errors are errors.
+fn for_each_line(
+    dir: &Path,
+    mut f: impl FnMut(&Path, &[u8]) -> Result<(), StoreError>,
+) -> Result<(), StoreError> {
     let mut files: Vec<PathBuf> = std::fs::read_dir(dir)
         .map_err(StoreError::Io)?
         .map(|e| e.map(|e| e.path()))
@@ -579,25 +809,17 @@ pub(in crate::slices) fn read_dir_entries(dir: &Path) -> Result<Vec<LoggedChange
         .filter(|p| p.extension().is_some_and(|x| x == "jsonl"))
         .collect();
     files.sort();
-    let mut out = Vec::new();
     for path in files {
         let text = std::fs::read(&path).map_err(StoreError::Io)?;
-        // Only whole lines: a partial last line (an append under way, or a torn tail) is left alone.
         let whole = match text.iter().rposition(|b| *b == b'\n') {
             Some(i) => &text[..=i],
             None => &text[..0],
         };
         for line in whole.split(|b| *b == b'\n').filter(|l| !l.is_empty()) {
-            let entry: LoggedChange = serde_json::from_slice(line).map_err(|e| {
-                StoreError::Internal(format!(
-                    "change log {} has a line that cannot be read: {e}",
-                    path.display()
-                ))
-            })?;
-            out.push(entry);
+            f(&path, line)?;
         }
     }
-    Ok(out)
+    Ok(())
 }
 
 /// A copy's place in a change log: the log and the number of the last entry it holds.
@@ -626,7 +848,7 @@ pub struct LogReader {
     first_n: i64,
     server_writer: String,
     covers_copy: Option<String>,
-    entries: Vec<LoggedChange>,
+    entries: Vec<SlimEntry>,
     voided: Vec<(i64, i64)>,
     last_n: i64,
     last_at_ms: i64,
@@ -640,7 +862,7 @@ impl LogReader {
     }
 
     pub(in crate::slices) fn open_dir(dir: &Path, log_id: &str) -> Result<LogReader, StoreError> {
-        let mut entries = read_dir_entries(dir)?;
+        let mut entries = read_slim_entries(dir)?;
         entries.sort_by_key(|e| e.n);
         let damaged =
             |n: i64| StoreError::Internal(format!("change log {log_id} is damaged at {n}"));
@@ -652,7 +874,7 @@ impl LogReader {
         let voided: Vec<(i64, i64)> = entries
             .iter()
             .filter(|e| e.owner == Owner::Log && e.kind == "void")
-            .filter_map(|e| Some((e.body["from"].as_i64()?, e.body["to"].as_i64()?)))
+            .filter_map(|e| Some((e.body.from?, e.body.to?)))
             .collect();
         let is_voided = |n: i64| voided.iter().any(|(a, b)| *a <= n && n <= *b);
         let last_n = entries.last().map_or(0, |e| e.n);
@@ -670,12 +892,9 @@ impl LogReader {
             return Err(damaged(1));
         }
         let server_writer = started
-            .and_then(|e| e.body["server_writer"].as_str())
-            .unwrap_or_default()
-            .to_string();
-        let covers_copy = started
-            .and_then(|e| e.body["covers_copy"].as_str())
-            .map(str::to_string);
+            .and_then(|e| e.body.server_writer.clone())
+            .unwrap_or_default();
+        let covers_copy = started.and_then(|e| e.body.covers_copy.clone());
         let last_at_ms = entries.iter().map(|e| e.at_ms).max().unwrap_or(0);
         let last_day = newest_day_file(dir);
         Ok(LogReader {
@@ -710,15 +929,29 @@ impl LogReader {
         self.last_n
     }
 
-    /// The entries after `n`, in order, without the voided ones and without the `void` lines.
-    pub fn after(&self, n: i64) -> Vec<LoggedChange> {
+    /// The numbers after `n`, in order, without the voided ones and without the `void` lines.
+    fn numbers_after(&self, n: i64) -> impl Iterator<Item = &SlimEntry> {
         self.entries
             .iter()
-            .filter(|e| e.n > n)
+            .filter(move |e| e.n > n)
             .filter(|e| !(e.owner == Owner::Log && e.kind == "void"))
             .filter(|e| !self.voided.iter().any(|(a, b)| *a <= e.n && e.n <= *b))
-            .cloned()
-            .collect()
+    }
+
+    /// The whole entries after `n`, in order, without the voided ones and without the `void` lines: read from the
+    /// files again, so only these are held in memory.
+    pub fn after(&self, n: i64) -> Result<Vec<LoggedChange>, StoreError> {
+        let wanted: std::collections::HashSet<i64> = self.numbers_after(n).map(|e| e.n).collect();
+        let mut out = read_entries_where(&self.dir, |e| wanted.contains(&e.n))?;
+        out.sort_by_key(|e| e.n);
+        out.dedup_by_key(|e| e.n);
+        if out.len() != wanted.len() {
+            return Err(StoreError::Internal(format!(
+                "change log {} changed while it was read",
+                self.log_id
+            )));
+        }
+        Ok(out)
     }
 
     pub fn covers(&self, place: &Place) -> Coverage {
@@ -728,8 +961,7 @@ impl LogReader {
             return Coverage::OtherLog;
         }
         let entries = self
-            .after(place.n)
-            .iter()
+            .numbers_after(place.n)
             .filter(|e| e.owner != Owner::Log)
             .count();
         Coverage::Covered { entries }
@@ -1074,7 +1306,7 @@ mod tests {
         logged_write(&s, "b", T0).unwrap();
         let log_id = s.lock().log_mut().unwrap().log_id.clone();
         let reader = LogReader::open_current(&dir.join("changes"), &log_id).unwrap();
-        let ns: Vec<i64> = reader.after(0).iter().map(|e| e.n).collect();
+        let ns: Vec<i64> = reader.after(0).unwrap().iter().map(|e| e.n).collect();
         assert_eq!(ns, [1, 2, 3]);
         assert_eq!(state_n(&s), 3);
     }
@@ -1173,18 +1405,40 @@ mod tests {
     }
 
     #[test]
+    fn replay_on_a_serving_store_is_refused() {
+        let (s, _dir) = store("replay-refused");
+        let before = (state_n(&s), entries(&s).len());
+        let mut l = s.lock();
+        let replayed = l.commit_replayed(99, |tx| {
+            tx.execute("INSERT INTO meta (key, value) VALUES ('r', '1')", [])?;
+            Ok::<_, StoreError>(())
+        });
+        assert!(
+            matches!(&replayed, Err(StoreError::Internal(m)) if m == "replay outside a restore"),
+            "{replayed:?}"
+        );
+        assert!(l.advance_to_log_end().is_err());
+        assert!(l.void_uncommitted(1, 1, T0).is_err());
+        assert_eq!(crate::slices::db::meta_get(&l, "r").unwrap(), None);
+        drop(l);
+        assert_eq!((state_n(&s), entries(&s).len()), before);
+    }
+
+    #[test]
     fn replay_sets_n_and_appends_nothing() {
         let (s, _dir) = store("replay");
         let before = entries(&s).len();
-        s.lock()
-            .replay(7, |tx| {
-                tx.execute(
-                    "INSERT INTO meta (key, value) VALUES ('r', ?1)",
-                    params!["1"],
-                )?;
-                Ok::<_, StoreError>(())
-            })
-            .unwrap();
+        let mut l = s.lock();
+        l.allow_replay_for_tests();
+        l.commit_replayed(7, |tx| {
+            tx.execute(
+                "INSERT INTO meta (key, value) VALUES ('r', ?1)",
+                params!["1"],
+            )?;
+            Ok::<_, StoreError>(())
+        })
+        .unwrap();
+        drop(l);
         assert_eq!(state_n(&s), 7);
         assert_eq!(entries(&s).len(), before);
         assert_eq!(
@@ -1283,6 +1537,90 @@ mod start_tests {
         let s = open(&dir);
         assert_eq!(read_dir_entries(&log).unwrap().len(), entries.len());
         drop(s);
+    }
+
+    #[test]
+    fn an_interrupted_log_start_does_not_block_the_next_start() {
+        let dir = temp_dir("interrupted");
+        let changes = dir.join("changes");
+        // A power cut between the folder and its GENERATION, and one after GENERATION before the rename.
+        std::fs::create_dir_all(changes.join(format!("{STARTING_PREFIX}{}", "a".repeat(32))))
+            .unwrap();
+        let half = changes.join(format!("{STARTING_PREFIX}{}", "b".repeat(32)));
+        std::fs::create_dir_all(&half).unwrap();
+        std::fs::write(half.join(GENERATION_FILE), "9\n").unwrap();
+        let s = open(&dir);
+        let (id, _) = state(&s);
+        assert_eq!(
+            generation_of(&changes.join(&id)).unwrap(),
+            1,
+            "the leftovers are not logs"
+        );
+        let names: Vec<String> = std::fs::read_dir(&changes)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().into_string().unwrap())
+            .collect();
+        assert_eq!(
+            names,
+            std::slice::from_ref(&id),
+            "the leftovers are removed"
+        );
+        assert_eq!(newest_log(&changes).unwrap(), Some(id));
+    }
+
+    #[test]
+    fn a_server_beside_an_unreadable_folder_starts_and_names_it() {
+        let dir = temp_dir("quarantine");
+        let changes = dir.join("changes");
+        std::fs::create_dir_all(changes.join("c".repeat(32))).unwrap();
+        let s = open(&dir);
+        let (id, n) = state(&s);
+        assert_eq!(n, 1);
+        let entries = read_dir_entries(&changes.join(&id)).unwrap();
+        assert_eq!(entries[0].body["unreadable"], json!(["c".repeat(32)]));
+        // It takes writes.
+        let now = crate::clock::Clock::now_ms(&crate::clock::SystemClock);
+        crate::slices::db::seams::logged_execute_now(
+            &s,
+            now,
+            "INSERT INTO meta (key, value) VALUES ('q', '1')",
+        )
+        .unwrap();
+        assert_eq!(state(&s).1, 2);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_full_disk_at_start_serves_with_a_pending_void() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = temp_dir("fullstart");
+        let (id, n) = state(&open(&dir));
+        let log = dir.join("changes").join(&id);
+        let file = newest_file(&log);
+        append_raw(&file, &line(n + 1, "versions", json!({})));
+        // Nothing can be written in the log: the start's void fails.
+        let mode = |p: &Path, m: u32| {
+            std::fs::set_permissions(p, std::fs::Permissions::from_mode(m)).unwrap()
+        };
+        mode(&file, 0o400);
+        mode(&log, 0o500);
+        let s = open(&dir);
+        assert_eq!(state(&s), (id.clone(), n), "the state row stays");
+        assert!(s.lock().log_mut().unwrap().has_pending_void());
+        // Reads work; a logged write fails while the void cannot be written.
+        assert!(s.db_id().is_ok());
+        let now = crate::clock::Clock::now_ms(&crate::clock::SystemClock);
+        let sql = "INSERT INTO meta (key, value) VALUES ('f', '1')";
+        assert!(crate::slices::db::seams::logged_execute_now(&s, now, sql).is_err());
+        mode(&log, 0o700);
+        mode(&file, 0o600);
+        // Writable again: the void goes first, then the write.
+        crate::slices::db::seams::logged_execute_now(&s, now, sql).unwrap();
+        let entries = read_dir_entries(&log).unwrap();
+        let void = entries.iter().find(|e| e.kind == "void").unwrap();
+        assert_eq!(void.body["from"], json!(n + 1));
+        assert_eq!(state(&s).1, entries.last().unwrap().n);
+        assert!(LogReader::open_current(&dir.join("changes"), &id).is_ok());
     }
 
     #[test]
@@ -1504,15 +1842,47 @@ mod start_tests {
     }
 
     #[test]
-    fn a_new_log_beside_an_unreadable_generation_is_refused() {
+    fn a_new_log_beside_an_unreadable_generation_is_numbered_past_it_and_named() {
         let dir = temp_dir("badgen");
         let changes = dir.join("changes");
         ChangeLog::start_new(&changes, "w", None, "new database", T0).unwrap();
         let other = changes.join("3333333333333333");
         std::fs::create_dir_all(&other).unwrap();
         std::fs::write(other.join(GENERATION_FILE), "x\n").unwrap();
-        let err = ChangeLog::start_new(&changes, "w", None, "partial restore", T0).unwrap_err();
-        assert!(err.to_string().contains("3333333333333333"), "{err}");
+        let log = ChangeLog::start_new(&changes, "w", None, "partial restore", T0).unwrap();
+        let folder = changes.join(log.log_id());
+        assert_eq!(
+            generation_file(&folder).unwrap(),
+            (2, vec!["3333333333333333".to_string()])
+        );
+        let started = &read_dir_entries(&folder).unwrap()[0];
+        assert_eq!(started.body["unreadable"], json!(["3333333333333333"]));
+        // The order of logs stays unknown while that folder is there.
+        assert!(newest_log(&changes).is_err());
+    }
+
+    #[test]
+    fn a_folder_repaired_after_a_log_was_numbered_past_it_keeps_the_order_unknown() {
+        let dir = temp_dir("repaired");
+        let changes = dir.join("changes");
+        let first = ChangeLog::start_new(&changes, "w", None, "new database", T0).unwrap();
+        let first_dir = changes.join(first.log_id());
+        let gen_file = first_dir.join(GENERATION_FILE);
+        let kept = std::fs::read(&gen_file).unwrap();
+        std::fs::remove_file(&gen_file).unwrap();
+        let second = ChangeLog::start_new(&changes, "w", None, "log damaged", T0).unwrap();
+        assert_eq!(generation_of(&changes.join(second.log_id())).unwrap(), 1);
+        // Brought back with generation 1: the two now share it, and the second names the first anyway.
+        std::fs::write(&gen_file, kept).unwrap();
+        let err = newest_log(&changes).unwrap_err().to_string();
+        assert!(
+            err.contains("same generation") || err.contains(first.log_id()),
+            "{err}"
+        );
+        // Brought back with a higher number: the second still names it.
+        std::fs::write(&gen_file, "7\n").unwrap();
+        let err = newest_log(&changes).unwrap_err().to_string();
+        assert!(err.contains(first.log_id()), "{err}");
     }
 
     #[test]
@@ -1563,7 +1933,7 @@ mod start_tests {
             ["2026-12-22.jsonl", "2026-12-23.jsonl"]
         );
         let r = LogReader::open_current(&changes, LOG).unwrap();
-        let ns: Vec<i64> = r.after(6).iter().map(|e| e.n).collect();
+        let ns: Vec<i64> = r.after(6).unwrap().iter().map(|e| e.n).collect();
         assert_eq!(ns, [7, 8, 9, 10]);
         // A copy below what is left is not covered.
         let old = Place {
@@ -1581,7 +1951,7 @@ mod start_tests {
         assert_eq!(day_files(&changes, LOG), ["2026-12-23.jsonl"]);
         let r = LogReader::open_current(&changes, LOG).unwrap();
         assert_eq!(r.last_n(), 10);
-        assert!(r.after(10).is_empty());
+        assert!(r.after(10).unwrap().is_empty());
     }
 
     #[test]
@@ -1642,7 +2012,7 @@ mod start_tests {
             &[("2026-12-29.jsonl", &early), ("2026-12-30.jsonl", &late)],
         );
         let reader = LogReader::open_current(&changes, &id).unwrap();
-        let ns: Vec<i64> = reader.after(0).iter().map(|e| e.n).collect();
+        let ns: Vec<i64> = reader.after(0).unwrap().iter().map(|e| e.n).collect();
         assert_eq!(ns, [1, 2, 3]);
         let twice = format!(
             "{}{}{}",
@@ -1678,7 +2048,7 @@ mod start_tests {
         );
         let (changes, id) = hand_log("voided", &[("2026-12-30.jsonl", &text)]);
         let reader = LogReader::open_current(&changes, &id).unwrap();
-        let ns: Vec<i64> = reader.after(0).iter().map(|e| e.n).collect();
+        let ns: Vec<i64> = reader.after(0).unwrap().iter().map(|e| e.n).collect();
         assert_eq!(ns, [1, 5]);
         assert_eq!(reader.last_n(), 5);
         assert_eq!(reader.server_writer(), "w");

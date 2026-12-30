@@ -253,7 +253,7 @@ impl Records {
         let now = e.body["received_at_ms"].as_i64().unwrap_or(e.at_ms);
         let mut conn = self.db.lock();
         let mut applied = 0;
-        conn.replay(e.n, |tx| {
+        conn.commit_replayed(e.n, |tx| {
             applied = store::apply_records_in(tx, &versions, now)?.0.len();
             Ok::<_, StoreError>(())
         })?;
@@ -357,6 +357,7 @@ mod tests {
 
     fn records() -> Records {
         let db = Arc::new(Store::open_in_memory().unwrap());
+        db.lock().allow_replay_for_tests();
         Records::new(db, Arc::new(FixedClock::new(T0))).unwrap()
     }
 
@@ -480,6 +481,7 @@ mod tests {
         );
         let e = crate::slices::db::test_support::log_reader(&r.db)
             .after(0)
+            .unwrap()
             .pop()
             .unwrap();
         assert_eq!(versions_of(&e)[0].data, data);

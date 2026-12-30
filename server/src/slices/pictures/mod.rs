@@ -84,7 +84,7 @@ impl Pictures {
         let at = e.body["created_at_ms"].as_i64().unwrap_or(e.at_ms);
         self.db
             .lock()
-            .replay(e.n, |tx| store::put(tx, &bytes, at).map(|_| ()))
+            .commit_replayed(e.n, |tx| store::put(tx, &bytes, at).map(|_| ()))
     }
 
     pub fn read(&self, id: &str) -> Result<Option<Vec<u8>>, StoreError> {
@@ -187,7 +187,7 @@ mod tests {
     #[test]
     fn replay_restores_the_bytes_over_the_limit() {
         let p = Pictures::new(
-            Arc::new(Store::enforcing_for_tests().unwrap()),
+            Arc::new(Store::replaying_for_tests().unwrap()),
             Arc::new(FixedClock::new(T0)),
         );
         // The store full: one blob of the whole limit (not base64'd through a replay, which is slow in a debug build).
@@ -216,7 +216,7 @@ mod tests {
     #[test]
     fn replay_refuses_bytes_that_are_not_the_id() {
         let p = Pictures::new(
-            Arc::new(Store::enforcing_for_tests().unwrap()),
+            Arc::new(Store::replaying_for_tests().unwrap()),
             Arc::new(FixedClock::new(T0)),
         );
         let mut e = added(2, JPEG);

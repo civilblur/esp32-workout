@@ -10,9 +10,9 @@ use crate::clock::FixedClock;
 use crate::day::Day;
 use crate::slices::accounts::Accounts;
 use crate::slices::db::change_log::{
-    CHANGES_DIR, Coverage, LogReader, Place, newest_log, place_of_copy,
+    self, CHANGES_DIR, Coverage, LogReader, Place, newest_log, place_of_copy,
 };
-use crate::slices::db::files::{self, CopyFacts, Refusal, SafetyCopy};
+use crate::slices::db::files::{self, CopyFacts, Live, Refusal, SafetyCopy};
 use crate::slices::db::{LockError, LoggedChange, Owner, ServerLock, Store, StoreError};
 use crate::slices::devices::{DeviceRow, Devices};
 use crate::slices::home_assistant::HaState;
@@ -62,6 +62,11 @@ pub struct RestoreReport {
     pub failed: Failed,
     /// The live database could not be read: every change after the copy was replayed.
     pub live_unreadable: bool,
+    /// The live database could be read but had no change log place (from before version 4).
+    pub live_no_place: bool,
+    /// Not covered: records the replaced database had changed after the copy's newest change (they stay in the
+    /// safety copy), when it could be read.
+    pub records_left_out: Option<i64>,
     /// The log replayed (re-review R6), if any.
     pub log_replayed: Option<String>,
     pub covered: bool,
@@ -118,14 +123,21 @@ pub fn run(req: RestoreRequest, _lock: &ServerLock) -> Result<RestoreReport, Res
     files::check_owner(data).map_err(RestoreError::Refused)?;
     let copy = files::resolve_copy(&backups, &req.copy).map_err(RestoreError::Refused)?;
     let facts = files::check_copy(&copy).map_err(RestoreError::Refused)?;
-    let live = files::live_place(&db).map_err(|e| refused(e.to_string()))?;
-    let live_unreadable = live.is_none();
-    // The live database's log; when it cannot be read, the newest log (a copy of an older log is then not covered).
-    let log_id = match &live {
-        Some(p) => Some(p.log_id.clone()),
-        None => newest_log(&changes).unwrap_or_else(|e| {
-            // Fail closed: with a log folder that cannot be read, no log covers the copy.
-            eprintln!("a change log folder cannot be read ({e}): the copy counts as not covered");
+    let live_state = files::live_state(&db);
+    let live_unreadable = live_state == Live::Unreadable;
+    let live_no_place = live_state == Live::NoPlace;
+    let live = match &live_state {
+        Live::Placed(p) => Some(p.clone()),
+        _ => None,
+    };
+    // The live database's log; when it cannot be read, the newest log (a copy of an older log is then not covered);
+    // when it has no place (before v4), none.
+    let log_id = match &live_state {
+        Live::Placed(p) => Some(p.log_id.clone()),
+        Live::NoPlace => None,
+        Live::Unreadable => newest_log(&changes).unwrap_or_else(|e| {
+            // Fail closed: when the order of logs is not known, no log covers the copy.
+            eprintln!("the newest change log is not known ({e}): the copy counts as not covered");
             None
         }),
     }
@@ -161,7 +173,12 @@ pub fn run(req: RestoreRequest, _lock: &ServerLock) -> Result<RestoreReport, Res
     }
     let upto = live.as_ref().map_or(i64::MAX, |p| p.n);
     let entries: Vec<LoggedChange> = match (&reader, &place) {
-        (Some(r), Some(p)) => r.after(p.n).into_iter().filter(|e| e.n <= upto).collect(),
+        (Some(r), Some(p)) => r
+            .after(p.n)
+            .map_err(|e| refused(format!("the change log cannot be read: {e}")))?
+            .into_iter()
+            .filter(|e| e.n <= upto)
+            .collect(),
         _ => Vec::new(),
     };
     // The server's writer tells web and MCP edits from a board's: the copy's, else the live database's, else the log's.
@@ -191,6 +208,26 @@ pub fn run(req: RestoreRequest, _lock: &ServerLock) -> Result<RestoreReport, Res
     };
     let safety = files::safety_copy(&db, &backups, &stamp)
         .map_err(|e| before_swap(format!("the safety copy failed: {e}")))?;
+    let live_copied = matches!(safety, SafetyCopy::Copy(_));
+    if live_copied && live_unreadable {
+        // Read as unreadable a moment ago, copied now: what was planned (every entry, committed or not) is wrong.
+        return Err(before_swap(
+            "the live database could be copied but not read a moment before: nothing changed; run the restore again"
+                .into(),
+        ));
+    }
+    if live_copied {
+        // Its safety copy holds every page: the `-wal` is emptied into the file, so the swap never removes pages.
+        files::checkpoint_live(&db).map_err(|e| {
+            before_swap(format!("the live database could not be checkpointed: {e}"))
+        })?;
+    }
+    let records_left_out = match &safety {
+        SafetyCopy::Copy(p) if !covered => files::newest_change_no(&copy)
+            .and_then(|n| files::records_changed_after(p, n))
+            .ok(),
+        _ => None,
+    };
     #[cfg(test)]
     AFTER_SAFETY_COPY.with(|h| {
         if let Some(f) = h.borrow().as_ref() {
@@ -214,7 +251,7 @@ pub fn run(req: RestoreRequest, _lock: &ServerLock) -> Result<RestoreReport, Res
         stamp: &stamp,
         copy_name: &facts.name,
     };
-    let done = match job.run() {
+    let mut done = match job.run() {
         Ok(done) => done,
         // 4. Stop before the swap: nothing changed.
         Err(e) => {
@@ -223,10 +260,11 @@ pub fn run(req: RestoreRequest, _lock: &ServerLock) -> Result<RestoreReport, Res
         }
     };
     // 5. The swap.
-    if let Err(e) = files::swap_in(&built, &db) {
+    if let Err(e) = files::swap_in(&built, &db, live_copied) {
         files::discard(&built);
         return Err(before_swap(format!("the swap failed: {e}")));
     }
+    done.new_log.keep();
     // 6. The summary.
     Ok(RestoreReport {
         copy: facts.name,
@@ -236,6 +274,8 @@ pub fn run(req: RestoreRequest, _lock: &ServerLock) -> Result<RestoreReport, Res
         not_replayed_server_edits: plan.skipped_server_edits,
         failed: done.failed,
         live_unreadable,
+        live_no_place,
+        records_left_out,
         log_replayed: if covered { log_id } else { None },
         covered,
         new_log: done.after_copy.is_some(),
@@ -262,6 +302,8 @@ struct Build<'a> {
 }
 
 struct Built {
+    /// The log this build started, removed unless the swap happened.
+    new_log: StrayLog,
     db_id: String,
     replayed: BTreeMap<Owner, usize>,
     failed: Failed,
@@ -303,9 +345,13 @@ impl Build<'_> {
             let after_name = format!("workout-after-restore-{}.db", self.stamp);
             let new_log = self.req.mode == Mode::NoReplay || self.reader.is_none();
             let mut appended = None;
-            let finish = |appended: &mut Option<i64>| -> Result<Option<PathBuf>, StoreError> {
+            let mut stray = StrayLog::none(self.changes);
+            let finish = |appended: &mut Option<i64>,
+                          stray: &mut StrayLog|
+             -> Result<Option<PathBuf>, StoreError> {
                 if new_log {
                     store.start_log(self.changes, Some(&after_name), "partial restore", now)?;
+                    stray.id = store.log_id();
                 } else {
                     store.lock().advance_to_log_end()?;
                 }
@@ -321,7 +367,11 @@ impl Build<'_> {
                 *appended = Some(store.lock().log_event(
                     now,
                     "restored",
-                    json!({"copy": self.copy_name, "mode": mode, "failed": failed.len()}),
+                    json!({
+                        "copy": self.copy_name,
+                        "mode": mode,
+                        "failed": failed.iter().map(|(n, _, _)| *n).collect::<Vec<_>>(),
+                    }),
                 )?);
                 store.lock().quick_check()?;
                 if new_log {
@@ -329,7 +379,7 @@ impl Build<'_> {
                 }
                 Ok(None)
             };
-            let after_copy = match finish(&mut appended) {
+            let after_copy = match finish(&mut appended, &mut stray) {
                 Ok(a) => a,
                 Err(e) => {
                     // The entries this build appended to the current log are voided (the next start would too).
@@ -340,6 +390,7 @@ impl Build<'_> {
                 }
             };
             let built = Built {
+                new_log: stray,
                 db_id: store.db_id().map_err(|e| fail("the copy has no id", e))?,
                 replayed,
                 failed,
@@ -355,6 +406,34 @@ impl Build<'_> {
         };
         files::sync_file(self.built).map_err(|e| fail("the restored database", e))?;
         Ok(built)
+    }
+}
+
+/// A change log a build started: removed when dropped before `keep` (the build failed or the swap did not happen),
+/// since no database names it and it has the highest generation.
+struct StrayLog {
+    changes: PathBuf,
+    id: Option<String>,
+}
+
+impl StrayLog {
+    fn none(changes: &Path) -> StrayLog {
+        StrayLog {
+            changes: changes.to_path_buf(),
+            id: None,
+        }
+    }
+
+    fn keep(&mut self) {
+        self.id = None;
+    }
+}
+
+impl Drop for StrayLog {
+    fn drop(&mut self) {
+        if let Some(id) = self.id.take() {
+            change_log::remove_log(&self.changes, &id);
+        }
     }
 }
 
