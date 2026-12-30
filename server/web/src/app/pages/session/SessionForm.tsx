@@ -7,7 +7,7 @@
 import { useId, useRef, type ReactNode } from 'react';
 
 import { SbBox, SbCard, SbHeading, SbIcon, SbIconButton, SbScroll, SbSplitButton, SbStepper, SbText } from '../../../ds';
-import { formatKg } from '../../../model/kg';
+import { formatKg, parseKg } from '../../../model/kg';
 import { MAX_REPS, MAX_WEIGHT_G, WEIGHT_STEP_G } from '../../../model/session';
 import { copy } from '../../copy';
 import { RestBlock } from './RestBlock';
@@ -129,6 +129,7 @@ export function SessionForm({ model, wide, list, needsTap, tabOnly, layer, onOpe
           max={MAX_WEIGHT_G}
           step={WEIGHT_STEP_G}
           format={formatKg}
+          parse={parseKg}
           unit={words.kg}
           lessLabel={words.lowerWeight}
           moreLabel={words.raiseWeight}

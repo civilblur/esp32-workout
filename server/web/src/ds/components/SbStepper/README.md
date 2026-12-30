@@ -18,5 +18,12 @@ A number with − and +. Layer: composites.
 - Width: 136 px at its narrowest (44 | 46 | 44 and the outline); in a stretching parent the middle takes the rest.
 - `size`: `md` (44 px buttons), `lg` (56 × 48 px, the phone's exercise editor), or `xl` (56 × 56 px and a 40 px value,
   the dumbbell calculator).
+- Held: a − or + held 400 ms steps once, then once every 150 ms until released, at the end of its way, or the finger
+  slides off (the board's stepper: LVGL's long press, `kRepeatMs`; no speed-up). The release steps no more.
+- Typed: a tap on the value (or Enter on it) opens a text field over it with the phone's number keyboard
+  (`inputMode`: `numeric` for whole steps, else `decimal`). Enter or leaving it takes the number, Escape leaves it.
+  `parse` reads the text in the shown unit (`parseKg`: `"80"` → `80000` g); without it a plain number, point or comma.
+  The number is kept within `min` and `max` and put on the steps' grid (from `min`); with `stepTo` only bounded. Text
+  that is no number changes nothing.
 - Keyboard: the value is a `spinbutton` (↑ ↓, PageUp and PageDown for ten steps, Home, End). At a bound a button is `aria-disabled` and keeps the focus.
 - Types: `SbStepperProps` (`SbStepper.tsx`).

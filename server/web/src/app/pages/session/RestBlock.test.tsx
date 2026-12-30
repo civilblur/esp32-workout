@@ -112,7 +112,34 @@ test('the tap line shows under the countdown until a tap turns sound on', async 
   expect(timer()).toHaveTextContent(copy.session.tapForAlarm);
   expect(audio.voices()).toEqual([]);
   await user.click(screen.getByRole('heading', { level: 2, name: 'Deadlifts' }));
-  expect(timer()).not.toHaveTextContent(copy.session.tapForAlarm);
+  // Not read or seen any more; its room stays (the next test).
+  expect(screen.getByText(copy.session.tapForAlarm)).toHaveClass('invisible');
+  expect(screen.getByText(copy.session.tapForAlarm)).toHaveAttribute('aria-hidden', 'true');
   // It rings from the rest's end for the default 10 s, a chime every 2 s.
   expect(audio.voices().map((v) => v.from)).toEqual([52, 54, 56, 58, 60]);
+});
+
+test('the tap that turns sound on also does what it hit, and nothing under the finger moves (F01)', async () => {
+  const audio = fakeAudio();
+  vi.stubGlobal(
+    'AudioContext',
+    class {
+      constructor() {
+        return Object.assign(audio.context, { state: 'running', addEventListener: () => {} });
+      }
+    },
+  );
+  const { user } = await openResting(38_000);
+  const reps = () => screen.getByRole('spinbutton', { name: words.reps });
+  const before = Number(reps().getAttribute('aria-valuenow'));
+  const hint = screen.getByText(copy.session.tapForAlarm);
+  await user.click(screen.getByRole('button', { name: words.fewerReps }));
+  expect(reps()).toHaveAttribute('aria-valuenow', String(before - 1));
+  // The line is still there, unseen: a phone's tap lands where the finger went down, so nothing may move up under it.
+  expect(screen.getByText(copy.session.tapForAlarm)).toBe(hint);
+  expect(hint).toHaveClass('invisible');
+  // The next rest has no tap line to keep.
+  await user.click(logButton(2));
+  expect(timer()).toHaveTextContent('1:30');
+  expect(screen.queryByText(copy.session.tapForAlarm)).not.toBeInTheDocument();
 });

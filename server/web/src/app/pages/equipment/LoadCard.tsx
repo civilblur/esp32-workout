@@ -55,6 +55,7 @@ export function LoadCard({ draft }: { draft: EquipmentDraft }) {
                 max={MAX_G}
                 step={STEP_G}
                 format={formatKg}
+                parse={parseKg}
                 unit={words.kg}
                 size="xl"
                 lessLabel={words.lighter}

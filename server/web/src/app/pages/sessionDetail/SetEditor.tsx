@@ -2,7 +2,7 @@
 import { useId, useLayoutEffect, useRef } from 'react';
 
 import { SbBox, SbButton, SbCard, SbHeading, SbStepper, SbText } from '../../../ds';
-import { formatKg } from '../../../model/kg';
+import { formatKg, parseKg } from '../../../model/kg';
 import type { LoggedSet } from '../../../model/records';
 import { MAX_REPS, MAX_WEIGHT_G, WEIGHT_STEP_G } from '../../../model/session';
 import { copy } from '../../copy';
@@ -41,6 +41,7 @@ export function SetFields({ set, draft, onChange }: FieldsProps) {
           max={MAX_WEIGHT_G}
           step={WEIGHT_STEP_G}
           format={formatKg}
+          parse={parseKg}
           unit={words.kg}
           lessLabel={words.lowerWeight}
           moreLabel={words.raiseWeight}

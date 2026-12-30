@@ -1,4 +1,15 @@
-import { useId, type HTMLAttributes, type KeyboardEvent, type Ref } from 'react';
+import {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type HTMLAttributes,
+  type KeyboardEvent,
+  type PointerEvent,
+  type Ref,
+} from 'react';
+import { flushSync } from 'react-dom';
 import '../../foundation/motion.css';
 import '../../foundation/stateLayer.css';
 import { SbBox } from '../SbBox';
@@ -6,12 +17,17 @@ import { SbIconButton } from '../SbIconButton';
 import { SbText } from '../SbText';
 import './SbStepper.css';
 
+/** A button held this long starts to repeat (the board's stepper: LVGL's long press, 400 ms). */
+export const SB_STEPPER_HOLD_MS = 400;
+/** Then one step every this long, as the board's stepper (`kRepeatMs`). */
+export const SB_STEPPER_REPEAT_MS = 150;
+
 export interface SbStepperProps extends Omit<HTMLAttributes<HTMLDivElement>, 'children' | 'onChange'> {
   /** The value's name, read out; no text is shown. `aria-labelledby` (a visible label's id) wins over it. */
   label: string;
   /** The number. */
   value: number;
-  /** A button or a key asks for this number. */
+  /** A button, a key or a typed number asks for this number. */
   onValueChange: (value: number) => void;
   /** The lowest number. */
   min: number;
@@ -26,6 +42,13 @@ export interface SbStepperProps extends Omit<HTMLAttributes<HTMLDivElement>, 'ch
   stepTo?: (value: number, direction: -1 | 1) => number | null;
   /** The number as text. @default String */
   format?: (value: number) => string;
+  /**
+   * A typed text as the number (`format`'s other way: `"80"` → `80000` for a weight in grams), or `null` when it is no
+   * number. @default a plain number, point or comma
+   */
+  parse?: (text: string) => number | null;
+  /** The phone's keyboard for a typed number. @default 'numeric' with whole steps and no `parse`, else 'decimal' */
+  inputMode?: 'numeric' | 'decimal';
   /** The value's unit, read out after it ("8.25 kg"); not shown: the visible label carries it ("WEIGHT (KG)"), so the
    * number has the room and keeps one size. @default undefined */
   unit?: string;
@@ -45,6 +68,12 @@ export interface SbStepperProps extends Omit<HTMLAttributes<HTMLDivElement>, 'ch
 const plain = { variant: 'title' } as const;
 const readout = { variant: 'display', size: '2xl' } as const;
 
+/** A plain number, point or comma; `null` for anything else. */
+function parseNumber(text: string): number | null {
+  const match = /^-?\d+(?:[.,]\d+)?$/.exec(text.trim());
+  return match === null ? null : Number(match[0].replace(',', '.'));
+}
+
 export function SbStepper({
   label,
   value,
@@ -54,6 +83,8 @@ export function SbStepper({
   step = 1,
   stepTo,
   format = String,
+  parse,
+  inputMode,
   unit,
   lessLabel,
   moreLabel,
@@ -64,16 +95,62 @@ export function SbStepper({
 }: SbStepperProps) {
   const valueId = useId();
   const text = format(value);
+  /** The typed text while the number is typed. */
+  const [entry, setEntry] = useState<string | null>(null);
+  const valueRef = useRef<HTMLDivElement>(null);
+  const entryRef = useRef<HTMLInputElement>(null);
 
+  const bound = (next: number) => Math.min(max, Math.max(min, Math.round(next * 1e6) / 1e6));
   const change = (next: number) => {
     // Rounded: 0.1 steps would otherwise drift.
-    const bounded = Math.min(max, Math.max(min, Math.round(next * 1e6) / 1e6));
+    const bounded = bound(next);
     if (!disabled && bounded !== value) onValueChange(bounded);
   };
   // With `stepTo`, the numbers one press reaches; none: that way is at its end.
-  const lower = stepTo ? stepTo(value, -1) : value - step;
-  const higher = stepTo ? stepTo(value, 1) : value + step;
+  const towards = (from: number, direction: -1 | 1) => (stepTo ? stepTo(from, direction) : from + direction * step);
+  const lower = towards(value, -1);
+  const higher = towards(value, 1);
+
+  // A held button steps from the value as drawn last, which the steps before it have changed.
+  const latest = useRef({ value, towards, change });
+  useLayoutEffect(() => {
+    latest.current = { value, towards, change };
+  });
+  const hold = useRef<{ timer: ReturnType<typeof setTimeout> | undefined; repeated: boolean }>({
+    timer: undefined,
+    repeated: false,
+  });
+  const stopHold = () => {
+    clearTimeout(hold.current.timer);
+    clearInterval(hold.current.timer);
+    hold.current.timer = undefined;
+  };
+  useEffect(() => stopHold, []);
+  /** One step of a held button; at the end of its way the repeat stops. */
+  const stepHeld = (direction: -1 | 1) => {
+    const { value: from, towards: to, change: go } = latest.current;
+    const next = to(from, direction);
+    if (next === null || (direction < 0 ? from <= min : from >= max)) return stopHold();
+    go(next);
+    // Until the page draws it: the next step goes on from there.
+    latest.current = { ...latest.current, value: bound(next) };
+  };
+  const startHold = (direction: -1 | 1) => (event: PointerEvent<HTMLButtonElement>) => {
+    if (disabled || event.button !== 0) return;
+    stopHold();
+    hold.current.repeated = false;
+    hold.current.timer = setTimeout(() => {
+      hold.current.repeated = true;
+      stepHeld(direction);
+      hold.current.timer = setInterval(() => stepHeld(direction), SB_STEPPER_REPEAT_MS);
+    }, SB_STEPPER_HOLD_MS);
+  };
+
   const handleKeyDown = (event: KeyboardEvent) => {
+    if (event.key === 'Enter') {
+      event.preventDefault();
+      return openEntry();
+    }
     const targets: Record<string, number | null> = stepTo
       ? { ArrowUp: higher, ArrowDown: lower }
       : {
@@ -89,42 +166,113 @@ export function SbStepper({
     event.preventDefault();
     if (next !== null) change(next);
   };
+
+  /** In the same tap: a phone opens its keyboard only for a field focused there. */
+  const openEntry = () => {
+    if (disabled) return;
+    flushSync(() => setEntry(text));
+    entryRef.current?.focus();
+    entryRef.current?.select();
+  };
+  /** Within the bounds, and on the steps' grid where the steps are even. */
+  const fit = (typed: number) => {
+    const bounded = bound(typed);
+    return stepTo ? bounded : bound(min + Math.round((bounded - min) / step) * step);
+  };
+  const closeEntry = (typed: string | null, refocus: boolean) => {
+    // Once: the field's blur as it goes must not take the text a second time.
+    if (entryRef.current === null || entryRef.current.dataset.closed !== undefined) return;
+    entryRef.current.dataset.closed = '';
+    setEntry(null);
+    const parsed = typed === null ? null : (parse ?? parseNumber)(typed);
+    if (parsed !== null && Number.isFinite(parsed)) change(fit(parsed));
+    if (refocus) queueMicrotask(() => valueRef.current?.focus());
+  };
+  const keyboard = inputMode ?? (parse === undefined && Number.isInteger(step) ? 'numeric' : 'decimal');
+
   // At a bound a button is `aria-disabled`, not `disabled`: the one just pressed keeps the focus.
-  const button = (name: string, icon: 'remove' | 'plus', next: number | null, bound: number) => (
-    <SbIconButton
-      icon={icon}
-      label={name}
-      aria-controls={valueId}
-      disabled={disabled}
-      aria-disabled={next === null || (icon === 'remove' ? value <= bound : value >= bound) || undefined}
-      onClick={() => next !== null && change(next)}
-    />
-  );
+  const button = (name: string, icon: 'remove' | 'plus', next: number | null, end: number) => {
+    const direction = icon === 'remove' ? -1 : 1;
+    return (
+      <SbIconButton
+        icon={icon}
+        label={name}
+        aria-controls={valueId}
+        disabled={disabled}
+        aria-disabled={next === null || (icon === 'remove' ? value <= end : value >= end) || undefined}
+        onPointerDown={startHold(direction)}
+        onPointerUp={stopHold}
+        onPointerCancel={stopHold}
+        onPointerLeave={stopHold}
+        onContextMenu={(event) => event.preventDefault()}
+        onClick={() => {
+          // The release of a held button steps no more (the board's: a short click steps, a long press repeats).
+          if (hold.current.repeated) {
+            hold.current.repeated = false;
+            return;
+          }
+          if (next !== null) change(next);
+        }}
+      />
+    );
+  };
 
   return (
     <SbBox {...rest} data-component="SbStepper" data-size={size} data-disabled={disabled || undefined}>
       {button(lessLabel, 'remove', lower, min)}
-      <div
-        id={valueId}
-        data-part="value"
-        className="sb-state-layer"
-        role="spinbutton"
-        tabIndex={disabled ? -1 : 0}
-        aria-label={label}
-        aria-labelledby={labelledBy}
-        aria-valuenow={value}
-        aria-valuemin={min}
-        aria-valuemax={max}
-        aria-valuetext={unit ? `${text} ${unit}` : text}
-        aria-disabled={disabled || undefined}
-        onKeyDown={handleKeyDown}
-      >
-        <span data-part="text">
-          <SbText {...(size === 'xl' ? readout : plain)} tone="inherit">
-            {text}
+      {entry === null ? (
+        <div
+          ref={valueRef}
+          id={valueId}
+          data-part="value"
+          className="sb-state-layer"
+          role="spinbutton"
+          tabIndex={disabled ? -1 : 0}
+          aria-label={label}
+          aria-labelledby={labelledBy}
+          aria-valuenow={value}
+          aria-valuemin={min}
+          aria-valuemax={max}
+          aria-valuetext={unit ? `${text} ${unit}` : text}
+          aria-disabled={disabled || undefined}
+          onKeyDown={handleKeyDown}
+          onClick={openEntry}
+        >
+          <span data-part="text">
+            <SbText {...(size === 'xl' ? readout : plain)} tone="inherit">
+              {text}
+            </SbText>
+          </span>
+        </div>
+      ) : (
+        <div id={valueId} data-part="value" data-entry="">
+          <SbText {...(size === 'xl' ? readout : plain)} tone="inherit" className="block w-full">
+            <input
+              ref={entryRef}
+              data-part="entry"
+              type="text"
+              inputMode={keyboard}
+              enterKeyHint="done"
+              autoComplete="off"
+              aria-label={label}
+              aria-labelledby={labelledBy}
+              value={entry}
+              onChange={(event) => setEntry(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter') {
+                  event.preventDefault();
+                  closeEntry(entry, true);
+                } else if (event.key === 'Escape') {
+                  event.preventDefault();
+                  event.stopPropagation();
+                  closeEntry(null, true);
+                }
+              }}
+              onBlur={() => closeEntry(entry, false)}
+            />
           </SbText>
-        </span>
-      </div>
+        </div>
+      )}
       {button(moreLabel, 'plus', higher, max)}
     </SbBox>
   );

@@ -39,7 +39,13 @@ const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds
 export function RestBlock({ endMs, totalMs, setNumber, needsTap, onAddMinute, ref }: RestBlockProps) {
   const view = restView(endMs, totalMs, serverNow());
   useSecondTick(endMs, view.shown);
+  // The rest whose tap line was shown. Once a tap turns sound on, the line keeps its room until that rest ends: the
+  // controls under the finger must not move between the press and the release, or a phone's tap lands beside the
+  // control it was meant for and is lost (F01).
+  const [tapLineOf, setTapLineOf] = useState<number | null>(null);
+  if (needsTap && tapLineOf !== endMs) setTapLineOf(endMs);
   if (!view.shown) return null;
+  const tapLine = needsTap || tapLineOf === endMs;
   const label = view.over
     ? words.restOver(view.seconds, setNumber)
     : words.restLeft(view.seconds, setNumber, Math.round(totalMs / 1000));
@@ -62,8 +68,13 @@ export function RestBlock({ endMs, totalMs, setNumber, needsTap, onAddMinute, re
       <div aria-hidden="true" className="h-0.75 bg-sb-disabled">
         <div data-part="progress" className="h-full bg-sb-accent" style={{ width: `${view.permille / 10}%` }} />
       </div>
-      {needsTap && !view.over && (
-        <SbText variant="body" tone="description">
+      {tapLine && !view.over && (
+        <SbText
+          variant="body"
+          tone="description"
+          aria-hidden={needsTap ? undefined : true}
+          className={needsTap ? undefined : 'invisible'}
+        >
           {words.tapForAlarm}
         </SbText>
       )}

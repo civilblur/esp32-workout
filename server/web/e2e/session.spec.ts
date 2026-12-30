@@ -494,6 +494,29 @@ test('UNDO SET 2 hides it', async () => {
   expect((await shownSets()).map((set) => set.data.set_no)).toEqual([1]);
 });
 
+test('the tap that turns the rest alarm on also does what it hit (F01)', async () => {
+  // A rest that runs: the reloaded page has no sound yet, so it asks for a tap.
+  const [one] = await shownSets();
+  const stored = (await storedSession()).session;
+  const rest = { set_id: one!.id, ends_at_ms: Date.now() + 90_000 };
+  await write([again(stored, { data: { ...stored.data, rest } })]);
+  await page.reload();
+  await expect(timer()).toBeVisible();
+  const hint = page.getByText(words.tapForAlarm, { exact: true });
+  await expect(hint).toBeVisible();
+  const reps = spin(words.reps);
+  const before = Number(await reps.getAttribute('aria-valuenow'));
+  const fewer = button(words.fewerReps);
+  // A finger on a phone, the mouse wide: the first tap on − counts.
+  if (phone) await fewer.tap();
+  else await fewer.click();
+  await expect(reps).toHaveAttribute('aria-valuenow', String(before - 1));
+  await expect(hint).toBeHidden();
+  if (phone) await button(words.moreReps).tap();
+  else await button(words.moreReps).click();
+  await expect(reps).toHaveAttribute('aria-valuenow', String(before));
+});
+
 test('the pill leads back to the session from Stats', async () => {
   await navLink(copy.nav.stats).click();
   await expect(heading(copy.stats.title)).toBeVisible();

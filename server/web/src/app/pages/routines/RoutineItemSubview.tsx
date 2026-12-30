@@ -7,6 +7,7 @@ import { useLayoutEffect, useRef } from 'react';
 import { SbBox, SbButton, SbDivider, SbStepper, SbText } from '../../../ds';
 import type { Exercise } from '../../../model/records';
 import type { Snapshot } from '../../../model/replica';
+import { formatRest, parseRest } from '../../../model/restTime';
 import { copy } from '../../copy';
 import { Group } from '../exercises/exerciseFields';
 import {
@@ -23,7 +24,6 @@ import { SelectedExerciseFields } from './SelectedExercisePanel';
 
 const words = copy.routines;
 
-const mmss = (s: number) => `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
 
 interface SubviewProps {
   draft: RoutineDraft;
@@ -49,6 +49,7 @@ export function RoutineItemSubview({ draft, snapshot, row, tried, onChange, onEx
     [min, max, step]: [number, number, number],
     [lessLabel, moreLabel]: [string, string],
     format?: (value: number) => string,
+    parse?: (text: string) => number | null,
   ) => (
     <Group label={label}>
       <SbStepper
@@ -59,6 +60,8 @@ export function RoutineItemSubview({ draft, snapshot, row, tried, onChange, onEx
         max={max}
         step={step}
         format={format}
+        parse={parse}
+        inputMode="numeric"
         size="lg"
         lessLabel={lessLabel}
         moreLabel={moreLabel}
@@ -78,7 +81,7 @@ export function RoutineItemSubview({ draft, snapshot, row, tried, onChange, onEx
     >
       {number('sets', words.sets, [1, MAX_SETS, 1], [words.setsLess, words.setsMore])}
       {number('reps', words.reps, [1, MAX_REPS, 1], [words.repsLess, words.repsMore])}
-      {number('restS', words.rest, [0, MAX_REST_S, REST_STEP_S], [copy.exercises.restShorter, copy.exercises.restLonger], mmss)}
+      {number('restS', words.rest, [0, MAX_REST_S, REST_STEP_S], [copy.exercises.restShorter, copy.exercises.restLonger], formatRest, parseRest)}
       <SbDivider />
       <SbText variant="body" tone="description">
         {words.appliesEverywhere}
