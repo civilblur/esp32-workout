@@ -257,6 +257,7 @@ pub fn check_content(kind: &str, data: &Value, stored: Option<&Value>) -> Result
         "exercise" => check_exercise(map, &changed),
         "routine" => check_routine(map, &changed),
         "rotation" => check_rotation(map, &changed),
+        "rest_change" => check_rest_change(map, &changed, stored.is_none()),
         _ => Ok(()),
     }
 }
@@ -501,6 +502,33 @@ fn check_rotation(m: &Map, changed: &dyn Fn(&str) -> bool) -> Result<(), Content
     }
 }
 
+/// A `rest_change` (GLOSSARY "Rest change"): a key is checked when it changed; an absent one is refused only on a new
+/// record (a stored one, perhaps pushed by the board with any numbers, stays hideable).
+fn check_rest_change(
+    m: &Map,
+    changed: &dyn Fn(&str) -> bool,
+    is_new: bool,
+) -> Result<(), ContentFault> {
+    type Rule<'a> = (&'a str, &'a dyn Fn(&Value) -> bool, &'a str);
+    let rules: [Rule; 3] = [
+        ("session_id", &is_hex32, "a session id, 32 lowercase hex"),
+        ("set_id", &is_hex32, "a set id, 32 lowercase hex"),
+        (
+            "add_ms",
+            &|v| is_int(v, 1000, 600_000),
+            "a whole number of ms, 1000 to 600000",
+        ),
+    ];
+    for (key, ok, rule) in rules {
+        match m.get(key) {
+            Some(v) if changed(key) && !ok(v) => return Err(bad_value(key, rule)),
+            None if is_new => return Err(bad_value(key, rule)),
+            _ => {}
+        }
+    }
+    Ok(())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -531,6 +559,40 @@ mod tests {
 
     fn value(field: &str) -> (&'static str, String) {
         ("bad_value", field.to_string())
+    }
+
+    fn rest_change() -> Value {
+        json!({"session_id": "5".repeat(32), "set_id": "e".repeat(32), "add_ms": 60000})
+    }
+
+    #[test]
+    fn rest_change_limits() {
+        assert!(check_content("rest_change", &rest_change(), None).is_ok());
+        for bad in [json!(999), json!(600001), json!(1.5), json!("60000")] {
+            let data = with(rest_change(), "add_ms", bad);
+            assert_eq!(fault("rest_change", &data, None), value("add_ms"));
+        }
+        for key in ["set_id", "session_id"] {
+            for bad in [json!("E".repeat(32)), json!("e".repeat(31)), json!(7)] {
+                let data = with(rest_change(), key, bad);
+                assert_eq!(fault("rest_change", &data, None), value(key));
+            }
+            let mut absent = rest_change();
+            absent.as_object_mut().unwrap().remove(key);
+            assert_eq!(fault("rest_change", &absent, None), value(key));
+        }
+        let mut absent = rest_change();
+        absent.as_object_mut().unwrap().remove("add_ms");
+        assert_eq!(fault("rest_change", &absent, None), value("add_ms"));
+    }
+
+    #[test]
+    fn a_stored_rest_change_checks_only_changed_keys() {
+        let pushed = with(rest_change(), "add_ms", json!(5));
+        assert!(check_content("rest_change", &pushed, Some(&pushed)).is_ok());
+        let mut no_session = rest_change();
+        no_session.as_object_mut().unwrap().remove("session_id");
+        assert!(check_content("rest_change", &no_session, Some(&no_session)).is_ok());
     }
 
     #[test]

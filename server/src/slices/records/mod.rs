@@ -385,6 +385,58 @@ mod tests {
         assert_eq!(r.max_change_no().unwrap(), before);
     }
 
+    fn rest_change_data(add_ms: i64) -> Value {
+        json!({"session_id": id(5), "set_id": id(6), "add_ms": add_ms})
+    }
+
+    fn hide(n: u32, kind: &str, base: i64, data: Value) -> WebWrite {
+        WebWrite {
+            hidden: true,
+            ..web(kind, n, base, data)
+        }
+    }
+
+    #[test]
+    fn a_stored_rest_change_keeps_its_data() {
+        let r = records();
+        let stored = r
+            .edit(&live(), |_| {
+                Ok(vec![web("rest_change", 1, 0, rest_change_data(60000))])
+            })
+            .unwrap();
+        let base = stored.records[0].change_no;
+        let out = r.edit(&live(), |_| {
+            Ok(vec![web("rest_change", 1, base, rest_change_data(120000))])
+        });
+        assert!(matches!(out, Err(WriteError::LoggedRecord { index: 0 })));
+        let hidden = r
+            .edit(&live(), |_| {
+                Ok(vec![hide(1, "rest_change", base, rest_change_data(60000))])
+            })
+            .unwrap();
+        assert!(hidden.records[0].record.hidden);
+    }
+
+    #[test]
+    fn a_pushed_rest_change_is_never_checked_and_stays_hideable() {
+        let r = records();
+        r.push(&pushed("rest_change", 2, 1, rest_change_data(5)))
+            .unwrap();
+        let stored = r.get(&id(2)).unwrap().unwrap();
+        assert_eq!(stored.record.data["add_ms"], 5);
+        let hidden = r
+            .edit(&live(), |_| {
+                Ok(vec![hide(
+                    2,
+                    "rest_change",
+                    stored.change_no,
+                    rest_change_data(5),
+                )])
+            })
+            .unwrap();
+        assert!(hidden.records[0].record.hidden);
+    }
+
     #[test]
     fn edit_runs_the_web_write_rules() {
         let r = records();
