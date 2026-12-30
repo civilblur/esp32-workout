@@ -191,3 +191,12 @@ Relayed from the esp32-music-display session, then answered in this repo's plan 
   but do note that i still want the separation of what the slider shows in volume level and what is actually being set
   as the volume". The slider shows the Volume level entity's value; sliding sets the Volume control entity. Whether
   that changes the level is not the app's concern: the level can come from another device (as NERV OS does).
+- 2026-12-30: The goal is production. Before it, walk the web app by hand in Orca's browser, check that the board and
+  the web stay in sync, write down every finding, then fix them.
+- 2026-12-30: Backups may stay on the same disk as the database: the owner copies that content to a remote place
+  already. A local backup tool is enough.
+- 2026-12-30: Prove a restore from start to finish on a populated instance: make many changes, restore, and check that
+  everything is still there.
+- 2026-12-30: The web app needs no install as a PWA (plain HTTP on the local network, no HTTPS for now). It should run
+  offline for most things and sync again once the connection is back.
+- 2026-12-30: Board pushes keep skipping the content checks (never refused), as recommended.
