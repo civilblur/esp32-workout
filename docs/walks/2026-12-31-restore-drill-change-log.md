@@ -19,6 +19,10 @@ is named for the plan.
 
 ## Run A: plain binary
 
+Run twice: first at `0b9005b8`, then again after the code review's fixes (`6383f2e1` and after, port `51206`) with
+the same numbers: 0 differences in 250 records, 6/6 security checks, the board's 199 records all kept. The crash case
+below is the second run's.
+
 | Step | Result |
 | --- | --- |
 | Backups | first start: `backup written: …/workout-2026-12-30.db` (the database before setup); the restart after `populate`: `backup skipped: workout-2026-12-30.db is kept; later changes are in the change log`. So today's copy is older than everything populated, and the restore has to replay all of it |
@@ -32,23 +36,22 @@ is named for the plan.
 
 ### The crash case
 
-`crash-loop` posted web sessions with one set each (one batch per request) while the server was killed with SIGKILL
-after 4 s; it recorded every batch answered 200. Then `restore.sh … 2026-12-30 --yes` without starting the server in
-between, and a start:
+The server ran as a debug build with `WORKOUTD_TEST_SLOW_COMMIT_MS=400` (a wait between a change log append and its
+commit, read only by debug builds), so the kill lands inside a write. `crash-loop` posted web sessions with one set
+each (one batch per request) and recorded every batch answered 200 and the one in flight; the server was killed with
+SIGKILL after 5 s. Then `restore.sh … 2026-12-30 --yes` without starting the server in between, and a start:
 
 | | Result |
 | --- | --- |
-| Batches answered 200 before the kill | 730 |
+| Batches answered 200 before the kill | 12 |
+| The log at the kill | the database at entry 65, the log at 66: one entry written, never committed |
+| The restore | voided it (`void {from: 66, to: 66}`) and replayed up to 65 |
 | Missing after the restore | **0** |
+| The batch in flight | **absent** (not half there) |
 | Sets without their session | **0** |
 | Today's copy | sha256 unchanged |
 
-The kill landed between two requests: the log had no entry above the database's place, so no `void` was needed. The
-entry-above-the-place case (written, never committed) is covered by the unit test
-`restore_after_a_crash_does_not_replay_the_uncommitted_tail`.
-
-The log afterwards: one log (generation 1), 784 lines, two `restored` entries; the backup folder holds today's copy
-and the two safety copies.
+(The first run, without the wait, killed the server between two requests: 730 batches answered, 0 missing.)
 
 ## Run D: Docker
 
