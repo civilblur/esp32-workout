@@ -292,6 +292,10 @@ describe('a tap on the value types a number', () => {
     expect(onValueChange).toHaveBeenLastCalledWith(80_000);
     await userEvent.click(spin());
     await userEvent.keyboard('{Control>}a{/Control}heavy{Enter}');
+    // No number: the field stays, marked, its text selected to be typed over; Escape leaves it.
+    expect(screen.getByRole('textbox')).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.getByRole('textbox')).toHaveFocus();
+    await userEvent.keyboard('{Escape}');
     await userEvent.click(spin());
     await userEvent.keyboard('{Control>}a{/Control}60{Escape}');
     expect(onValueChange).toHaveBeenCalledTimes(1);
@@ -313,4 +317,18 @@ describe('a tap on the value types a number', () => {
     await userEvent.click(screen.getByRole('spinbutton'));
     expect(screen.queryByRole('textbox')).not.toBeInTheDocument();
   });
+});
+
+test('xl steps a long figure down so it stays between the buttons, typed too', async () => {
+  const kg = (g: number) => String(g / 1000);
+  const grams = (text: string) => Math.round(Number(text) * 1000);
+  render(<Held initial={80_500} min={0} max={500_000} step={250} size="xl" format={kg} parse={grams} />);
+  const type = () => screen.getByRole('spinbutton').querySelector('[data-component="SbText"]')!;
+  expect(type()).toHaveClass('text-sb-display-2xl');
+  await userEvent.click(screen.getByRole('spinbutton'));
+  await userEvent.keyboard('{Control>}a{/Control}142.75');
+  expect(screen.getByRole('textbox').closest('[data-component="SbText"]')).toHaveClass('text-sb-title-lg');
+  await userEvent.keyboard('{Enter}');
+  expect(type()).toHaveClass('text-sb-title-lg');
+  expect(screen.getByRole('spinbutton')).toHaveTextContent('142.75');
 });

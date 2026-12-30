@@ -67,6 +67,17 @@ export interface SbStepperProps extends Omit<HTMLAttributes<HTMLDivElement>, 'ch
 
 const plain = { variant: 'title' } as const;
 const readout = { variant: 'display', size: '2xl' } as const;
+const readoutLong = { variant: 'headline' } as const;
+
+/**
+ * The value's type: `xl` steps down for a long figure so it stays between the buttons (the board's `get_value_role`):
+ * 40 px up to 4 characters ("80.5"), 32 px for 5 ("142.5"), then the plain title ("142.75"). A typed text is sized by
+ * its own length, so no digit is cut while it is typed.
+ */
+function typeOf(size: 'md' | 'lg' | 'xl', text: string) {
+  if (size !== 'xl') return plain;
+  return text.length <= 4 ? readout : text.length === 5 ? readoutLong : plain;
+}
 
 /** A plain number, point or comma; `null` for anything else. */
 function parseNumber(text: string): number | null {
@@ -179,13 +190,22 @@ export function SbStepper({
     const bounded = bound(typed);
     return stepTo ? bounded : bound(min + Math.round((bounded - min) / step) * step);
   };
+  const read = (typed: string) => {
+    const parsed = (parse ?? parseNumber)(typed);
+    return parsed !== null && Number.isFinite(parsed) ? parsed : null;
+  };
+  /** Enter on text that is no number: the field stays, the text selected and marked, so it can be typed again. */
+  const refuse = () => {
+    entryRef.current?.setAttribute('aria-invalid', 'true');
+    entryRef.current?.select();
+  };
   const closeEntry = (typed: string | null, refocus: boolean) => {
     // Once: the field's blur as it goes must not take the text a second time.
     if (entryRef.current === null || entryRef.current.dataset.closed !== undefined) return;
     entryRef.current.dataset.closed = '';
     setEntry(null);
-    const parsed = typed === null ? null : (parse ?? parseNumber)(typed);
-    if (parsed !== null && Number.isFinite(parsed)) change(fit(parsed));
+    const parsed = typed === null ? null : read(typed);
+    if (parsed !== null) change(fit(parsed));
     if (refocus) queueMicrotask(() => valueRef.current?.focus());
   };
   const keyboard = inputMode ?? (parse === undefined && Number.isInteger(step) ? 'numeric' : 'decimal');
@@ -239,14 +259,14 @@ export function SbStepper({
           onClick={openEntry}
         >
           <span data-part="text">
-            <SbText {...(size === 'xl' ? readout : plain)} tone="inherit">
+            <SbText {...typeOf(size, text)} tone="inherit">
               {text}
             </SbText>
           </span>
         </div>
       ) : (
         <div id={valueId} data-part="value" data-entry="">
-          <SbText {...(size === 'xl' ? readout : plain)} tone="inherit" className="block w-full">
+          <SbText {...typeOf(size, entry)} tone="inherit" className="block w-full">
             <input
               ref={entryRef}
               data-part="entry"
@@ -257,11 +277,15 @@ export function SbStepper({
               aria-label={label}
               aria-labelledby={labelledBy}
               value={entry}
-              onChange={(event) => setEntry(event.target.value)}
+              onChange={(event) => {
+                event.target.removeAttribute('aria-invalid');
+                setEntry(event.target.value);
+              }}
               onKeyDown={(event) => {
                 if (event.key === 'Enter') {
                   event.preventDefault();
-                  closeEntry(entry, true);
+                  if (read(entry) === null && entry.trim() !== '') refuse();
+                  else closeEntry(entry, true);
                 } else if (event.key === 'Escape') {
                   event.preventDefault();
                   event.stopPropagation();

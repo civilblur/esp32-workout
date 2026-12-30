@@ -828,7 +828,7 @@ export const copy = {
     waiting: (n: number) => `Can't reach the server. ${n} waiting on this browser.`,
     /** Over plain HTTP no worker keeps the app: a reload without the server would not open it again (F03). */
     waitingKeepOpen: (n: number) =>
-      `Can't reach the server. ${n} waiting on this browser: keep this page open until ${n === 1 ? 'it is' : 'they are'} sent.`,
+      `Offline: ${n} ${n === 1 ? 'change' : 'changes'} waiting. Keep this page open until ${n === 1 ? 'it is' : 'they are'} sent.`,
     refused: (n: number) => `${n} refused by the server, kept on this browser.`,
     retry: 'RETRY',
   },
@@ -839,7 +839,7 @@ export const copy = {
   /** One field the other side set, for `staleNow`. */
   isNow: (field: string, value: string) => `${field} is now ${value}`,
   /** An editor's SAVE with the server gone: the draft stays and is saved once the server answers (F08). */
-  saveOffline: 'Not saved: offline. It will save when back online.',
+  saveOffline: 'Not saved: offline. Keep this page open and it will save when the server is back.',
   unsaved: 'Unsaved changes',
   save: 'SAVE',
   notFound: 'No such page',

@@ -23,7 +23,9 @@ A number with − and +. Layer: composites.
 - Typed: a tap on the value (or Enter on it) opens a text field over it with the phone's number keyboard
   (`inputMode`: `numeric` for whole steps, else `decimal`). Enter or leaving it takes the number, Escape leaves it.
   `parse` reads the text in the shown unit (`parseKg`: `"80"` → `80000` g); without it a plain number, point or comma.
-  The number is kept within `min` and `max` and put on the steps' grid (from `min`); with `stepTo` only bounded. Text
-  that is no number changes nothing.
+  The number is kept within `min` and `max` and put on the steps' grid (from `min`); with `stepTo` only bounded. Enter
+  on text that is no number keeps the field open, marked `aria-invalid`, its text selected; leaving it changes nothing.
+- `xl` steps a long figure down so it stays between the buttons, as the board's stepper does: 40 px up to 4 characters,
+  32 px for 5, then the plain title; a typed text by its own length.
 - Keyboard: the value is a `spinbutton` (↑ ↓, PageUp and PageDown for ten steps, Home, End). At a bound a button is `aria-disabled` and keeps the focus.
 - Types: `SbStepperProps` (`SbStepper.tsx`).

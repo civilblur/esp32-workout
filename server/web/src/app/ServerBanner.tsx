@@ -1,5 +1,5 @@
 /** How the app says that something went wrong with the server. */
-import { useCallback, useEffect, useSyncExternalStore, type ReactNode } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useSyncExternalStore, type ReactNode } from 'react';
 
 import { SbBox, SbButton, SbIcon, SbText } from '../ds';
 import { useOutboxState, useReplica } from '../model/ReplicaProvider';
@@ -33,6 +33,23 @@ export function useServerOffline(): boolean {
   const replica = useReplica();
   const subscribe = useCallback((listener: () => void) => replica.subscribeExchanges(listener), [replica]);
   return useSyncExternalStore(subscribe, () => replica.offline());
+}
+
+/**
+ * Calls `onBack` when the server answers again after the banner was up: a part that read the server on its own reads
+ * again, rather than keep saying it can't (the UX review of wave A).
+ */
+export function useServerBack(onBack: () => void): void {
+  const offline = useServerOffline();
+  const latest = useRef(onBack);
+  useLayoutEffect(() => {
+    latest.current = onBack;
+  });
+  const was = useRef(offline);
+  useEffect(() => {
+    if (was.current && !offline) latest.current();
+    was.current = offline;
+  }, [offline]);
 }
 
 /** In a page's place while the records have never come: an empty page would read as an empty database. */

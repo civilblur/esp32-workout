@@ -6,7 +6,9 @@ import { SbProvider } from '../ds';
 import { memoryStore } from '../model/localStore';
 import { Replica } from '../model/replica';
 import { ReplicaProvider } from '../model/ReplicaProvider';
-import { ServerBanner } from './ServerBanner';
+import { copy } from './copy';
+import { ListFailed } from './pages/settings/parts';
+import { ServerBanner, useServerBack } from './ServerBanner';
 
 const offline = () => Promise.reject(new ApiError(0, 'offline', 'no'));
 
@@ -37,7 +39,7 @@ const retry = () => screen.queryByRole('button', { name: 'RETRY' });
 
 test('offline with 3 waiting says how many', async () => {
   await open({ waiting: 3, api: { changes: offline, writeRecords: offline } });
-  expect(screen.getByRole('alert')).toHaveTextContent("Can't reach the server. 3 waiting on this browser: keep this page open until they are sent.");
+  expect(screen.getByRole('alert')).toHaveTextContent('Offline: 3 changes waiting. Keep this page open until they are sent.');
   expect(retry()).toBeInTheDocument();
 });
 
@@ -48,7 +50,7 @@ test('offline with none waiting says it as before', async () => {
 
 test('a send the server does not answer puts the banner up at once', async () => {
   await open({ waiting: 3, api: { writeRecords: offline } });
-  expect(screen.getByRole('alert')).toHaveTextContent("Can't reach the server. 3 waiting on this browser: keep this page open until they are sent.");
+  expect(screen.getByRole('alert')).toHaveTextContent('Offline: 3 changes waiting. Keep this page open until they are sent.');
 });
 
 test('a refused write is said while the server is reached, without RETRY', async () => {
@@ -73,7 +75,7 @@ test('reached and nothing refused: no banner', async () => {
 async function sendTwice(then: ApiClient['writeRecords']) {
   const writeRecords = vi.fn(then).mockImplementationOnce(offline);
   await open({ waiting: 1, api: { writeRecords } });
-  expect(screen.getByRole('alert')).toHaveTextContent("Can't reach the server. 1 waiting on this browser: keep this page open until it is sent.");
+  expect(screen.getByRole('alert')).toHaveTextContent('Offline: 1 change waiting. Keep this page open until it is sent.');
   await act(async () => void window.dispatchEvent(new Event('online')));
 }
 
@@ -116,7 +118,7 @@ describe('reload and close while writes wait (F03)', () => {
     const { replica } = await open({ waiting: 1, api: { changes: offline, writeRecords: offline } });
     expect(unload()).toBe(true);
     expect(screen.getByRole('alert').textContent).toBe(
-      "Can't reach the server. 1 waiting on this browser: keep this page open until it is sent.",
+      'Offline: 1 change waiting. Keep this page open until it is sent.',
     );
     // Sent: nothing to ask about.
     replica.api.writeRecords = () => Promise.resolve({ records: [], db_id: 'd' });
@@ -134,5 +136,33 @@ describe('reload and close while writes wait (F03)', () => {
     await open({ waiting: 1, durable: true, api: { changes: offline, writeRecords: offline } });
     expect(unload()).toBe(false);
     expect(screen.getByRole('alert').textContent).toBe("Can't reach the server. 1 waiting on this browser.");
+  });
+});
+
+describe('parts that read the server on their own (UX review of wave A)', () => {
+  test('read again when the server is back, and say nothing of their failure while the banner is up', async () => {
+    let down = true;
+    const changes = () =>
+      down ? offline() : Promise.resolve({ records: [], next: 1, more: false, db_id: 'd' });
+    const { replica } = await open({ api: { changes } });
+    await act(() => replica.refresh().catch(() => {}));
+    const back = vi.fn();
+    function Part() {
+      useServerBack(back);
+      return <ListFailed onRetry={() => {}} />;
+    }
+    render(
+      <SbProvider>
+        <ReplicaProvider replica={replica}>
+          <Part />
+        </ReplicaProvider>
+      </SbProvider>,
+    );
+    expect(screen.queryByText(copy.load.failed)).not.toBeInTheDocument();
+    expect(back).not.toHaveBeenCalled();
+    down = false;
+    await act(() => replica.refresh());
+    expect(back).toHaveBeenCalledTimes(1);
+    expect(screen.getByText(copy.load.failed)).toBeInTheDocument();
   });
 });

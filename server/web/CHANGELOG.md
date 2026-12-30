@@ -34,9 +34,9 @@
   and Stats (every card, SESSIONS, so past sessions too) show the same numbers worked out from the replica, waiting
   sets included (F04). `npm run test:server` checks them against `workoutd`'s own.
 - While writes wait to be sent, the browser asks before a reload or a close (not when a worker serves the page and the
-  outbox is on disk), and the offline banner says "keep this page open until they are sent" where no worker keeps the
+  outbox is on disk), and the offline banner says "Offline: N changes waiting. Keep this page open until they are sent." where no worker keeps the
   app (F03).
-- An editor's SAVE with the server gone says "Not saved: offline. It will save when back online.", keeps the draft and
+- An editor's SAVE with the server gone says "Not saved: offline. Keep this page open and it will save when the server is back.", keeps the draft and
   saves it once the server answers (Settings, Equipment, Exercises, routine editor, rotation; F08).
 - Settings → HOME ASSISTANT → MEDIA → VOLUME LEVEL (GLOSSARY "Volume level", owner 2026-12-29/30): the entity whose
   level the media bar's volume shows; a slide still sets the VOLUME CONTROL. Empty: `Same as volume control`.
