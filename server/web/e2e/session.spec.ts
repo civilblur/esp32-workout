@@ -790,7 +790,7 @@ test('the wake lock request throws nothing', async () => {
 // Plain HTTP, the owner's normal case (owner 2026-12-30): a name Chromium resolves to this server is not a secure
 // context, as the phone's LAN address is not.
 // eslint-disable-next-line no-empty-pattern
-test('over plain HTTP: the screen-on video plays, a typed REPS is logged, a reload asks first while a set waits (F02, F03, F05)', async ({}, info) => {
+test('over plain HTTP: a typed REPS is logged, a reload asks first while a set waits (F02, F03)', async ({}, info) => {
   const port = new URL(info.project.use.baseURL!).port;
   const insecure = await chromium.launch({ args: ['--host-resolver-rules=MAP sibyl.test 127.0.0.1'] });
   try {
@@ -823,13 +823,6 @@ test('over plain HTTP: the screen-on video plays, a typed REPS is logged, a relo
     await field.press('Enter');
     await expect(reps).toHaveAttribute('aria-valuenow', '6');
 
-    // No wake lock here: the screen-on video plays instead.
-    const playing = () =>
-      http.evaluate(() => {
-        const video = document.querySelector<HTMLVideoElement>('video[data-screen-on]');
-        return video !== null && !video.paused && video.muted;
-      });
-    await expect.poll(playing, 'the screen-on video plays').toBe(true);
 
     // The server gone for this page: the set waits, the banner says to keep the page open, a close asks first.
     await own.route('**/api/**', (route) => route.abort('connectionrefused'));
@@ -861,7 +854,7 @@ test('over plain HTTP: the screen-on video plays, a typed REPS is logged, a relo
     await expect(http.getByText(copy.banner.waitingKeepOpen(1), { exact: true })).toBeHidden({ timeout: 8_000 });
     await expect.poll(async () => (await shownSets()).length).toBe(before + 1);
     expect((await shownSets()).at(-1)!.data.reps).toBe(6);
-    // Nothing waits: closing asks nothing, and the video goes with the page.
+    // Nothing waits: closing asks nothing.
     await http.close({ runBeforeUnload: true });
     await expect.poll(() => http.isClosed()).toBe(true);
     expect(errors).toEqual([]);

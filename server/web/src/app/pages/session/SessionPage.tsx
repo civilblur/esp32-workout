@@ -30,7 +30,7 @@ export function SessionPage({ route }: { route: SessionRoute }) {
   const { durable } = useOutboxState();
   // Here, not in the form: a change of width draws the form anew, and must not set the alarm anew.
   const { needsTap } = useRestAlarm(model.rest?.endMs ?? null, model.restAlarm, model.restAlarmStopS);
-  // The screen stays on: the wake lock over HTTPS, the screen-on video over plain HTTP (F05); nothing is said of it.
+  // The screen stays on where the browser allows it; where it does not, nothing is said (owner 2026-12-27).
   useWakeLock(model.ready && !model.gone);
   // Here, as the alarm: a change of width draws the form anew, and must not close a layer. The exercise it was opened
   // for: should a refresh select another, the layer is gone and USE cannot change that one.

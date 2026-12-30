@@ -27,15 +27,12 @@
 - `SbStepper`: a held − or + repeats as the board's stepper does (400 ms, then a step every 150 ms; the release steps no
   more), and a tap on the value (or Enter) opens number entry with the phone's number keyboard, kept within the bounds
   and on the steps. `parse` reads the shown unit (`parseKg`, `parseRest`); `inputMode` picks the keyboard (F02).
-- The screen-on video (GLOSSARY): over plain HTTP, where there is no wake lock, the session page plays a hidden, muted,
-  looping inline video drawn from a canvas while it is shown, so the phone's screen stays on (F05). HTTPS keeps the
-  wake lock.
 - Offline stats (`model/localStats.ts`): when the stats routes can't be reached, Dashboard (THIS WEEK, TRAINING DAYS)
   and Stats (every card, SESSIONS, so past sessions too) show the same numbers worked out from the replica, waiting
   sets included (F04). `npm run test:server` checks them against `workoutd`'s own.
 - While writes wait to be sent, the browser asks before a reload or a close (not when a worker serves the page and the
-  outbox is on disk), and the offline banner says "Offline: N changes waiting. Keep this page open until they are sent." where no worker keeps the
-  app (F03).
+  outbox is on disk), and where no worker keeps the app the offline banner says "Offline: N changes waiting. Keep this
+  page open until they are sent." (F03).
 - An editor's SAVE with the server gone says "Not saved: offline. Keep this page open and it will save when the server is back.", keeps the draft and
   saves it once the server answers (Settings, Equipment, Exercises, routine editor, rotation; F08).
 - Settings → HOME ASSISTANT → MEDIA → VOLUME LEVEL (GLOSSARY "Volume level", owner 2026-12-29/30): the entity whose
