@@ -20,6 +20,9 @@ use std::sync::Arc;
 pub const TOKEN_PREFIX: &str = "sibyl_mcp_";
 /// At most this many live tokens.
 pub const MAX_TOKENS: usize = 20;
+/// `last_used_ms` moves at most this often: Settings shows it to the minute, and a write per call would make every
+/// `/mcp` request a write transaction (plan 2 review finding 9).
+pub const LAST_USED_GRAIN_MS: i64 = 60_000;
 
 /// A live MCP token, as `authenticate` found it. Only this slice makes one. It is bound to the exact token (its hash),
 /// not only to the row's id; ids are never given again (`AUTOINCREMENT`), so `mcp:<id>` never repeats either.
@@ -192,7 +195,11 @@ impl McpAccess {
         if holder(&Reader::new(&conn), &t)?.is_none() {
             return Ok(None);
         }
-        store::touch(&conn, t.id, now)?;
+        if t.last_used_ms
+            .is_none_or(|last| now - last >= LAST_USED_GRAIN_MS)
+        {
+            store::touch(&conn, t.id, now)?;
+        }
         Ok(Some(McpAuth {
             token_id: t.id,
             token_hash: hash,

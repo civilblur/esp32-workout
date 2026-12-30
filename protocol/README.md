@@ -534,7 +534,8 @@ replies only, in both eras, decided per request:
   of those two, else `2025-11-25`, with `capabilities: {"tools": {"listChanged": false}}`, `serverInfo` and
   `instructions`; no header needed. Every other request needs `MCP-Protocol-Version` `2025-11-25` or `2025-06-18`:
   missing or another is 400 `-32022` with the same `data` (on purpose, not "assume 2025-03-26": that revision is not
-  served). Methods: `ping` (`{}`), `tools/list`, `tools/call`; another is 200 with `-32601`. No `Mcp-Session-Id` is
+  served; MCP 2025-06-18 and 2025-11-25 say a server SHOULD assume it, so a client of that revision gets this
+  refusal, which names the served versions, instead of a fallback). Methods: `ping` (`{}`), `tools/list`, `tools/call`; another is 200 with `-32601`. No `Mcp-Session-Id` is
   ever sent.
 - **Both:** checks in this order: an `Origin` header → 403 (a JSON-RPC error without `id`; no browser has a reason
   to call `/mcp`); no live MCP token as `Authorization: Bearer` (scheme in any case) → 401 `unauthorized` in the
@@ -543,13 +544,15 @@ replies only, in both eras, decided per request:
   `"jsonrpc": "2.0"`, no method, or `params` not an object → 400, `-32600`; then the era's rules. A notification
   (no `id`, such as `notifications/initialized`, whatever its header) gets 202 with no body. `GET` and `DELETE
   /mcp` are 405. `tools/call` of an unknown tool is 200 with `-32602`.
-- Logged per call: `mcp: <method or tool> by token <id>: ok|<code>`; never the arguments, never the token.
+- Logged per call: `mcp: <method or tool> by token <id>: ok|<code>`; never the arguments, never the token. The
+  token's `last_used_ms` moves at most once a minute.
 
 ### Tools
 
 `tools/list` gives these, in this order, each with `title`, `description`, an `inputSchema` (`additionalProperties:
 false`) and `annotations` (the reads `readOnlyHint: true`; the writes `readOnlyHint: false`, `destructiveHint: false`,
-`idempotentHint: true`). Every record a tool returns has its `id` and `change_no`; a change to a stored record takes
+`idempotentHint` true only for `set_hidden` and `save_rotation`: `log_set`, `correct_set` and the creates of
+`save_exercise` and `save_routine` repeat only with the same `request_id` within 15 minutes). Every record a tool returns has its `id` and `change_no`; a change to a stored record takes
 `base_change_no` (0 for a new one). Weights in grams, days `YYYY-MM-DD`, times Unix ms.
 
 | Tool | Arguments | Result (`structuredContent`) |

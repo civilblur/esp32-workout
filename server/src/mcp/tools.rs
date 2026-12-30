@@ -70,10 +70,16 @@ fn schema(properties: Value, required: &[&str]) -> Value {
 }
 
 fn tool(name: &str, title: &str, description: &str, kind: &str, input: Value) -> Value {
+    // Idempotent only where the same arguments always come to the same state: not log_set and the creates, which
+    // repeat only with the same request_id within 15 minutes (plan 2 review finding 7).
     let annotations = if kind == READ {
         json!({"readOnlyHint": true})
     } else {
-        json!({"readOnlyHint": false, "destructiveHint": false, "idempotentHint": true})
+        let idempotent = !matches!(
+            name,
+            "log_set" | "correct_set" | "save_exercise" | "save_routine"
+        );
+        json!({"readOnlyHint": false, "destructiveHint": false, "idempotentHint": idempotent})
     };
     json!({"name": name, "title": title, "description": description, "inputSchema": input,
            "annotations": annotations})
