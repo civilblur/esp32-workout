@@ -1,41 +1,56 @@
-# Shared live state: one rest timer on the board and every web session
+# Shared live state: the server decides, every device shows it
 
-Draft, 2026-12-30. Revised the same day after the expert review
-(`.superpowers/reviews/2026-12-30-shared-live-state-review.md`: build after fixes, 0 Critical, 3 Important, 10 Minor;
-all fixed here). Plan: `docs/superpowers/plans/2026-12-30-shared-live-state.md`.
+Draft, 2026-12-30. Revised after the expert review (`.superpowers/reviews/2026-12-30-shared-live-state-review.md`:
+build after fixes; every finding is kept here), then rewritten after the owner's clarification of 2026-12-31: the
+server arbitrates the live session state and pushes it. Plan: `docs/superpowers/plans/2026-12-30-shared-live-state.md`.
 
 ## Why
 
 Owner, 2026-12-30 (OWNER-NOTES): "try to not make the web and the board compete with each other in terms of the state
 so that they're synced. For example, if I log a workout set, then the timer might start. So, ideally, the timer would
-be the same on both devices If possible." And: "perhaps the server should be the source of truth for it if they end up
-competing considering that I might have other web sessions open and if it's gonna sync, it would be quicker to sync to
-the server as a single source."
+be the same on both devices If possible."
+
+Owner, 2026-12-31 (OWNER-NOTES), clarified: "if I'm on multiple devices and have the web page open and do activity, the
+server need to figure out how to merge the activity and asap push out the current state to the devices so they're in
+sync … if the timer I start on the board is running, my other ipad for example should be able to get the same timer
+started on their side, and if two started the same time, conflict has to be sorted out by the server and pushed out to
+the devices as the arbitrator of truth." Other devices follow what was done on one.
 
 Bounds that hold: REQUIREMENTS Y12 (the board stays fully usable with the server down; nothing on it waits for the
-server), P1/Y3 (never lose a logged set), Y13/Y14 (server time; the rest is synced as its end time and counted against
-server time), the slice rules (one owner writes each table, through one entry point; GLOSSARY "Slice owner").
+server), P1/Y3 (never lose a logged set), Y13/Y14 (server time; real-time sync over the changes channel), the slice
+rules (one owner per table, one entry point; GLOSSARY "Slice owner").
 
-Scope: the rest timer first (start, `+1 MIN`, end, alarm), then the rest of the running session's state (variant,
-selected exercise). Out: the dashboard, stats, editors (already record-based and decided by R9).
+Scope: the running session's live state: the session (started, ended, routine, variant), the rest (start, `+1 MIN`,
+end, alarm) and the current exercise and set. Out: the dashboard, stats, editors (record-based, decided by R9).
 
 ## Server as the single source of truth
 
 For the owner, in plain words.
 
-- Every change goes to the server: a logged set, an undo, a `+1 MIN`, a variant switch. The server keeps them and tells
-  every open screen within about a second that something changed.
-- What the server has stored decides what every screen shows. The board and each web page work the timer out from the
-  same stored records and the same server clock, so after a sync they show the same countdown. Nobody has to ask
-  another device what its timer says.
-- A `+1 MIN` is stored as its own small record. Two taps on two devices both count, so there is nothing for the
-  devices to fight over.
-- There is no timer kept only on the server. If there were, the board would stop working whenever the server is down,
-  and it must not (Y12: "the device stays fully usable with the server down"). So the board keeps counting from its
-  own copy of the records while the server is away, and when it is back its records go up, the server stores them,
-  and every screen lands on the same result.
-- Still per device: stopping a ringing alarm (it stops by itself after 5, 10 or 30 s; question 3), what you are typing
-  into the form, and, until phase 2, which exercise is selected (question 1).
+- **Everything you do goes to the server.** A logged set, an undo, a `+1 MIN`, a variant switch, from the board or any
+  web page (iPad, phone, laptop).
+- **The server decides the current state** of the workout: which session is running, which rest is counting and when
+  it ends, and which exercise and set come next. It works this out from everything it has received, in one place, by
+  fixed rules.
+- **It sends that state to every open device at once.** Start a rest on the board and your iPad shows the same timer,
+  ending at the same moment, about half a second later. Log a set on the iPad and the board moves on to the next
+  exercise too.
+- **When two things happen at the same time, the server settles it** and every device shows its answer:
+  - two sets logged at once on two devices: both are kept, and the rest follows the later one;
+  - two devices starting the same routine at once (two sessions): the server treats them as one session, the one that
+    started first, and every next set joins it;
+  - `+1 MIN` on two devices at once: both minutes count (question 2).
+- **Your own tap shows at once**, on the device you tapped, before the server has answered. When the server's answer
+  comes (normally within a fraction of a second), every device, including yours, shows the server's state. If someone
+  else's action came first, your screen moves to match.
+- **The board still works without the server** (Y12: "the device stays fully usable with the server down"). It then
+  works the state out itself from what it has. When the server is back, the board sends what it did, the server
+  decides again with everything together, sends the result, and the board takes it.
+- **Still per device:** stopping a ringing alarm (it stops by itself after 5, 10 or 30 s; question 3) and the numbers
+  you are typing into the form before you log them.
+
+Latency target: **from a tap on the board to the iPad's screen, about 0.3–0.5 s on the home network, at most 1 s**;
+from the iPad to the board about 0.2–0.5 s (details under "Latency").
 
 ## What can differ today
 
@@ -65,248 +80,276 @@ what each screen keeps for itself.
 | 14 | Order of two sets in the same ms | Board: `logged_at_ms`, then `seq` (0 for pulled). Web: `logged_at_ms`, then replica order. | Which one is "last" (the rest's set) can differ. Rare. |
 
 What breaks the owner's "the same timer" is: `+1 MIN` as an absolute value under last-write-wins (#1a–c), the board's
-clock and tick (#2), and the delays (#3).
+clock and tick (#2), the delays (#3), and that nobody decides: each device works the state out for itself.
 
 ## Approaches
 
-### A. `+1 MIN` as its own record, everything else derived (chosen)
+### A. Each device derives the state from synced records (the first draft; rejected on its own)
 
-Each `+1 MIN` becomes a new insert-only record, kind `rest_change`, naming its set and the time it adds. The rest end
-is derived from records every device already syncs: the set's time + its rest + the sum of its rest changes. Inserts
-never conflict, so concurrent and offline taps all count, and merging after an offline spell is the union the journal
-and the server already do. The server's records owner stores them like any record; the changes channel tells every
-client within the existing ~200 ms gap. The clock and latency fixes (#2, #3) go with it.
+`+1 MIN` becomes an insert-only `rest_change` record and every device works the rest out from the records it holds.
+Inserts never conflict, so the result converges after each device has pulled.
 
-- For: no new channel, endpoint or table; Y12 holds by construction (the board derives from its own journal); merge is
-  a union; fits the records owner unchanged in shape (one more content rule).
-- Against: one more record kind on three sides; a board from before this release does not see web minutes, so the
-  board is flashed right after the server update (deploy order below).
+- For: no new message; Y12 by construction.
+- Against: nobody decides. Each device decides for itself and they agree only once they hold the same records; the
+  owner asked for the server to decide and push. A's records, fixture, clock and latency fixes stay as the inputs of S.
 
-### B. Live state held by the server
+### S. The server decides the live state from the records and pushes it (chosen)
 
-A new slice (`live`) with a table of the running session's live state (rest end, selected exercise, variant); clients
-send commands (`POST /api/v1/live/rest-minute`) and the stream carries a new `live` message with the whole state.
+A's records are the inputs. One server slice, `live_session`, works out the **live session state** from the records it
+holds whenever they change (and when the running session's time runs out), by rules it owns, including the conflict
+rules. It pushes the result at once to every open stream as a `live` message. A device shows the server's state while
+it is online and caught up; its own tap shows at once as a provisional state until the server's answer comes; offline,
+the board works the state out itself from its journal by the same rules (Y12) and takes the server's when it is back.
 
-- For: literally one source of truth while everything is online; also carries state that has no record today
-  (selection, alarm stop).
-- Against: the board offline still needs its own copy (Y12), so there are two sources and a replay-and-merge rule for
-  commands queued offline; a new endpoint, table, stream message and outbox on both clients; duplicates rules the
-  records already carry. Rejected.
+- For: one decider, as the owner asked; conflicts settled once, on the server; no new table (the state is computed
+  from records, so nothing is lost in a restart or a restore); the board's offline merge is the records' union plus
+  the server deciding again.
+- Against: the rules live in three languages (server Rust decides; board C++ and web TypeScript compute the same for
+  their own taps and offline). One fixture, run by all three, keeps them equal.
 
-### C. Keep `session.rest` last-write-wins; fix only clock and latency
+### B. Live state held only on the server, changed by commands (rejected)
 
-Lower the board's push delay, align its clock and tick, redraw on pulls.
+A table of live state, changed through commands (`POST /api/v1/live/rest-minute`) and pushed.
 
-- For: smallest change.
-- Against: a `+1 MIN` is still lost when two devices tap within the window or one is offline (#1a, #1b), and a
-  `+1 MIN` still rewrites the session record and can undo a variant change (#1c). Rejected, but its fixes are part of A.
+- For: the server decides.
+- Against: the board offline still needs its own copy (Y12), so commands queued offline need a replay-and-merge rule;
+  a new table that a restore or a crash can make disagree with the records; a command outbox on both clients. S gets
+  the same "server decides" from the records alone.
 
-## The design (A)
+## The design (S)
 
-### The rest change record
+### Inputs: the records
 
-Kind `rest_change` (new GLOSSARY term "Rest change": one `+1 MIN`, kept as its own record so every tap counts):
+- `set`, `session` (unchanged), and the new kind `rest_change` (GLOSSARY "Rest change": one `+1 MIN`, kept as its own
+  record so every tap counts):
 
-```json
-{"kind":"rest_change","data":{"session_id":"<32 hex>","set_id":"<32 hex>","add_ms":60000}}
-```
+  ```json
+  {"kind":"rest_change","data":{"session_id":"<32 hex>","set_id":"<32 hex>","add_ms":60000}}
+  ```
 
-- Written by `+1 MIN` on the board (journal, set reserve, pushed like a set) and on the web (web outbox, one pending
-  write with base 0). Never changed afterwards; `hidden` is the only thing a later version may change (nothing hides
-  one today).
-- `set_id` alone decides which rest it moves (a set belongs to one session). `session_id` is information, checked by
-  the content rule; matching on it too would drop minutes if sessions were ever merged (question 4).
-- Records owner (server): a web or MCP write of a **new** `rest_change` needs `session_id` and `set_id` as 32 lowercase
-  hex and `add_ms` a whole number 1000–600000, else 422 `invalid_record` `bad_value` (field named). On a stored one
-  only changed keys are checked, as for every kind, so a board-pushed one with any numbers can still be hidden. A
-  stored one whose `data` would change is 422 `invalid_record` `logged_record`, as a set is. Board pushes keep skipping
-  content checks (OWNER-NOTES 2026-12-30). A retried write with the same id and data is a repeated write.
-- Stats, MCP views and backups need nothing: they read only the kinds they know.
+  - Written by `+1 MIN` on the board (journal, set reserve, pushed like a set) and on the web (one pending write, base
+    0). Never changed afterwards; only `hidden` may change. Nothing writes `session.rest` any more (review I1); it is
+    still read as `legacy`.
+  - `set_id` alone decides which rest it moves; `session_id` is information (review M2).
+  - Records owner: a web or MCP write of a **new** `rest_change` needs `session_id`, `set_id` as 32 lowercase hex and
+    `add_ms` a whole number 1000–600000, else 422 `invalid_record` `bad_value` (field named); on a stored one only
+    changed keys are checked; a stored one whose `data` would change is 422 `invalid_record` `logged_record`. Board
+    pushes keep skipping content checks (OWNER-NOTES 2026-12-30).
 
-### The rest end rule (replaces GLOSSARY "Rest end")
+### The live session state and the rules that decide it
 
-For the running session `S`, its last counted set `L` (by `logged_at_ms`, then id: the higher id is later), and `L`'s
-rest `R` seconds (`get_rest_s` / `restOf`, aligned as in #1d: the routine entry's rest also for a hidden exercise):
+GLOSSARY "Live session state" (new): the running session as the server decides it. Fields:
 
 ```
-base    = L.logged_at_ms + R * 1000
-added   = sum of add_ms over rest_change records c, newest version of each id, not hidden, with c.set_id == L.id
-legacy  = S.rest.ends_at_ms when S.rest.set_id == L.id, else none
-end     = max(base + added, legacy)        (base + added when there is no legacy)
+session: null, or
+  id            the canonical session (L1)
+  twins         other session ids merged into it (L1), usually []
+  routine_id, variant
+  started_at_ms the canonical session's
+  ends_at_ms    when it stops running without another set (last set + the settings' gap)
+  last_set      {id, exercise_id, logged_at_ms}
+  rest          null, or {set_id, ends_at_ms, total_ms}
+  next          null, or {exercise_id, set_no}
 ```
 
-- `legacy` is only read, never written by this release: it covers a rest running across the update and session
-  records written before it. `max` is safe because nothing shortens a rest: `+1 MIN` only adds, a new set starts a new
-  rest. A future "skip" would need its own rule (not proposed: S5a).
-- A rest shows when `end > L.logged_at_ms` (unchanged), so an exercise with rest 0 shows a rest after a `+1 MIN`.
-- The readout: whole seconds left rounded up, seconds over rounded down, shown until 9:59 over (both sides already).
+Rules (one place on the server: `live_session`; the board and the web compute the same for provisional and offline
+states, pinned by `protocol/fixtures/live-state.json`):
 
-`protocol/fixtures/rest-end.json` pins the rule; the board's and the web's tests both run it, as with
-`conflicts.json`, through their real "last counted set" path:
+- **L1 Running session and twins.** The running session is the session of the newest counted set (L2's order) while
+  that set is less than the gap old. Its **twins** are the other counted sessions of the same routine (both routineless
+  counts as the same) whose spans overlap it (a span: started_at_ms to last set + gap). The group's **canonical**
+  session is the earliest started (tie: the lower id). Sets done, the last set and `next` count the whole group. A
+  device that logs while online joins the canonical session (`live.session.id`). The records stay as they are (P1);
+  folding twins together in the history is question 8.
+- **L2 Order of sets.** `logged_at_ms`, then id (higher id later). Two sets logged at once on two devices: both kept;
+  the later by this order is the last set and runs the rest.
+- **L3 Rest end.** For the last set `L`, its rest `R` (the routine entry at the canonical session's variant, then any
+  variant's entry, then the exercise's own, hidden exercises included; review #1d):
+  `end = max(L.logged_at_ms + R*1000 + Σ add_ms, legacy)`, the sum over the newest version of each `rest_change` id,
+  not hidden, with `set_id == L.id`; `legacy` = the canonical session's `rest.ends_at_ms` only when its
+  `rest.set_id == L.id`. `rest` is null unless `end > L.logged_at_ms`. `total_ms = end − L.logged_at_ms`.
+- **L4 `+1 MIN`.** Every rest change counts (two at once: two minutes; question 2). A change naming an older set counts
+  for nothing and stays stored.
+- **L5 Next.** The same exercise as `L` while its row is open, else the first open row; a row is open when its exercise
+  is not hidden and its sets done (the group's) are fewer than planned; rows are the routine's items at the variant.
+  `set_no` = that exercise's sets done + 1. Without a routine: `L`'s exercise, `set_no` done + 1.
+- **L6 Variant.** The canonical session record's `variant` (its versions decided by R9).
+- **L7 End.** `session` becomes null once `ends_at_ms` has passed; the server decides again at that moment and pushes
+  it.
 
-- `end_cases`: no change; one change; two changes from two writers; a change for an older set; a change whose
-  `session_id` differs (still counts: `set_id` decides); a hidden change; one id in two versions (counts once, the
-  newest); legacy above, equal to and below the sum; legacy naming an older set; rest 0 plus one change; the last set
-  hidden (L falls back to the previous set, with its changes).
-- `order_cases`: the same-ms tie (higher id last); different times (the later last, whatever the ids).
-- `readout_cases`: left and over at boundary values, with the progress permille: 61 000 ms left → 61 s; 60 001 → 61;
-  1 → 1; 0 → over 0; 999 over → over 0; 1 000 over → over 1; 599 999 over → over 599, shown; 600 000 over → gone.
-- `next_cases` (phase 2 only; added with the selection tasks): see "Selection follows".
+The readout (whole seconds left rounded up, seconds over rounded down, shown until 9:59 over) and the alarm stay on
+each device, counted against server time from `rest.ends_at_ms`.
 
-### What `+1 MIN` writes
+### The fixture
 
-- Board: one `rest_change` record (`TrainingStore::add_rest_change`), nothing on the session record. `RestMinute`'s
-  "one kept minute during another write" stays.
-- Web: one pending write, the `rest_change`. Nothing on the session record (review I1: a whole-record session write
-  would undo an offline board's variant change, and could hold the `rest_change` back behind a 409 `stale` in the same
-  batch).
-- Logging a set writes nothing for the rest (unchanged).
+`protocol/fixtures/live-state.json`, run by `cargo test` (the decider), the board's host tests and the web's vitest:
 
-### Versions and deploy order
+- `end_cases` (L3): no change; one; two from two writers; one for an older set; one whose `session_id` differs
+  (counts); a hidden one; one id in two versions (counts once, the newest); legacy above, equal to and below the sum;
+  legacy naming an older set; rest 0 plus one change (shows); the last set hidden (falls back, with its own changes).
+- `order_cases` (L2): the same-ms tie; different times.
+- `next_cases` (L5): same exercise with sets left; done → first open row; first open row hidden → the next; the last
+  exercise not in the rows; none open → null.
+- `twin_cases` (L1): two sessions of one routine 2 s apart → one group, the earlier canonical; same start → lower id;
+  apart by more than the gap → no twins; different routines → no twins.
+- `readout_cases`: 61 000 ms left → 61 s; 60 001 → 61; 1 → 1; 0 → over 0; 999 over → over 0; 1 000 over → over 1;
+  599 999 over → over 599, shown; 600 000 over → gone; each with its permille.
 
-No version number changes: the kind is additive, and every side already keeps kinds it doesn't know (server: stored,
-R8; board: `RecordKind::other`, ignored; web: `parseRecord` returns null).
+### The server: the `live_session` slice
 
-**Deploy order: server and web first, then flash the board** (in the same sitting). Known limits until both are done:
+- A new slice `server/src/slices/live_session`: it owns no table, writes nothing, and is the only code that decides the
+  live session state. It reads through `records`' read entry points (`all_of_kinds`).
+- `LiveSession::decide(records, now_ms) -> LiveState` is pure; a task subscribed to `records.subscribe_changes()`
+  decides again on each new change number, and at the running session's `ends_at_ms` (L7), and publishes the result on
+  a `watch` channel with the change number it was decided at. The rest's own end needs no push: devices count it.
+- Cost: it reads the sets, sessions, rest changes, routines, exercises and settings once per change (a home's few
+  thousand records; well under a millisecond to a few ms). If it ever matters: read only the sets newer than twice the
+  gap.
 
-| Pair | What happens |
-| --- | --- |
-| New server + web, board from before this release | The board ignores `rest_change`, so it does **not** see web minutes; its own `+1 MIN` writes `session.rest`, which new readers take through `legacy`. Ends when the board is flashed. |
-| New board, web tab opened before the update | The old tab reads only `session.rest`, so it misses every new minute until it is reloaded. A phone tab may stay open for a whole workout: reload it after the update. (Optional later: the server's replies carry the build id and an older tab reloads at a quiet moment; not in this plan.) |
-| New everything | Every tap counts on every device. |
+### The stream: the `live` message
 
-### Clocks
+- A stream opened with `?live=1` (`GET /api/v1/stream?live=1`) gets, besides `changes`:
+  `{"type":"live","change_no":N,"server_time_ms":T,"session":…}` (the fields above, ids as 32 hex, times in ms), once
+  at open, then whenever the decided state changes; at most one per 200 ms, the latest only; at most 1 KiB.
+- A stream without `?live=1` (a board or a web tab from before this release) gets no `live` message, so it never logs
+  "bad message" for one.
+- The push reply (`POST /api/v1/sync`) gains `change_no`: the server's newest change number after the commit. The web
+  write reply already carries each record's `change_no`.
 
-- Web: unchanged. `serverNow()` = browser clock + the median of the last 5 offsets, each corrected by half its round
-  trip (`serverClock.ts`); kept in the replica cache for an offline start.
-- Board: the system clock stays the one clock (record times and the countdown must agree). The workout server's time
-  is filtered as NTP does:
-  - `ClockService` keeps the last 5 workout-server samples (estimate, round trip, uptime when taken) and uses the one
-    with the **lowest round trip**, carried forward by uptime.
-  - It steps the clock only when that sample's round trip is **≤ 300 ms** and the clock is **≥ 50 ms** off it.
-  - Why 50 ms: the best of 5 samples on the LAN has a round trip of about 10–40 ms, so its error (at most half the
-    round trip) is about 5–20 ms; 50 ms stays above that noise, so the clock does not flap, and leaves the board at
-    most ~50 ms from the server, where the two readouts show different digits for at most ~5% of each second. 100 ms
-    would double that for no gain; steps of 50 ms are harmless (`changed_at_ms` is already kept rising,
-    `training_store.cpp`; `logged_at_ms` needs no finer precision).
-  - The 300 ms cap bounds a sample's error to ±150 ms even when the two directions differ (a big pull page, a big
-    push); the lowest-round-trip pick usually takes a small reply (a push ack, an empty pull).
-  - SNTP and the Date header keep their 1000 ms threshold; the server's time already outranks them.
-- Both draw just after the turn of the second: the board's session screen waits `((end − now) mod 1000 || 1000) + 15`
-  ms between ticks, and the web's `useSecondTick` adds the same 15 ms, so an early wake (FreeRTOS tick, LVGL refresh,
-  `serverNow()` moving) does not draw the old second first.
-- Result: the board's and a web page's readouts agree within ~50 ms plus the draw (about one LVGL refresh, ~33 ms, on
-  the board).
+### Devices: the server's state, or a provisional one
 
-### Latency: within ~1 s over the existing changes stream
+Each device holds the last `live` message (its `change_no`) and its own **confirmed change number**: the board's from
+the push reply's `change_no`, the web's from its write replies. It shows:
 
-| Path | Today | After |
-| --- | --- | --- |
-| Web → server | at once | at once |
-| Server → other clients | stream message at once, ≤ 1 per 200 ms | same |
-| Web pull + redraw | at once | same |
-| Board push after its own write | 1000 ms (`kOwnWritePushMs`) | 200 ms (a set and its undo may now go in two pushes: harmless) |
-| Board pull + redraw of the open session screen | pull at once; redraw at the next 1 s tick, or never without a rest | pull at once; the session screen redraws with the other tabs once the pull has ended (`apply_training_change` → `SessionController::refresh`) |
+- **the server's state** when the stream is open, a `live` message has come, the device has no own write the server has
+  not confirmed (board: an empty outbox; web: an empty web outbox), and the message's `change_no` ≥ the confirmed
+  change number;
+- **its own computed state** (L1–L7 over its own records, unconfirmed ones included) otherwise: right after its own tap
+  (provisional, normally for 0.2–0.5 s), while the stream is down, and on the board while the server is away.
 
-On the LAN: web → web ≈ 0.1–0.3 s; board → web ≈ 0.3–0.6 s; web → board ≈ 0.3–1 s (the board's Wi-Fi modem sleep holds
-packets until a beacon, ~100–300 ms, for the stream notice and the pull reply; then `kPullWaitMs` checks for the pull's
-end every 250 ms). Optional later, not in this plan: redraw when the pull ends instead of polling, and `WIFI_PS_NONE`
-(the board is on USB power). With the stream down: the web's 15 s refresh on the session page, the board's scheduled
-cycle (unchanged).
+The switch is silent: the readout, the selected exercise and the rest simply take the server's values ("snap"). The
+web's existing waiting banner and the board's status word already say when a device is offline.
 
-Flash and power: the board runs on USB-C 5 V (HARDWARE), no battery. Each push writes the sync marks once; 200 ms only
-splits bursts (a set and its undo, quick `+1 MIN` taps) into two or three pushes, negligible for a wear-levelled
-flash. Redraws stay about one per second while a rest shows, plus one per pulled change.
+What a device takes from the server's state: the rest (countdown, alarm, progress), the session it joins when logging,
+`next` for the selection (below), and `ends_at_ms`. The exercise list and its counts come from the records, which the
+same stream notice pulls.
+
+### Following what was done on another device (owner, 2026-12-31: yes)
+
+- **Selection.** A screen moves its selected exercise only when the shown state's `last_set` is **later** (L2) than the
+  last one this screen has seen **and** was not logged here (board: a pulled set; web: an id this page did not
+  enqueue). It moves to the shown state's `next.exercise_id`. "Last seen" is seeded at the first render without
+  moving, so an undo here, a first load or a reload moves nothing (review I3). Typed values stay; a tap still picks
+  freely.
+- **Variant.** The board's open session screen takes the shown state's variant at each refresh, unless its own variant
+  write is in flight. With `+1 MIN` no longer writing the session record, only a variant switch competes with a
+  variant switch (R9).
+- **Redraw.** The board's open session screen redraws when a `live` message arrives and when a pull ends
+  (`apply_training_change` → `SessionController::refresh`).
 
 ### Offline board: how its state merges when it is back
 
-Nothing on the board waits for the server (Y12): it logs, undoes, adds minutes and counts the rest from its own
-journal and clock. When it is back, its outbox goes up and it pulls. The server stores by R9 and every client derives:
+Nothing on the board waits for the server (Y12). Offline it logs, undoes, adds minutes and shows its own computed
+state. When it is back: its outbox goes up, the server stores by R9, decides again with everything, and pushes; the
+board shows the server's state as soon as its outbox is empty and the `live` message has caught up with its push.
 
-| What | Who wins | What is shown |
+| What | Decided by | What is shown |
 | --- | --- | --- |
-| Sets | All kept (P1). | The running session and its rest follow the newest counted set by `logged_at_ms` across all devices. If the board's offline set is the newest, every web page's rest jumps to it (maybe already over); if not, the board's countdown jumps to the web's newer set. No dialog: the readout moves at the next redraw. |
-| `+1 MIN` | All count (union of rest changes). | A minute on a rest that a newer set has since ended counts for nothing, and stays stored. |
-| Variant | The later change time (R9); the board's times are server time as of its last sync. With `+1 MIN` no longer writing the session record on either side, only a variant switch competes with a variant switch. | The board's open screen switches to the stored variant (below). |
-| Two sessions of one routine started apart | Both kept. | As today (#6); question 4. |
+| Sets | All kept (P1); L2 picks the last. | If the board's offline set is the newest, every device's rest jumps to it (maybe over); if not, the board snaps to the newer one. |
+| `+1 MIN` | L4: all count. | A minute on a rest that a newer set ended counts for nothing. |
+| Two sessions of one routine | L1: one group, the earliest canonical. | Every device shows one session; next sets join the canonical one. |
+| Variant | R9 on the canonical session record (L6). | The board's open screen takes it. |
 
-### The rest of the running session's state (after the rest timer)
+### Clocks (review I2)
 
-- **Variant follows the record (#11).** The board's open session screen takes the running session's stored `variant`
-  at each refresh, unless its own variant write is in flight. With `+1 MIN` no longer writing the session record, the
-  session record is written only for a variant change, where R9 is the intended rule.
-- **Selection follows a set logged elsewhere (#9; question 1, built last so it can be dropped).** A screen moves its
-  selection only when the running session's last counted set is **later**, by (`logged_at_ms`, id), than the last one
-  this screen has seen, **and** was not logged here (board: a pulled set, `seq == 0`; web: an id this page did not
-  enqueue). The "last seen" value is seeded at the first render without moving. So an undo here (the last set falls
-  back to an older one), a first load and a reload move nothing. It then selects what comes next after that set: the
-  same exercise while it has planned sets left, else the first open row; a row is open when its exercise is not hidden
-  and has sets left (the board's `is_open`). This is its own pure function on both sides, independent of the rest (so
-  an exercise with rest 0 moves it too), pinned by `next_cases` in the fixture. Typed form values stay. A tap still
-  picks freely.
-- **Same-ms order (#14)** is pinned by the fixture: `logged_at_ms`, then id.
+- Web: unchanged: `serverNow()` = browser clock + the median of the last 5 round-trip-corrected offsets.
+- Board: one clock (record times and countdown agree). `ClockService` keeps the last 5 workout-server samples and uses
+  the one with the lowest round trip, carried forward by uptime; it steps the clock only when that round trip is
+  ≤ 300 ms and the clock is ≥ 50 ms off. Why 50 ms: the best of 5 samples on the LAN has a round trip of ~10–40 ms, so
+  its error is ~5–20 ms; 50 ms stays above that noise (no flapping) and keeps the board within ~50 ms of the server;
+  100 ms would double the time the readouts show different digits for no gain. SNTP and the Date header keep 1000 ms.
+- Both redraw 15 ms after the turn of the second (`((end − now) mod 1000 || 1000) + 15`), so an early wake doesn't draw
+  the old second first (review M4).
+- Result: the board's and a web page's readouts agree within ~50 ms plus the draw (~33 ms on the board).
 
-Left as they are: typed drafts (#10), undo (#12), other-variant rows (#13).
+### Latency
+
+| Step | Board → iPad | iPad → board |
+| --- | --- | --- |
+| The tapped device shows it | at once (provisional) | at once (provisional) |
+| To the server | board push 200 ms after its write (was 1000), + ~30–100 ms | web write at once, ~10–50 ms |
+| Server decides and pushes `live` | < 10 ms, then at once (≤ 1 per 200 ms) | same |
+| Other device shows it | iPad: at once on the message | board: Wi-Fi modem sleep ~100–300 ms, then at once on the message (no pull wait) |
+| Total | **~0.3–0.5 s, at most ~1 s** | **~0.2–0.5 s** |
+
+Optional later, not in this plan: `WIFI_PS_NONE` on the board (USB power) would take ~0.1–0.3 s off iPad → board.
+Flash and power (review M9): USB-C 5 V, no battery; 200 ms only splits bursts into two or three pushes (one sync-marks
+write each), negligible for a wear-levelled flash.
+
+### Versions and deploy order
+
+- Additive everywhere: the kind (old clients keep unknown kinds: server R8, board `RecordKind::other`, web null), the
+  `live` message (opt-in by `?live=1`), the push reply's `change_no` (old boards ignore it). No version number changes.
+- **Deploy order: server and web first, then flash the board** (same sitting). Until the board is flashed it sees no
+  web minutes and no `live` state; a web tab opened before the update sees neither until reloaded (reload phone tabs
+  after an update; optional later: an older tab reloads itself on a build id).
 
 ### Slices and owners
 
-- Server: `records` stays the only writer of `records` (the table); `rest_change` gets its content rule in
-  `records/model.rs` (`check_content`) and the logged-record rule in `records/store.rs` (`logged_record_kept`). No new
-  slice, table, endpoint or stream message. `training` (MCP) is untouched.
-- Board: `history::TrainingStore` stays the only writer of the journal's training records; `rest_change` is decoded
-  into `TrainingState::rest_changes`, indexed by `set_id` so the lookup stays constant as the history grows (a few
-  hundred a year). `session` holds the rule (`session::get_rest_end_ms`), `app` uses it.
-- Web: the outbox stays the only writer; `records.ts` parses the kind, `replica.ts` carries `restChanges` in the
-  snapshot, `session.ts` holds the rule.
+- Server: `records` stays the only writer of the records table (plus `rest_change`'s rules in `check_content` and
+  `logged_record_kept`); `live_session` is the only decider of the live state and writes nothing; `api/stream.rs`
+  sends what `live_session` publishes. No new table or endpoint.
+- Board: `history::TrainingStore` stays the only writer of the journal; `TrainingState::rest_changes` indexed by
+  `set_id` (review M6); the rules live in `session` (pure); `sync` parses the `live` message; `app` picks the shown
+  state.
+- Web: the outbox stays the only writer; `records.ts`/`replica.ts` carry `restChanges`; `session.ts` holds the rules;
+  the replica provider holds the last `live` message.
 
 ### Copy and screens
 
-No new words on a screen: `+1 MIN`, the readout and the alarm stay as they are.
+No new words on a screen.
 
 ## Open owner questions (recommended defaults, and the review's view)
 
-1. Should a set logged on one device move the other device's selected exercise to what comes next? **Default: yes.**
-   Review: yes, only with the guard (a later set only, never on undo or first load); built as the last tasks so a no
-   drops them cleanly.
+1. ~~Should other devices follow what was done on one?~~ **Answered 2026-12-31: yes**, with the guard (a later set
+   only, never on undo or first load).
 2. Two `+1 MIN` taps on two devices at about the same time: add two minutes? **Default: yes**, every tap counts.
-   Review: yes, this is what A is for; no cap on the total is fine.
-3. Should stopping the alarm on one device stop it on every device (every open web page rings)? **Default: no**: it
-   stops by itself after Alarm stops after (5, 10, 30 s); sharing a stop needs a new record per tap. Review: agreed;
-   this is the one place the devices still act alone, and the owner should be told so.
-4. Two sessions of one routine started at the same time on two devices (or one offline): merge them? **Default: no
-   for now**: rare, nothing is lost. Review: agreed; matching rest changes on `set_id` alone keeps their minutes if a
-   merge is ever built.
-5. With the board off, should the server send the rest alarm on Home Assistant for a rest started on the web?
-   **Default: no for now**: it would be a third copy of the rule, in Rust. Review: agreed; revisit if the owner trains
-   with only the phone.
-6. When an offline board catches up and a countdown jumps, say so? **Default: no notice**: the readout moves. Review:
-   agreed.
-7. Duplicate set numbers from concurrent logs (walk F09): number sets by their order when shown? **Default: yes, in a
-   separate fix** (the stored `set_no` stays). Review: agreed; use the fixture's order (`logged_at_ms`, then id) and
-   its `order_cases`, so the board and the web number alike.
+   Review: yes; no cap on the total is fine.
+3. Stopping the alarm on one device stops it everywhere? **Default: no**: it stops by itself after 5–30 s; a shared
+   stop needs a record per tap. Review: agreed; the one place devices still act alone.
+4. ~~Merge two sessions of one routine?~~ Now settled live by L1 (one group, the earliest canonical). What remains is
+   question 8.
+5. With the board off, should the server send the rest alarm on Home Assistant? **Default: not in this plan.** Now that
+   the server knows the rest end it is a small step (and would end the board-off gap), but the board must keep sending
+   while the server is away (Y12), so the handover needs its own rule. Review (before S): no for now; revisit.
+6. Say so when a countdown snaps to the server's state? **Default: no notice.** Review: agreed.
+7. Number sets by their order when shown (walk F09)? **Default: yes, in a separate fix**, by L2's order. Review: agreed.
+8. **New:** two sessions of one routine started at once stay two sessions in the history (stats, session list) even
+   though every device shows one live. Should the server fold the later one into the earlier once it has ended (each
+   set re-homed as a set correction, the old ones hidden, nothing deleted)? **Default: yes, as a follow-up plan**; not
+   in this one.
 
 ## Decisions
 
-- **SL1** `+1 MIN` is an insert-only `rest_change` record; the rest end is derived (A). — B, C above.
-- **SL2** The rest end is `max(base + added, legacy)`; `legacy` is read, not written.
-- **SL3** (dropped after review I1: the web no longer writes `session.rest`.) Deploy order: server and web, then the
-  board.
-- **SL4** Board clock: the lowest-round-trip of the last 5 server samples; step when its round trip is ≤ 300 ms and
-  the clock is ≥ 50 ms off; one clock.
-- **SL5** Both draw 15 ms after the turn of the second.
-- **SL6** Board push 200 ms after its own write; the open session screen redraws on a pulled change.
-- **SL7** The board's open session screen follows the stored variant; selection follows a later set logged elsewhere
-  (question 1), built last.
-- **SL8** One shared fixture, `protocol/fixtures/rest-end.json`, run by the board's and the web's tests.
-- **SL9** Rest changes match on `set_id` alone.
+- **SL1** The server decides the live session state from the records (S); `live_session` is the one decider.
+- **SL2** `+1 MIN` is an insert-only `rest_change`; nothing writes `session.rest`; it is read as `legacy`.
+- **SL3** Deploy order: server and web, then the board.
+- **SL4** Board clock: the lowest round trip of the last 5 server samples; step at ≥ 50 ms off when that round trip is
+  ≤ 300 ms.
+- **SL5** Both redraw 15 ms after the turn of the second.
+- **SL6** Board push 200 ms after its own write; it shows a `live` message at once and redraws when a pull ends.
+- **SL7** Devices show the server's state when caught up, their own otherwise; the switch is silent.
+- **SL8** One fixture, `protocol/fixtures/live-state.json`, run by the server, the board and the web.
+- **SL9** Twins (L1): sessions of one routine whose spans overlap are one live session; the earliest is canonical.
+- **SL10** Other devices follow a later set logged elsewhere (selection) and the stored variant.
 
 ## Testing
 
-- Fixture cases on the board (host test) and the web (vitest); server content and logged-record tests (`cargo test`).
-- Board host tests: `+1 MIN` writes one `rest_change` and no session version; a pulled `rest_change` moves the
-  `RestAlarmWatch` end; the session screen redraws on `refresh`; variant follows a pulled record; clock filter; tick
-  waits.
-- Web: `addRestMinute` enqueues one `rest_change` and no session write; a pulled `rest_change` moves the readout;
-  selection follows a later set not enqueued here, and not an undo or a first load.
-- A manual two-device check after the build (owner's walk): log on the board, `+1 MIN` on the phone and the board at
-  once, cut the board's network and tap, reconnect.
+- The fixture on all three sides; server content, logged-record and `live_session` tests; stream tests for the opt-in,
+  the message at open and on change, and the push reply's `change_no` (`cargo test`).
+- Board host tests: `+1 MIN` writes one `rest_change`; the shown state switches provisional → server and back on a
+  drop; the session screen redraws on a `live` message; variant and selection follow; clock filter; tick waits.
+- Web vitest: one `rest_change` and no session write; the shown state rules; selection follows a later set, not an
+  undo or a first load.
+- After the build, the owner's walk: board and iPad side by side; log on the board (iPad follows), `+1 MIN` on both at
+  once, start the same routine on both at once, cut the board's network, log and tap, reconnect.
