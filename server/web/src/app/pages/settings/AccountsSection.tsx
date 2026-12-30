@@ -12,7 +12,13 @@ import { useServerList } from './useServerList';
 const words = copy.settings;
 const youTag = ` ${words.you}`;
 
-export function AccountsSection({ username }: { username: string }) {
+interface AccountsProps {
+  username: string;
+  /** A password change or a removed account removed MCP tokens on the server. */
+  onTokensRemoved?: () => void;
+}
+
+export function AccountsSection({ username, onTokensRemoved }: AccountsProps) {
   const api = useApi();
   const read = useCallback(() => api.accounts(), [api]);
   const { items, failed, reload } = useServerList(read);
@@ -38,6 +44,7 @@ export function AccountsSection({ username }: { username: string }) {
     setProblem(null);
     try {
       await api.removeAccount(name);
+      onTokensRemoved?.();
       await reload();
     } catch (error) {
       if (codeOf(error) === 'not_found') {
@@ -100,6 +107,7 @@ export function AccountsSection({ username }: { username: string }) {
           onClose={close}
           onDone={() => {
             setChanged(true);
+            onTokensRemoved?.();
             close();
           }}
         />
@@ -243,6 +251,9 @@ function PasswordLayer({ onClose, onDone }: LayerProps) {
           onValueChange={setNext}
         />
       </SbField>
+      <SbText variant="body" tone="description">
+        {words.passwordEnds}
+      </SbText>
     </FormLayer>
   );
 }

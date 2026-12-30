@@ -518,7 +518,13 @@ button{cursor:pointer}
                the user's own tokens; the confirm's "The training data stays." as ACCOUNTS says it; a refused
                too_many_tokens reloads the list (the 20 rows behind, NEW TOKEN off). Outside this card: CHANGE
                PASSWORD says before SAVE that it removes your MCP tokens; ACCOUNTS' remove confirm and the
-               password-changed line say the tokens "are removed". -->
+               password-changed line say the tokens "are removed".
+               Built-screen review (caw-ux-review 2026-12-29, 7 findings; the built card is the reference where it
+               differs from this drawing): one "Copy it now" line at the top; ADD TO CLAUDE CODE first with COPY COMMAND
+               the primary; then "For another assistant: the token and the address." with TOKEN and ADDRESS; the command
+               breaks at its spaces; once the token is shown ×, Escape, back or a press outside ask "Close without the
+               token?" (DONE closes at once); COPIED goes back after 2 s; a name in use is refused ("Another token has
+               this name"); an empty one says "Type a name"; a made day of another year shows its year. -->
           <section aria-labelledby="h-mcp" style="display: flex; flex-direction: column; background: {{c.line}}; padding: 1px; clip-path: polygon(0 0, calc(100% - 16px) 0, 100% 16px, 100% 100%, 0 100%)">
             <div style="flex: 1; display: flex; flex-direction: column; gap: 16px; background: {{c.bg}}; clip-path: polygon(0 0, calc(100% - 15px) 0, 100% 15px, 100% 100%, 0 100%); padding: {{L.panelPad}}">
               <h2 id="h-mcp" style="margin: 0; font-size: 12px; font-weight: 500; line-height: 16px; letter-spacing: 0.14em; color: {{c.dim}}">MCP TOKENS</h2>

@@ -5,7 +5,9 @@ import type {
   DeviceRow,
   ExerciseListReply,
   ExerciseSeriesReply,
+  McpTokenRow,
   MuscleGroupsReply,
+  NewMcpToken,
   PictureReply,
   SessionReply,
   StatsQuery,
@@ -38,6 +40,8 @@ export type ApiErrorCode =
   | 'too_large'
   | 'bad_picture'
   | 'pictures_full'
+  | 'bad_name'
+  | 'too_many_tokens'
   | (string & {});
 
 export class ApiError extends Error {
@@ -74,6 +78,10 @@ export interface ApiClient {
   changePassword(b: { current_password: string; new_password: string }): Promise<void>;
   devices(): Promise<DeviceRow[]>;
   revokeDevice(id: number): Promise<void>;
+  mcpTokens(): Promise<McpTokenRow[]>;
+  /** The reply holds the token: shown once, never stored by the web app. */
+  createMcpToken(name: string): Promise<NewMcpToken>;
+  removeMcpToken(id: number): Promise<void>;
   /** The code pairs only while this session lives: logging out ends it (W42). */
   issuePairingCode(): Promise<{ code: string; expires_at_ms: number }>;
   changes(since: number, limit?: number): Promise<ChangesPage>;
@@ -192,6 +200,9 @@ export function createApiClient(options: ApiClientOptions = {}): ApiClient {
     changePassword: (b) => post('/password', b),
     devices: async () => (await get<{ devices: DeviceRow[] }>('/devices')).devices,
     revokeDevice: (id) => remove(`/devices/${id}`),
+    mcpTokens: async () => (await get<{ tokens: McpTokenRow[] }>('/mcp-tokens')).tokens,
+    createMcpToken: (name) => post('/mcp-tokens', { name }),
+    removeMcpToken: (id) => remove(`/mcp-tokens/${id}`),
     issuePairingCode: () => post('/pairing-codes'),
     changes: (since, limit) => get(`/changes?since=${since}${limit === undefined ? '' : `&limit=${limit}`}`),
     writeRecords: (records) => post('/records', { records }),
