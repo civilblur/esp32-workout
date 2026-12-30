@@ -238,7 +238,7 @@ test.each([
   expect(screen.queryByRole('alert')).not.toBeInTheDocument();
 });
 
-test('below 900 px the session page takes the height the banner leaves: the banner is its own row under it', async () => {
+test('below 900 px the session page has the banner over its list, so its coming moves no control under a finger', async () => {
   const loaded = { records: seedRecords, next: 9999, more: false, db_id: 'd' };
   const changes = vi
     .fn<ApiClient['changes']>()
@@ -249,13 +249,30 @@ test('below 900 px the session page takes the height the banner leaves: the bann
   await act(() => replica.refresh().catch(() => {}));
   const page = document.querySelector('[data-component="SbPage"]')!;
   expect(page).toHaveAttribute('data-height', 'full');
-  const banner = screen.getByRole('alert').closest('.sticky')!;
-  // One column at least the scroller's height: the page, then the banner.
-  expect(page.parentElement).toBe(banner.parentElement);
-  expect(page.parentElement).toHaveClass('flex', 'min-h-full', 'flex-col');
-  expect(page.nextElementSibling).toBe(banner);
-  expect(banner).toHaveClass('flex-none');
-  expect(page.parentElement!.parentElement).toHaveAttribute('data-component', 'SbScroll');
+  // One banner, inside the page, before the list and the form: none at the foot under LOG SET.
+  const banners = document.querySelectorAll('[data-placement]');
+  expect(banners).toHaveLength(1);
+  const banner = banners[0]!;
+  expect(banner).toHaveAttribute('data-placement', 'top');
+  expect(page.contains(banner)).toBe(true);
+  const stacked = page.querySelector('[data-layout="stacked"]')!;
+  expect(banner.compareDocumentPosition(stacked) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(banner).not.toHaveClass('sticky');
+});
+
+test('wide, and on every other page, the banner stands at the foot of the window, a short page too', async () => {
+  const changes = vi
+    .fn<ApiClient['changes']>()
+    .mockResolvedValueOnce({ records: seedRecords, next: 9999, more: false, db_id: 'd' })
+    .mockRejectedValue(new ApiError(0, 'offline', 'no'));
+  const { replica } = await open('/', 390, { changes });
+  await act(() => replica.refresh().catch(() => {}));
+  const banner = document.querySelector('[data-placement]')!;
+  expect(banner).toHaveAttribute('data-placement', 'foot');
+  // The last of a column at least the scroller's height, pushed to its end.
+  expect(banner).toHaveClass('sticky', 'bottom-0', 'mt-auto', 'flex-none');
+  expect(banner.parentElement).toHaveClass('flex', 'min-h-full', 'flex-col');
+  expect(banner.parentElement!.parentElement).toHaveAttribute('data-component', 'SbScroll');
 });
 
 test('a save that does not reach the server shows the banner', async () => {

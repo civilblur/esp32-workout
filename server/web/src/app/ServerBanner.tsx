@@ -77,9 +77,12 @@ export function useUnsentGuard(): void {
 
 /**
  * Stays at the foot of the page while the server does not answer the replica, saying what waits in this browser (with
- * no worker: to keep the page open until it is sent), and while it holds writes the server refused.
+ * no worker: to keep the page open until it is sent), and while it holds writes the server refused. At the foot of the
+ * window on a short page too (`mt-auto` in the frame's column). `top`: the session page below the wide width puts it
+ * over its list instead, where its coming moves only the list's top, never the form or LOG SET under a finger (the UX
+ * review of wave A, the same risk as F01).
  */
-export function ServerBanner() {
+export function ServerBanner({ placement = 'foot' }: { placement?: 'foot' | 'top' }) {
   const replica = useReplica();
   const offline = useServerOffline();
   const { waiting, refused } = useOutboxState();
@@ -90,9 +93,12 @@ export function ServerBanner() {
     // The line spans the page; the words and RETRY stay in the pages' content column (`SbPage`'s padding and width).
     <SbBox
       py="xs"
+      data-placement={placement}
       className={
-        'sticky bottom-0 z-[1] flex-none border-t border-sb-outline bg-sb-surface px-sb-md ' +
-        '@min-[600px]/sb-shell:px-sb-lg @min-[1280px]/sb-shell:px-sb-xl'
+        (placement === 'foot'
+          ? 'sticky bottom-0 z-[1] mt-auto flex-none border-t border-sb-outline bg-sb-surface '
+          : 'flex-none border-b border-sb-outline bg-sb-surface ') +
+        'px-sb-md @min-[600px]/sb-shell:px-sb-lg @min-[1280px]/sb-shell:px-sb-xl'
       }
     >
       <SbBox direction="column" gap="xs" className="mx-auto w-full max-w-sb-page">

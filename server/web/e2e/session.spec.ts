@@ -518,6 +518,42 @@ test('the tap that turns the rest alarm on also does what it hit (F01)', async (
   await expect(reps).toHaveAttribute('aria-valuenow', String(before));
 });
 
+test('wide at 1280 × 800, beside a routine of twelve exercises, LOG SET stays in view, scrolled or not (UX review #5)', async () => {
+  test.skip(phone, 'the wide layout');
+  // A routine of its own, not started, so the session under way is left alone; hidden again at the end.
+  const exercises = (await records()).filter((r) => r.kind === 'exercise' && !r.hidden).slice(0, 12);
+  expect(exercises).toHaveLength(12);
+  const item = (routineB.data.items as Item[]).find((each) => each.exercise_id)!;
+  const id = newId();
+  const data = {
+    ...routineB.data,
+    name: 'Routine Long',
+    items: exercises.map((exercise) => ({ ...item, exercise_id: exercise.id })),
+    variants: [],
+  };
+  await write([{ id, kind: 'routine', data }]);
+  const own = page.viewportSize()!;
+  await page.setViewportSize({ width: 1280, height: 800 });
+  try {
+    await page.goto(`/session?routine=${id}`);
+    await expect(heading('Routine Long')).toBeVisible();
+    const list = page.locator('[data-layout="columns"] > *').first();
+    const { y, height } = await box(list);
+    expect(y + height, 'the list is taller than the window').toBeGreaterThan(800);
+    const log = button(words.logSet(1));
+    await expect(log).toBeInViewport({ ratio: 1 });
+    await list.evaluate((element) => {
+      const scroller = element.closest('[data-component="SbScroll"]')!;
+      scroller.scrollTop = scroller.scrollHeight;
+    });
+    await expect(log).toBeInViewport({ ratio: 1 });
+    await shot('long-routine');
+  } finally {
+    await page.setViewportSize(own);
+    await write([again(await byId(id), { hidden: true })]);
+  }
+});
+
 test('the pill leads back to the session from Stats', async () => {
   await navLink(copy.nav.stats).click();
   await expect(heading(copy.stats.title)).toBeVisible();
@@ -578,6 +614,11 @@ test('a set logged offline survives a reload and is sent once', () =>
       await page.waitForLoadState('networkidle');
     }
 
+    // Nothing under the finger moves when the banner comes (the UX review of wave A, as F01): REPS and LOG SET stay.
+    const repsBox = () => box(page.locator('[data-component="SbStepper"]').filter({ has: spin(words.reps) }));
+    const repsBefore = await repsBox();
+    const logBefore = await box(button(words.logSet(2)));
+
     // No signal. The API is refused by a route too: the emulation alone let a send out right after a reload, once.
     await context.setOffline(true);
     let reloaded = false;
@@ -586,6 +627,13 @@ test('a set logged offline survives a reload and is sent once', () =>
       refused.push({ send: isSend(route.request()), reloaded });
       return route.abort('internetdisconnected');
     });
+    // The stream tried again finds no server: the banner comes by itself.
+    await page.evaluate(() => window.dispatchEvent(new Event('online')));
+    await expect(page.getByRole('alert')).toHaveText(copy.banner.offline);
+    expect(Math.abs((await repsBox()).y - repsBefore.y), 'REPS moved when the banner came').toBeLessThanOrEqual(0.5);
+    const logAfter = await box(button(words.logSet(2)));
+    expect(Math.abs(logAfter.y - logBefore.y), 'LOG SET moved when the banner came').toBeLessThanOrEqual(0.5);
+
     let sent = 0;
     context.on('response', (response) => {
       if (isSend(response.request()) && response.ok()) sent += 1;
@@ -789,6 +837,15 @@ test('over plain HTTP: the screen-on video plays, a typed REPS is logged, a relo
     const log = http.getByRole('button', { name: new RegExp(`^${words.logSet(99).replace('99', '\\d+')}$`) });
     await log.click();
     await expect(http.getByText(copy.banner.waitingKeepOpen(1), { exact: true })).toBeVisible();
+    // On the dashboard, a page shorter than the window, the banner stands at the window's foot as elsewhere (#6).
+    if (phone) await http.getByRole('link', { name: words.homeLabel, exact: true }).click();
+    else await http.getByRole('navigation', { name: copy.nav.main }).getByRole('link', { name: copy.nav.dashboard, exact: true }).click();
+    await expect(http.getByRole('heading', { level: 1, name: copy.dashboard.title, exact: true })).toBeVisible();
+    const gap = await http.locator('[data-placement="foot"]').evaluate((banner) => {
+      const scroller = banner.parentElement!.parentElement!;
+      return scroller.getBoundingClientRect().bottom - banner.getBoundingClientRect().bottom;
+    });
+    expect(Math.abs(gap), 'the banner is at the foot').toBeLessThanOrEqual(1);
     const asked = new Promise<string>((resolve) =>
       http.once('dialog', (dialog) => {
         resolve(dialog.type());

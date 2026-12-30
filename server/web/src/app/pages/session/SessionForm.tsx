@@ -222,7 +222,7 @@ export function SessionForm({ model, wide, list, needsTap, tabOnly, layer, onOpe
 
   if (wide) {
     return (
-      <SbCard aria-labelledby={titleId} className="min-w-0">
+      <SbCard aria-labelledby={titleId} className="sticky top-[var(--sb-page-header-size,0px)] min-w-0">
         <SbBox direction="column" grow>
           {head}
           <SbBox direction="column" pt="lg" gap="lg" className="mt-auto">

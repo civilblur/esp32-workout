@@ -516,8 +516,10 @@ for (const size of [
       `document.elementFromPoint(${button.x + button.width / 2}, ${button.y + button.height / 2})?.closest('button')?.textContent ?? ''`,
     );
     expect(hit, 'LOG SET is covered').toMatch(logName);
-    const top = (await banner.boundingBox())!.y;
-    expect(button.y + button.height, 'LOG SET reaches the banner').toBeLessThanOrEqual(top);
+    // The banner stands over the list (UX review of wave A): LOG SET is clear of it, above or below.
+    const shown = (await banner.boundingBox())!;
+    const clear = button.y + button.height <= shown.y || button.y >= shown.y + shown.height;
+    expect(clear, 'LOG SET reaches the banner').toBe(true);
     const scrollers = await page.evaluate<string[]>(SCROLLERS);
     expect(scrollers.filter((s) => s.startsWith('the document'))).toEqual([]);
     expect(scrollers.length, scrollers.join(', ')).toBeLessThanOrEqual(1);

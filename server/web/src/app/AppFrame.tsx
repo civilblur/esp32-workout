@@ -200,7 +200,8 @@ function Frame({ username, onLogOut }: { username: string; onLogOut: () => void 
         // banner leaves, and a taller page scrolls with the banner stuck under it.
         <div className="flex min-h-full flex-col">
           <Page route={route} username={username} device={device} version={version} onLogOut={logOut} />
-          <ServerBanner />
+          {/* Below the wide width the session page has it over its list (`ServerBanner`). */}
+          {(wide || route.name !== 'session') && <ServerBanner />}
         </div>
       )}
       <SbConfirm
