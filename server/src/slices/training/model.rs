@@ -4,7 +4,7 @@
 use crate::day::Day;
 use crate::ids::{is_id, sha256_hex};
 use crate::protocol::PulledRecord;
-use crate::slices::stats::is_readable_exercise;
+use crate::rules::counted::is_readable_exercise;
 use serde::Deserialize;
 use serde_json::Value;
 use std::collections::HashSet;

@@ -45,6 +45,7 @@ writer, through its entry points; the HTTP handlers only parse, call one entry p
 | `api/` | The HTTP adapter: the router, `extract` (rejections in the API's error shape), `auth` (the session cookie, the bearer header, the `WebSession`, `DeviceAuth` and `AnyAuth` extractors), `error` (`ApiError`, with a `field` for the content rules), one file per route group (`accounts`, `pairing`, `sync`, `records`, `pictures`, `stream`, `stats`, `sounds`, `ha`, `mcp_tokens`, `health`, `web`); mounts `/mcp` |
 | `mcp/` | The MCP adapter (`docs/features/mcp.md`): `/mcp` with its own state (`McpState`: `mcp_access`, `training`, `stats` only), the checks in order (Origin, bearer, JSON, size, parse, era), `rpc` (hand-rolled JSON-RPC 2.0, the header sentinel), `era` (modern 2026-07-28 per-request `_meta` and headers; legacy `initialize` 2025-11-25 and 2025-06-18), `tools` (the twelve tools, their schemas, refusals as `isError` results) |
 | `slices/mod.rs` | `Slices`: builds every slice once and holds their handles (`AppState.slices`) |
+| `rules/` | Pure domain rules several slices share (kernel code: names no slice). `counted`: GLOSSARY "Counted" (`is_readable_exercise`, `set_fields`, `session_day`, `is_session_shown`, the muscle groups and equipment), used by `stats`, `training` and `live_session` |
 
 Slices (`server/src/slices/<slice>/`: `mod.rs` the public face, `model.rs` pure rules, `store.rs` the only file with
 SQL, `seams.rs` helpers for the integration tests only):

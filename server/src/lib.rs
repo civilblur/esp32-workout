@@ -5,4 +5,5 @@ pub mod day;
 pub mod ids;
 pub mod mcp;
 pub mod protocol;
+pub mod rules;
 pub mod slices;

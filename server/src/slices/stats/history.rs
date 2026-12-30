@@ -1,15 +1,13 @@
 //! The records stats read, parsed leniently (R8, R22).
 
-use super::muscle_groups::GROUPS;
 use crate::day::Day;
+use crate::rules::counted::{is_session_shown, session_day, set_fields};
 use crate::slices::db::StoreError;
 use crate::slices::records::Records;
 use serde_json::Value;
 use std::collections::{BTreeSet, HashMap, HashSet};
 
 pub const DEFAULT_TARGET: i64 = 2;
-
-const EQUIPMENT: [&str; 4] = ["dumbbell", "barbell", "bodyweight", "machine"];
 
 #[derive(Debug, Clone)]
 pub struct ExerciseInfo {
@@ -50,20 +48,7 @@ pub struct CountedSet {
     pub logged_at_ms: i64,
 }
 
-/// Whether the device reads an exercise from the data (`decode_exercise`); what it refuses counts no sets.
-pub fn is_readable_exercise(data: &Value) -> bool {
-    let is_group = |v: &Value| v.as_str().is_some_and(|g| GROUPS.contains(&g));
-    data.get("name").is_some_and(Value::is_string)
-        && data.get("primary").is_some_and(is_group)
-        // Absent is none; anything else must be a list of groups.
-        && data
-            .get("secondary")
-            .is_none_or(|v| v.as_array().is_some_and(|a| a.iter().all(is_group)))
-        && data
-            .get("equipment")
-            .and_then(Value::as_str)
-            .is_some_and(|e| EQUIPMENT.contains(&e))
-}
+pub use crate::rules::counted::is_readable_exercise;
 
 pub struct History {
     pub exercises: HashMap<String, ExerciseInfo>,
@@ -127,7 +112,7 @@ impl History {
         // session id → (day, hidden, changed_at_ms)
         let mut sessions = HashMap::new();
         for r in session_records {
-            if let Some(day) = text(&r.data, "day").and_then(|d| Day::parse(&d)) {
+            if let Some(day) = session_day(&r.data) {
                 sessions.insert(r.id, (day, r.hidden, r.changed_at_ms));
             }
         }
@@ -141,15 +126,11 @@ impl History {
             if r.hidden {
                 continue;
             }
-            let (Some(session_id), Some(exercise_id)) =
-                (text(&r.data, "session_id"), text(&r.data, "exercise_id"))
-            else {
+            let Some(f) = set_fields(&r.data, r.changed_at_ms) else {
                 continue;
             };
-            let (Some(weight_g), Some(reps)) = (int(&r.data, "weight_g"), int(&r.data, "reps"))
-            else {
-                continue;
-            };
+            let (session_id, exercise_id, weight_g, reps) =
+                (f.session_id, f.exercise_id, f.weight_g, f.reps);
             let Some(&(day, _, _)) = sessions.get(&session_id) else {
                 continue;
             };
@@ -163,28 +144,25 @@ impl History {
                     day,
                     weight_g,
                     reps,
-                    logged_at_ms: int(&r.data, "logged_at_ms").unwrap_or(r.changed_at_ms),
+                    logged_at_ms: f.logged_at_ms,
                 },
                 changed_at_ms: r.changed_at_ms,
             });
         }
 
         // A hidden session is visible again when one of its sets changed later (spec "Deletes").
-        let visible: HashSet<&String> = {
-            let mut v: HashSet<&String> = sessions
-                .iter()
-                .filter(|(_, (_, hidden, _))| !hidden)
-                .map(|(id, _)| id)
-                .collect();
-            for r in &raw {
-                if let Some((_, true, changed)) = sessions.get(&r.set.session_id)
-                    && r.changed_at_ms > *changed
-                {
-                    v.insert(&r.set.session_id);
-                }
-            }
-            v
-        };
+        let mut newest: HashMap<&String, i64> = HashMap::new();
+        for r in &raw {
+            let n = newest.entry(&r.set.session_id).or_insert(r.changed_at_ms);
+            *n = (*n).max(r.changed_at_ms);
+        }
+        let visible: HashSet<&String> = sessions
+            .iter()
+            .filter(|(id, (_, hidden, changed))| {
+                is_session_shown(*hidden, *changed, newest.get(id).copied())
+            })
+            .map(|(id, _)| id)
+            .collect();
         let sets = raw
             .iter()
             .filter(|r| visible.contains(&r.set.session_id))

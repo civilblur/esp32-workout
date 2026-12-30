@@ -7,8 +7,8 @@ use super::{
     RotationEdit, RotationSaved, RoutineEdit, Saved, SetHidden, invalid,
 };
 use crate::protocol::{MAX_SET_REPS, MAX_SET_WEIGHT_G, PulledRecord, WebWrite};
+use crate::rules::counted::is_readable_exercise;
 use crate::slices::records::RecordsView;
-use crate::slices::stats::is_readable_exercise;
 use serde_json::{Map, Value, json};
 use std::collections::HashMap;
 

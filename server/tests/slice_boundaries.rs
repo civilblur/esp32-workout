@@ -664,3 +664,21 @@ fn the_server_keeps_its_slice_boundaries() {
     let v = check(&files, &read_all("migrations", "sql"));
     assert!(v.is_empty(), "slice boundaries broken:\n{}", v.join("\n"));
 }
+
+#[test]
+fn rules_are_kernel_code_every_slice_may_use() {
+    passes(
+        "src/slices/live_session/mod.rs",
+        "use crate::rules::counted::is_readable_exercise;",
+    );
+    passes(
+        "src/slices/stats/history.rs",
+        "use crate::rules::counted::is_session_shown;",
+    );
+    fails(
+        "src/rules/counted.rs",
+        "use crate::slices::records::Records;",
+        "(rule 8)",
+        "names crate::slices",
+    );
+}
