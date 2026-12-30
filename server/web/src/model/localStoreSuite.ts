@@ -180,6 +180,25 @@ export function runLocalStoreSuite(make: () => Promise<LocalStore>, { test, expe
     expect(await store.outbox()).toEqual([]);
   });
 
+  test('removePending keeps the newest confirmed change number of its database, in the same write', async () => {
+    const store = await make();
+    expect(await store.confirmed()).toBe(null);
+    await store.putPending(pending('s1', 1));
+    await store.putPending(pending('s2', 1));
+    await store.putPending(pending('s3', 1));
+    expect(await store.removePending('s1', 1, { dbId: 'a', changeNo: 12 })).toBe(true);
+    expect(await store.confirmed()).toEqual({ dbId: 'a', changeNo: 12 });
+    // An older reply landing late does not take it back.
+    await store.removePending('s2', 1, { dbId: 'a', changeNo: 9 });
+    expect(await store.confirmed()).toEqual({ dbId: 'a', changeNo: 12 });
+    // Another database starts over.
+    await store.removePending('s3', 1, { dbId: 'b', changeNo: 3 });
+    expect(await store.confirmed()).toEqual({ dbId: 'b', changeNo: 3 });
+    // A rev that is not waiting still counts as confirmed: the server stored it.
+    await store.removePending('s9', 4, { dbId: 'b', changeNo: 5 });
+    expect(await store.confirmed()).toEqual({ dbId: 'b', changeNo: 5 });
+  });
+
   test('refuse moves a write', async () => {
     const store = await make();
     await store.putPending(pending('a'));

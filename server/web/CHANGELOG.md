@@ -28,6 +28,12 @@
   server's L1–L7 decision (canonical session and twins, rest end, next exercise), with `nextExerciseId` and
   `sessionToJoin`. `restEndMs(last, ownSession, restS, changes)` adds every shown rest change; the session's legacy
   `rest` only lengthens. `restOf` takes the variant index instead of the rows.
+- The session page and the session pill show the server's live state (`?live=1` on the changes stream; `live`
+  messages parsed into `LiveState`) with this browser's own writes on top: `useShownLiveState()`, `shownLiveState` and
+  `runningOf` (`model/shownLive.ts`). LOG SET joins the shown session (`LogSetRequest.joinSessionId`, `twins`); done
+  counts, UNDO and the prefill take a session with its twins (`SessionGroup`). `LocalStore.removePending` takes the
+  reply's `Confirmed` change number and `confirmed()` reads it; `Outbox.confirmedChangeNo()` / `confirmedSeen()`;
+  `Replica.getDbId()`.
 - `+1 MIN` writes one `rest_change` record (`{session_id, set_id, add_ms: 60000}`), never the session, so taps on two
   devices both count. The countdown redraws 15 ms after each turn of the second, as the board does.
 

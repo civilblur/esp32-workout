@@ -1,7 +1,11 @@
 import { FakeSocket } from '../../test/fakeSocket';
 import { openChangesStream } from './stream';
 
-const changes = (changeNo: number) => ({ type: 'changes', change_no: changeNo, server_time_ms: 5000 });
+const changes = (changeNo: number) => ({
+  type: 'changes',
+  change_no: changeNo,
+  server_time_ms: 5000,
+});
 
 function open() {
   const onChanges = vi.fn();
@@ -20,15 +24,94 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-test("opens the server's stream on the page's own host, with nothing in the URL", () => {
+test("opens the server's stream on the page's own host, asking for the live session state", () => {
   open();
-  expect(FakeSocket.made.map((s) => s.url)).toEqual([`ws://${location.host}/api/v1/stream`]);
+  expect(FakeSocket.made.map((s) => s.url)).toEqual([`ws://${location.host}/api/v1/stream?live=1`]);
+});
+
+test('the stream asks for live and parses a live message', () => {
+  const onLiveState = vi.fn();
+  openChangesStream(vi.fn(), { onLiveState });
+  const socket = FakeSocket.last();
+  expect(socket.url).toMatch(/\?live=1$/);
+  const session = {
+    id: '5'.repeat(32),
+    twins: ['6'.repeat(32)],
+    routine_id: 'a'.repeat(32),
+    variant: 2,
+    started_at_ms: 1000,
+    ends_at_ms: 7_201_000,
+    last_set: {
+      id: '7'.repeat(32),
+      exercise_id: 'e'.repeat(32),
+      logged_at_ms: 1000,
+    },
+    rest: { set_id: '7'.repeat(32), ends_at_ms: 91_000, total_ms: 90_000 },
+    next: { exercise_id: 'e'.repeat(32), set_no: 2 },
+  };
+  socket.send({
+    type: 'live',
+    db_id: 'd'.repeat(32),
+    change_no: 26,
+    server_time_ms: 5000,
+    session,
+  });
+  socket.send({
+    type: 'live',
+    db_id: 'd'.repeat(32),
+    change_no: 27,
+    server_time_ms: 5000,
+    session: null,
+  });
+  // Anything malformed is passed over.
+  socket.send({
+    type: 'live',
+    db_id: 'd'.repeat(32),
+    change_no: '28',
+    session: null,
+  });
+  socket.send({
+    type: 'live',
+    db_id: 'd'.repeat(32),
+    change_no: 29,
+    session: { ...session, last_set: null },
+  });
+  socket.send({
+    type: 'live',
+    db_id: 'd'.repeat(32),
+    change_no: 30,
+    session: { ...session, twins: 'x' },
+  });
+  expect(onLiveState.mock.calls).toEqual([
+    [
+      {
+        dbId: 'd'.repeat(32),
+        changeNo: 26,
+        session: {
+          id: '5'.repeat(32),
+          twins: ['6'.repeat(32)],
+          routineId: 'a'.repeat(32),
+          variant: 2,
+          startedAtMs: 1000,
+          endsAtMs: 7_201_000,
+          lastSet: {
+            id: '7'.repeat(32),
+            exerciseId: 'e'.repeat(32),
+            loggedAtMs: 1000,
+          },
+          rest: { setId: '7'.repeat(32), endsAtMs: 91_000, totalMs: 90_000 },
+          next: { exerciseId: 'e'.repeat(32), setNo: 2 },
+        },
+      },
+    ],
+    [{ dbId: 'd'.repeat(32), changeNo: 27, session: null }],
+  ]);
 });
 
 test('uses wss on an https page', () => {
   vi.stubGlobal('location', { protocol: 'https:', host: 'gym.example' });
   open();
-  expect(FakeSocket.last().url).toBe('wss://gym.example/api/v1/stream');
+  expect(FakeSocket.last().url).toBe('wss://gym.example/api/v1/stream?live=1');
 });
 
 test('gives each changes message, and passes over anything else', () => {
@@ -113,7 +196,11 @@ describe("Home Assistant's frames (web streams only)", () => {
     type: 'ha_state',
     entity_id: 'media_player.living_room',
     state: 'playing',
-    attributes: { media_title: 'Midnight City', media_artist: 'M83', volume_level: 0.45 },
+    attributes: {
+      media_title: 'Midnight City',
+      media_artist: 'M83',
+      volume_level: 0.45,
+    },
   };
 
   test('gives ha_status and ha_state to onHa, and not to onChanges', () => {
@@ -130,7 +217,11 @@ describe("Home Assistant's frames (web streams only)", () => {
           type: 'ha_state',
           entityId: 'media_player.living_room',
           state: 'playing',
-          attributes: { media_title: 'Midnight City', media_artist: 'M83', volume_level: 0.45 },
+          attributes: {
+            media_title: 'Midnight City',
+            media_artist: 'M83',
+            volume_level: 0.45,
+          },
         },
       ],
     ]);
@@ -145,8 +236,18 @@ describe("Home Assistant's frames (web streams only)", () => {
       { type: 'ha_status' },
       { type: 'ha_status', status: 'asleep' },
       { type: 'ha_state', state: 'playing', attributes: {} },
-      { type: 'ha_state', entity_id: 'media_player.x', state: 'playing', attributes: null },
-      { type: 'ha_state', entity_id: 'media_player.x', state: 3, attributes: {} },
+      {
+        type: 'ha_state',
+        entity_id: 'media_player.x',
+        state: 'playing',
+        attributes: null,
+      },
+      {
+        type: 'ha_state',
+        entity_id: 'media_player.x',
+        state: 3,
+        attributes: {},
+      },
     ]) {
       socket.send(bad);
     }

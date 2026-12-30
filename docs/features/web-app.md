@@ -71,8 +71,12 @@ SAVE.
 
 ## Changes stream
 
-While logged in, the app holds one WebSocket to `GET /api/v1/stream` (`src/api/stream.ts`, the browser sends the
-session cookie). A `changes` message with a number above the replica's cursor runs the replica's pull, one at a time.
+While logged in, the app holds one WebSocket to `GET /api/v1/stream?live=1` (`src/api/stream.ts`, the browser sends
+the session cookie). Each `live` message (GLOSSARY "Live session state") is kept by `ReplicaProvider`, and
+`useShownLiveState()` gives the shown live state (GLOSSARY): the server's decision with this browser's own writes on
+top while the stream is open, the page's own (`liveStateOf`) otherwise. Every tab keeps the newest `change_no` a write
+was confirmed at in the store's `meta` (in the same transaction as the write leaves the outbox; another database starts
+over), so a write one tab sent for another is never shown as gone before a `live` message covers it. A `changes` message with a number above the replica's cursor runs the replica's pull, one at a time.
 A dropped or refused connection is tried again after 1, 2, 4, 8, 16, then 30 s; logging out closes it. A close 4401
 (the session is over) refreshes the replica once, so the API's 401 leads to LOG IN, and stops. A connection can die
 unheard (a phone that slept or changed network), so the app opens it anew when the tab becomes visible again and on the

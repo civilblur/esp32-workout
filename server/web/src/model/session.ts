@@ -29,6 +29,14 @@ export interface SessionRow {
   done: number;
 }
 
+/**
+ * A session, or a session with its twins (L1; the shown live state's `id` and `twins`): their sets count as one
+ * session's.
+ */
+export type SessionGroup = string | readonly string[];
+const isOfGroup = (group: SessionGroup, sessionId: string) =>
+  typeof group === 'string' ? group === sessionId : group.includes(sessionId);
+
 /** L2: by logged time, then id; on every device alike. */
 function isLoggedBefore(a: LoggedSet, b: LoggedSet): number {
   return a.loggedAtMs - b.loggedAtMs || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
@@ -53,7 +61,7 @@ export function sessionRows(
   s: Snapshot,
   routine: Routine | null,
   variantIndex: number,
-  sessionId: string | null,
+  sessionId: SessionGroup | null,
 ): SessionRow[] {
   const rows: SessionRow[] = [];
   const add = (exerciseId: string, item: ExerciseItem | null, tag: string | null) => {
@@ -100,12 +108,12 @@ export function findSelected(rows: SessionRow[], tappedId: string | null): numbe
 export function prefill(
   s: Snapshot,
   row: SessionRow,
-  sessionId: string | null,
+  sessionId: SessionGroup | null,
   setNumber: number,
 ): { weightG: number; reps: number } {
   const sets = setsOf(s).filter((set) => set.exerciseId === row.exercise.id);
   const counted = sets.filter((set) => isSetCounted(s, set));
-  const other = counted.findLast((set) => set.sessionId !== sessionId);
+  const other = counted.findLast((set) => sessionId === null || !isOfGroup(sessionId, set.sessionId));
   // Every visible set of a counted session counts.
   const source = other
     ? (sets.findLast((set) => !set.hidden && set.sessionId === other.sessionId && set.setNo === setNumber) ?? other)
@@ -113,13 +121,14 @@ export function prefill(
   return source ? { weightG: source.weightG, reps: source.reps } : { weightG: row.exercise.weightG, reps: row.reps };
 }
 
-export function countSetsDone(s: Snapshot, sessionId: string, exerciseId: string): number {
-  return s.sets.filter((set) => !set.hidden && set.sessionId === sessionId && set.exerciseId === exerciseId).length;
+export function countSetsDone(s: Snapshot, sessionId: SessionGroup, exerciseId: string): number {
+  return s.sets.filter((set) => !set.hidden && isOfGroup(sessionId, set.sessionId) && set.exerciseId === exerciseId)
+    .length;
 }
 
 /** In first-logged order. Undone sets too: an exercise whose only set was undone stays, to be logged again. */
-export function loggedExerciseIds(s: Snapshot, sessionId: string): string[] {
-  return [...new Set(setsOf(s).flatMap((set) => set.sessionId === sessionId ? [set.exerciseId] : []))];
+export function loggedExerciseIds(s: Snapshot, sessionId: SessionGroup): string[] {
+  return [...new Set(setsOf(s).flatMap((set) => (isOfGroup(sessionId, set.sessionId) ? [set.exerciseId] : [])))];
 }
 
 export interface LogSetRequest {
@@ -129,6 +138,13 @@ export interface LogSetRequest {
   exerciseId: string;
   weightG: number;
   reps: number;
+  /**
+   * The session to join, decided by the shown live state (`sessionToJoin`; `null`: a new one). Without it: the running
+   * session when its routine is the request's.
+   */
+  joinSessionId?: string | null;
+  /** The joined session's twins, when it is the shown session: the set's number counts their sets too. */
+  twins?: readonly string[];
 }
 
 /** A record to enqueue; a new one's patch is its whole data. */
@@ -148,8 +164,13 @@ export function planLogSet(
   nowMs: number,
   makeId: () => string = newId,
 ): { session: NewRecord | null; set: NewRecord } {
-  const running = runningSession(s, nowMs);
-  const joined = running && running.routineId === request.routineId ? running.sessionId : null;
+  const running = request.joinSessionId === undefined ? runningSession(s, nowMs) : null;
+  const joined =
+    request.joinSessionId !== undefined
+      ? request.joinSessionId
+      : running && running.routineId === request.routineId
+        ? running.sessionId
+        : null;
   const session: NewRecord | null =
     joined === null
       ? {
@@ -164,13 +185,15 @@ export function planLogSet(
         }
       : null;
   const sessionId = joined ?? session!.id;
+  // A joined session counts with its twins (L5).
+  const group = [sessionId, ...(joined === null ? [] : (request.twins ?? []))];
   const set: NewRecord = {
     id: makeId(),
     kind: 'set',
     patch: {
       session_id: sessionId,
       exercise_id: request.exerciseId,
-      set_no: countSetsDone(s, sessionId, request.exerciseId) + 1,
+      set_no: countSetsDone(s, group, request.exerciseId) + 1,
       weight_g: request.weightG,
       reps: request.reps,
       logged_at_ms: nowMs,
@@ -185,8 +208,10 @@ export function lastCountedSetOf(s: Snapshot, sessionId: string): LoggedSet | nu
 }
 
 /** The exercise's last visible set in the session: what UNDO hides. */
-export function lastSetOf(s: Snapshot, sessionId: string, exerciseId: string): LoggedSet | null {
-  const last = setsOf(s).findLast((set) => !set.hidden && set.sessionId === sessionId && set.exerciseId === exerciseId);
+export function lastSetOf(s: Snapshot, sessionId: SessionGroup, exerciseId: string): LoggedSet | null {
+  const last = setsOf(s).findLast(
+    (set) => !set.hidden && isOfGroup(sessionId, set.sessionId) && set.exerciseId === exerciseId,
+  );
   return last ?? null;
 }
 

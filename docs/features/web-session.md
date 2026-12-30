@@ -14,6 +14,11 @@ pictures (plan 5b). Terms: GLOSSARY "Session page", "Running session", "Session 
   variant, the chevron part OTHER ROUTINE (the other startable routines, each with its next variant). With a session
   running the bar reads IN PROGRESS with "Back to session", opens `/session` and has no chevron part. A running session
   with nothing to show takes no tap. Neither part takes a tap before the outbox's first read.
+- The running session, its rest and its end come from the shown live state (GLOSSARY): the server's decision while
+  the changes stream is open, so a set or a `+1 MIN` on the board shows here before the pull, with this page's own taps
+  on top until a `live` message covers them. LOG SET joins the shown session when it is this routine's (its canonical
+  session, L1, which may not be pulled yet), else this routine's running session, else starts one; done counts, UNDO
+  and the prefill count the session's twins with it.
 - The **session pill** shows on every page while a session runs: the side menu's first item on a wide page, the top
   bar's end below 900 px. A phone's top bar that also holds a back link or an action shows the short form "● B1"; it is
   read out in full. The phone's session page for the running session has no pill (its header names it).

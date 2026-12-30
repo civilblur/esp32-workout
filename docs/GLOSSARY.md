@@ -155,6 +155,7 @@ One meaning per term. Use these in docs, code and conversation; add a term here 
 | Live session state | The running session as the server decides it from the records (`live_session` slice, rules L1-L7): the canonical session and its twins, routine, variant, start, end, last set, rest and next exercise and set. Pushed as the `live` message to every stream opened with `?live=1`; a device shows it with its own pending writes on top while online, and decides alone by the same rules while offline. | Running session |
 | Twin session | Another counted session of the same routine (routineless matches routineless) whose span (start to its last set + the gap) overlaps the running session: two devices, or an offline board, started the same routine at once. The live session state counts a twin's sets with the canonical session's. | Session |
 | Canonical session | Of a running session and its twins, the earliest started (tie: the lower id): the one the live session state names and a set of that routine joins. | Twin session |
+| Shown live state | What a device shows of the running session: while its changes stream is open and has given a `live` message of its database, that live session state with the device's own writes on top that the message does not cover yet (waiting, or confirmed above its `change_no`); otherwise the device's own decision by the same rules (L1-L7). The board's `app::ShownLiveState`, the web's `shownLiveState` (`model/shownLive.ts`). | Live session state |
 
 ## Screen and Home Assistant
 

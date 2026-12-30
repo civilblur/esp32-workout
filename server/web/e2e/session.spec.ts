@@ -360,6 +360,7 @@ test.describe('the IndexedDB store passes the local store suite in Chromium', ()
       'putPending',
       'mergePending',
       'removePending',
+      'confirmed',
       'refuse',
       'refused',
     ];
@@ -465,12 +466,13 @@ test('two sets logged, the rest counts down, +1 MIN adds a minute', async () => 
   expect(before).toBeGreaterThan(0);
 
   // Over, as another browser's writes would make it: the rest change hidden and the exercise's rest in the routine
-  // set to 0, so the rest ended at set 2. The routine is put back after.
+  // set to 1 s, so the rest ended a second after set 2 (a rest of 0 is none: no countdown). The routine is put back
+  // after.
   const change = (await records()).find((r) => r.kind === 'rest_change')!;
   const routine = await byId(routineB.id);
   type Item = Record<string, unknown>;
   const noRest = (items: unknown) =>
-    (items as Item[]).map((item) => (item.exercise_id === sets[1]!.data.exercise_id ? { ...item, rest_s: 0 } : item));
+    (items as Item[]).map((item) => (item.exercise_id === sets[1]!.data.exercise_id ? { ...item, rest_s: 1 } : item));
   const data = routine.data as { items: Item[]; variants?: Item[][] };
   await write([
     again(change, { hidden: true }),

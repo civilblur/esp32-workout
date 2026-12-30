@@ -2,11 +2,12 @@
 import { useEffect, useState } from 'react';
 
 import type { Routine } from '../model/records';
-import { useSnapshot } from '../model/ReplicaProvider';
+import { useShownLiveState, useSnapshot } from '../model/ReplicaProvider';
 import { serverNow } from '../model/serverClock';
 import { sessionRows } from '../model/session';
 import { variantName } from '../model/suggestion';
-import { runningSession, type RunningSession } from '../model/summary';
+import { runningOf } from '../model/shownLive';
+import type { RunningSession } from '../model/summary';
 
 /** Redraws when the running session stops (its newest set turns the session gap old), without waiting for a pull. */
 export function useRedrawAt(atMs: number | undefined): void {
@@ -35,7 +36,8 @@ export interface ShownSession extends RunningSession {
 
 export function useRunningSession(): ShownSession | null {
   const snapshot = useSnapshot();
-  const running = runningSession(snapshot, serverNow());
+  // The shown live state's session: the server's while the stream is open (spec "Devices").
+  const running = runningOf(useShownLiveState().session, snapshot);
   useRedrawAt(running?.endsAtMs);
   if (!running) return null;
   const record = snapshot.routines.find((r) => r.id === running.routineId) ?? null;

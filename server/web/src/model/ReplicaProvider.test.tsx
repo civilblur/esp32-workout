@@ -14,8 +14,10 @@ import {
   useOutboxState,
   useQuickRefresh,
   useReplica,
+  useShownLiveState,
   useSnapshot,
 } from './ReplicaProvider';
+import { useRunningSession } from '../app/useRunningSession';
 
 const handle = (name: string): ChangesPage => ({
   records: [
@@ -414,4 +416,71 @@ test('after a failed pull the 15 s refresh runs until a pull succeeds, though th
   expect(changes).toHaveBeenCalledTimes(2);
   await act(() => vi.advanceTimersByTimeAsync(2 * QUICK_REFRESH_MS));
   expect(changes).toHaveBeenCalledTimes(2);
+});
+
+describe('the shown live state', () => {
+  const DB = 'a'.repeat(32);
+  const session = (endsAtMs: number) => ({
+    id: '5'.repeat(32),
+    twins: [],
+    routine_id: null,
+    variant: null,
+    started_at_ms: endsAtMs - 7_200_000,
+    ends_at_ms: endsAtMs,
+    last_set: { id: '7'.repeat(32), exercise_id: 'e'.repeat(32), logged_at_ms: endsAtMs - 7_200_000 },
+    rest: null,
+    next: null,
+  });
+  const live = (changeNo: number, endsAtMs: number, dbId = DB) => ({
+    type: 'live',
+    db_id: dbId,
+    change_no: changeNo,
+    server_time_ms: 1,
+    session: session(endsAtMs),
+  });
+
+  async function shown() {
+    const { replica } = await withStream();
+    const wrapper = ({ children }: { children: ReactNode }) => (
+      <ReplicaProvider replica={replica}>{children}</ReplicaProvider>
+    );
+    const hook = renderHook(() => ({ shown: useShownLiveState(), running: useRunningSession() }), { wrapper });
+    const socket = FakeSocket.last();
+    return { hook, socket };
+  }
+
+  test("shown state: the live state online, the page's own offline", async () => {
+    const { hook, socket } = await shown();
+    expect(hook.result.current.shown).toEqual({ session: null, online: false });
+    const endsAtMs = Date.now() + 3_600_000;
+    await act(async () => {
+      socket.open();
+      socket.send(live(11, endsAtMs));
+    });
+    expect(hook.result.current.shown.online).toBe(true);
+    expect(hook.result.current.shown.session?.id).toBe('5'.repeat(32));
+    await act(async () => socket.drop());
+    expect(hook.result.current.shown).toEqual({ session: null, online: false });
+  });
+
+  test('a live message of another db_id is ignored', async () => {
+    const { hook, socket } = await shown();
+    await act(async () => {
+      socket.open();
+      socket.send(live(11, Date.now() + 3_600_000, 'f'.repeat(32)));
+    });
+    expect(hook.result.current.shown).toEqual({ session: null, online: false });
+  });
+
+  test('the pill ends at endsAt by server time', async () => {
+    vi.useFakeTimers({ now: 1_800_000_000_000, toFake: ['Date', 'setTimeout', 'clearTimeout'] });
+    const { hook, socket } = await shown();
+    await act(async () => {
+      socket.open();
+      socket.send(live(11, Date.now() + 5_000));
+    });
+    expect(hook.result.current.running).toMatchObject({ sessionId: '5'.repeat(32), endsAtMs: Date.now() + 5_000 });
+    await act(async () => vi.advanceTimersByTimeAsync(5_000));
+    expect(hook.result.current.running).toBe(null);
+  });
 });

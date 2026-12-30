@@ -271,6 +271,11 @@ export class Replica {
     return this.cursor;
   }
 
+  /** The database the records are of; `null` before any is known. */
+  getDbId(): string | null {
+    return this.dbId;
+  }
+
   /** The version the server sent last, without a pending write over it. */
   heldRecord(id: string): PulledRecord | undefined {
     return this.records.get(id);
