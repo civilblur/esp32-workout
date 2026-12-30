@@ -753,10 +753,13 @@ impl Task {
     }
 
     /// The watched entities: the `ha_settings` record's `media_player.entity_id`, then its `media_volume.entity_id`
-    /// when that is another (GLOSSARY "Volume control"; absent or null: the media player's own). No record, a hidden
-    /// one, or no player: nothing (no music controls without one). An id that isn't `media_player.<[a-z0-9_]+>` of at
-    /// most `MAX_ENTITY_ID_BYTES` is nothing too (it would reach the socket and the log): a refused player watches
-    /// nothing, a refused volume control only the player; the refusal is logged without the value.
+    /// and `media_volume_level.entity_id` when another (GLOSSARY "Volume control", "Volume level"; absent or null:
+    /// the one before), then its `reference_light.entity_id` (GLOSSARY "Relative brightness light", for the web's
+    /// relative brightness; a light is watched with or without a player). No record or a hidden one: nothing; no
+    /// player: no media entities. A media id that isn't `media_player.<[a-z0-9_]+>`, or a light id that isn't
+    /// `light.<[a-z0-9_]+>`, of at most `MAX_ENTITY_ID_BYTES` is nothing too (it would reach the socket and the log):
+    /// a refused player watches no media entity, a refused volume control or level only leaves itself out; the
+    /// refusal is logged without the value.
     fn watched(&mut self) -> Vec<String> {
         let id = crate::ids::seed_id("ha_settings", "main");
         let found = self.records.get(&id);
@@ -770,31 +773,44 @@ impl Task {
         };
         let player = &record.data["media_player"]["entity_id"];
         let volume = &record.data["media_volume"]["entity_id"];
-        let (player_id, volume_id) = (watched_id(player), watched_id(volume));
-        let refusal = match (&player_id, &volume_id) {
-            (Err(()), _) => Some("media player id refused"),
-            (_, Err(())) => Some("volume control id refused"),
+        let level = &record.data["media_volume_level"]["entity_id"];
+        let light = &record.data["reference_light"]["entity_id"];
+        let (player_id, volume_id, level_id) = (
+            watched_id(player, "media_player"),
+            watched_id(volume, "media_player"),
+            watched_id(level, "media_player"),
+        );
+        let light_id = watched_id(light, "light");
+        let refusal = match (&player_id, &volume_id, &level_id, &light_id) {
+            (Err(()), ..) => Some("media player id refused"),
+            (_, Err(()), ..) => Some("volume control id refused"),
+            (_, _, Err(()), _) => Some("volume level id refused"),
+            (.., Err(())) => Some("relative brightness light id refused"),
             _ => None,
         };
         match refusal {
             // Once per refused value, not on every store change while it stays.
             Some(line) => {
-                if self
-                    .refused
-                    .is_new(&Value::Array(vec![player.clone(), volume.clone()]))
-                {
+                let values = vec![player.clone(), volume.clone(), level.clone(), light.clone()];
+                if self.refused.is_new(&Value::Array(values)) {
                     log::line(line);
                 }
             }
             None => self.refused.clear(),
         }
-        let Ok(Some(player_id)) = player_id else {
-            return Vec::new();
-        };
-        match volume_id {
-            Ok(Some(volume_id)) if volume_id != player_id => vec![player_id, volume_id],
-            _ => vec![player_id],
+        let mut watched: Vec<String> = Vec::new();
+        if let Ok(Some(player_id)) = player_id {
+            watched.push(player_id);
+            for other in [volume_id, level_id].into_iter().flatten().flatten() {
+                if !watched.contains(&other) {
+                    watched.push(other);
+                }
+            }
         }
+        if let Ok(Some(light_id)) = light_id {
+            watched.push(light_id);
+        }
+        watched
     }
 
     /// A command whose caller has given up (its 10 s passed while it waited in the queue) is dropped unsent: a
@@ -978,13 +994,14 @@ impl Task {
     }
 }
 
-/// An `ha_settings` entity's `entity_id` (`media_player`, `media_volume`) as the id to watch: null, absent or `""` is
-/// none; a `media_player.<object id>` is that id; anything else is refused (`Err`).
-fn watched_id(raw: &Value) -> Result<Option<String>, ()> {
+/// An `ha_settings` entity's `entity_id` (`media_player`, `media_volume`, `media_volume_level`, `reference_light`)
+/// as the id to watch: null, absent or `""` is none; a `<domain>.<object id>` is that id; anything else is refused
+/// (`Err`).
+fn watched_id(raw: &Value, domain: &str) -> Result<Option<String>, ()> {
     match raw {
         Value::Null => Ok(None),
         Value::String(id) if id.is_empty() => Ok(None),
-        Value::String(id) if is_media_player_id(id) => Ok(Some(id.clone())),
+        Value::String(id) if entity_domain(id) == Some(domain) => Ok(Some(id.clone())),
         _ => Err(()),
     }
 }
@@ -1026,11 +1043,6 @@ impl RefusedOnce {
     }
 }
 
-/// `media_player.<object id>`: the object id `[a-z0-9_]+`, the whole at most `MAX_ENTITY_ID_BYTES`.
-fn is_media_player_id(id: &str) -> bool {
-    entity_domain(id) == Some("media_player")
-}
-
 /// The domain of an entity id of the form `<domain>.<object id>`, both `[a-z0-9_]+` (one `.`), the whole at most
 /// `MAX_ENTITY_ID_BYTES`; `None` for anything else. The one check every entity id from outside goes through (the
 /// watched player, a web action, a picker option).
@@ -1053,11 +1065,16 @@ mod tests {
 
     #[test]
     fn watched_ids() {
-        assert_eq!(watched_id(&Value::Null), Ok(None));
-        assert_eq!(watched_id(&json!("")), Ok(None));
+        const MP: &str = "media_player";
+        assert_eq!(watched_id(&Value::Null, MP), Ok(None));
+        assert_eq!(watched_id(&json!(""), MP), Ok(None));
         assert_eq!(
-            watched_id(&json!("media_player.kitchen_2")),
+            watched_id(&json!("media_player.kitchen_2"), MP),
             Ok(Some("media_player.kitchen_2".into()))
+        );
+        assert_eq!(
+            watched_id(&json!("light.desk"), "light"),
+            Ok(Some("light.desk".into()))
         );
         for bad in [
             json!("light.x"),
@@ -1065,8 +1082,9 @@ mod tests {
             json!(3),
             json!({}),
         ] {
-            assert_eq!(watched_id(&bad), Err(()), "{bad}");
+            assert_eq!(watched_id(&bad, MP), Err(()), "{bad}");
         }
+        assert_eq!(watched_id(&json!("media_player.x"), "light"), Err(()));
     }
 
     #[test]
