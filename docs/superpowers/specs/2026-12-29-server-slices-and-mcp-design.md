@@ -1,6 +1,7 @@
 # Server feature slices with owners, then a read-write MCP endpoint
 
-Status: plan 1 (server slices) built on branch `server-slices`, awaiting the merge check; plan 2 (MCP) not started.
+Status: plan 1 (server slices) merged (54539a2f). Plan 2 (MCP) built on branch `mcp-endpoint` (ledger
+`.superpowers/plan2-progress.md`), checked with Claude Code 2.1.357, awaiting the full merge check.
 Design revised after the expert review and its re-review (`.superpowers/reviews/2026-12-29-expert-review.md`; every
 finding is answered in "Review findings" at the end). Plans:
 `docs/superpowers/plans/2026-12-29-server-slices.md` (first, on its own), then
@@ -502,7 +503,8 @@ mockup and its review; the Settings card; e2e; a real `claude mcp add` against a
 - **The content rules refuse a web save that used to pass.** Only changed keys are checked; the limits are the web
   editors'; the seed passes; the web e2e saves every page once.
 - **MCP spec drift.** Both eras are served; plan 2's first task reads the spec again and records any change.
-- **Which clients connect** (Q1). Plan 2 ends with a real `claude mcp add` against a test server.
+- **Which clients connect** (Q1). Plan 2 ends with a real Claude Code run against a test server (a one-off
+  `claude -p --strict-mcp-config`, so no `claude mcp add` into the owner's config; `docs/features/mcp.md`).
 
 ## Review findings (2026-12-29 expert review) and what was done
 
