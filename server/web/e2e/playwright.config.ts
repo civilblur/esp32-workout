@@ -1,7 +1,7 @@
 /** `npm run e2e`: the web app, built and embedded in a real `workoutd`, walked in headless Chromium. */
 import { defineConfig } from '@playwright/test';
 
-import { HA, SIZES, STREAM } from './sizes';
+import { HA, MCP, SIZES, STREAM } from './sizes';
 
 export default defineConfig({
   testDir: '.',
@@ -58,6 +58,20 @@ export default defineConfig({
         hasTouch: mobile,
         reducedMotion: 'reduce' as const,
         serviceWorkers: 'block' as const,
+      },
+    })),
+    // An MCP token made in Settings and used by a client (plan 2 Task 12): its own server, so it depends on nothing; the
+    // second width runs after the first, on the same account.
+    ...MCP.sizes.map(({ width, height, mobile }, i) => ({
+      name: `mcp-${width}`,
+      testMatch: 'mcp.spec.ts',
+      dependencies: i === 0 ? [] : [`mcp-${MCP.sizes[0].width}`],
+      use: {
+        baseURL: `http://127.0.0.1:${MCP.port}`,
+        viewport: { width, height },
+        isMobile: mobile,
+        hasTouch: mobile,
+        reducedMotion: 'reduce' as const,
       },
     })),
     // Its own sizes and its own Chromium (with scrollbars), on the desktop server after the motion spec seeded it and

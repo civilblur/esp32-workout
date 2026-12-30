@@ -13,6 +13,7 @@ fn batch_fault(status: u16, code: &'static str, detail: &str) -> Invalid {
         code,
         index: None,
         detail: detail.to_string(),
+        field: None,
     }
 }
 
@@ -22,6 +23,7 @@ fn record_fault(index: usize, code: &'static str, detail: &str) -> Invalid {
         code,
         index: Some(index),
         detail: detail.to_string(),
+        field: None,
     }
 }
 
@@ -168,4 +170,532 @@ fn is_set_in_range(data: &Value) -> bool {
             .is_some_and(|n| n <= max)
     };
     is_up_to("weight_g", MAX_SET_WEIGHT_G) && is_up_to("reps", MAX_SET_REPS)
+}
+
+/// A web or MCP write's content refused by the records owner (spec "Content rules of the records owner"): `code` is
+/// `bad_text` (a control character) or `bad_value` (a field outside its rule); `field` is the top-level key.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ContentFault {
+    pub code: &'static str,
+    pub field: String,
+    pub detail: String,
+}
+
+fn bad_text(field: &str) -> ContentFault {
+    ContentFault {
+        code: "bad_text",
+        field: field.to_string(),
+        detail: format!("{field} holds a control character"),
+    }
+}
+
+fn bad_value(field: &str, rule: &str) -> ContentFault {
+    ContentFault {
+        code: "bad_value",
+        field: field.to_string(),
+        detail: format!("{field}: {rule}"),
+    }
+}
+
+/// The muscle group keys (GLOSSARY "Muscle group"), as the web's `MUSCLE_GROUPS` and the board's codec.
+const MUSCLE_GROUPS: [&str; 12] = [
+    "chest",
+    "back",
+    "shoulders",
+    "biceps",
+    "triceps",
+    "forearms",
+    "core",
+    "quads",
+    "hamstrings",
+    "glutes",
+    "calves",
+    "traps",
+];
+const EQUIPMENT: [&str; 4] = ["dumbbell", "barbell", "bodyweight", "machine"];
+/// The web editors' and the board's limits (`exerciseDraft.ts`, `routineDraft.ts`, `routine_draft.h`, `exercise.h`).
+const NAME_BYTES: usize = 40;
+const SHORT_CHARS: usize = 5;
+const NOTE_BYTES: usize = 160;
+const TYPE_BYTES: usize = 32;
+const MAX_SETS: i64 = 10;
+const MAX_REPS: i64 = 100;
+const MAX_REST_S: i64 = 600;
+const MAX_DUMBBELLS: i64 = 10;
+const MAX_ITEMS: usize = 50;
+const MAX_VARIANTS: usize = 9;
+const MAX_ROTATION: usize = 20;
+
+/// Checks a web or MCP write's content against its kind's rules (never a board push: spec Q6). A top-level key whose
+/// value equals the stored version's is not checked, so a record stored before these rules stays editable; a rule
+/// between two keys runs when either changed; an absent key is not checked.
+pub fn check_content(kind: &str, data: &Value, stored: Option<&Value>) -> Result<(), ContentFault> {
+    let Some(map) = data.as_object() else {
+        return Ok(());
+    };
+    let changed = |key: &str| match map.get(key) {
+        None => false,
+        Some(v) => stored.and_then(|s| s.get(key)) != Some(v),
+    };
+    // Every string at any depth under a changed key: no control character, but `\n` in a multi-line text.
+    for (key, value) in map {
+        if !changed(key) {
+            continue;
+        }
+        let lines = matches!(
+            (kind, key.as_str()),
+            ("exercise", "how" | "note") | ("routine", "note")
+        );
+        if has_control(value, lines) {
+            return Err(bad_text(key));
+        }
+    }
+    match kind {
+        "exercise" => check_exercise(map, &changed),
+        "routine" => check_routine(map, &changed),
+        "rotation" => check_rotation(map, &changed),
+        _ => Ok(()),
+    }
+}
+
+/// A control character in any string of `v` (keys of objects too); `\n` is allowed when `lines`.
+fn has_control(v: &Value, lines: bool) -> bool {
+    let text = |s: &str| s.chars().any(|c| c.is_control() && !(lines && c == '\n'));
+    match v {
+        Value::String(s) => text(s),
+        Value::Array(a) => a.iter().any(|x| has_control(x, lines)),
+        Value::Object(m) => m.iter().any(|(k, x)| text(k) || has_control(x, lines)),
+        _ => false,
+    }
+}
+
+type Map = serde_json::Map<String, Value>;
+
+fn is_text(v: &Value, min: usize, max_bytes: usize) -> bool {
+    v.as_str()
+        .is_some_and(|s| (min..=max_bytes).contains(&s.len()))
+}
+
+fn is_int(v: &Value, min: i64, max: i64) -> bool {
+    v.as_i64().is_some_and(|n| (min..=max).contains(&n))
+}
+
+fn is_hex32(v: &Value) -> bool {
+    v.as_str().is_some_and(is_id)
+}
+
+fn is_group(v: &Value) -> bool {
+    v.as_str().is_some_and(|s| MUSCLE_GROUPS.contains(&s))
+}
+
+fn check_exercise(m: &Map, changed: &dyn Fn(&str) -> bool) -> Result<(), ContentFault> {
+    let rule = |key: &str, ok: &dyn Fn(&Value) -> bool, what: &str| match m.get(key) {
+        Some(v) if changed(key) && !ok(v) => Err(bad_value(key, what)),
+        _ => Ok(()),
+    };
+    rule("name", &|v| is_text(v, 1, NAME_BYTES), "text of 1-40 bytes")?;
+    rule(
+        "short",
+        &|v| v.is_null() || v.as_str().is_some_and(|s| s.chars().count() <= SHORT_CHARS),
+        "null or at most 5 characters",
+    )?;
+    rule(
+        "note",
+        &|v| is_text(v, 0, NOTE_BYTES),
+        "text of at most 160 bytes",
+    )?;
+    rule(
+        "primary",
+        &|v| v.is_null() || is_group(v),
+        "null or a muscle group",
+    )?;
+    rule(
+        "secondary",
+        &|v| {
+            v.as_array().is_some_and(|a| {
+                a.iter().all(is_group) && a.iter().enumerate().all(|(i, g)| !a[..i].contains(g))
+            })
+        },
+        "distinct muscle groups",
+    )?;
+    rule(
+        "equipment",
+        &|v| v.as_str().is_some_and(|s| EQUIPMENT.contains(&s)),
+        "dumbbell, barbell, bodyweight or machine",
+    )?;
+    rule(
+        "dumbbells",
+        &|v| v.is_null() || is_int(v, 1, MAX_DUMBBELLS),
+        "null or 1-10",
+    )?;
+    rule(
+        "weight_g",
+        &|v| is_int(v, 0, MAX_SET_WEIGHT_G as i64),
+        "0-500000",
+    )?;
+    rule("sets", &|v| is_int(v, 1, MAX_SETS), "1-10")?;
+    rule("reps", &|v| is_int(v, 1, MAX_REPS), "1-100")?;
+    rule("rest_s", &|v| is_int(v, 0, MAX_REST_S), "0-600")?;
+    rule(
+        "picture_upload",
+        &|v| v.is_null() || is_hex32(v),
+        "null or 32 hex",
+    )?;
+    rule(
+        "handle_id",
+        &|v| v.is_null() || is_hex32(v),
+        "null or 32 hex",
+    )?;
+    // Between two keys: runs when either changed; the fault names the one that changed (primary first).
+    if changed("primary") || changed("secondary") {
+        let primary = m.get("primary").filter(|p| !p.is_null());
+        let secondary = m.get("secondary").and_then(Value::as_array);
+        if let (Some(p), Some(s)) = (primary, secondary)
+            && s.contains(p)
+        {
+            let field = if changed("primary") {
+                "primary"
+            } else {
+                "secondary"
+            };
+            return Err(bad_value(field, "primary is also in secondary"));
+        }
+    }
+    Ok(())
+}
+
+/// An item of a routine's list: an exercise (`exercise_id` 32 hex, `sets`, `reps`, `rest_s` in range when present,
+/// other keys kept) or, where `block` is allowed, the variant block.
+fn is_item(v: &Value, block: bool) -> bool {
+    let Some(m) = v.as_object() else { return false };
+    if m.get("variant_block")
+        .is_some_and(|b| b == &Value::Bool(true))
+    {
+        return block;
+    }
+    let in_range = |key: &str, min: i64, max: i64| m.get(key).is_none_or(|v| is_int(v, min, max));
+    m.get("exercise_id").is_some_and(is_hex32)
+        && in_range("sets", 1, MAX_SETS)
+        && in_range("reps", 1, MAX_REPS)
+        && in_range("rest_s", 0, MAX_REST_S)
+}
+
+fn is_block(v: &Value) -> bool {
+    v.get("variant_block") == Some(&Value::Bool(true))
+}
+
+fn check_routine(m: &Map, changed: &dyn Fn(&str) -> bool) -> Result<(), ContentFault> {
+    let rule = |key: &str, ok: &dyn Fn(&Value) -> bool, what: &str| match m.get(key) {
+        Some(v) if changed(key) && !ok(v) => Err(bad_value(key, what)),
+        _ => Ok(()),
+    };
+    rule("name", &|v| is_text(v, 1, NAME_BYTES), "text of 1-40 bytes")?;
+    rule(
+        "short",
+        &|v| v.is_null() || v.as_str().is_some_and(|s| s.chars().count() <= SHORT_CHARS),
+        "null or at most 5 characters",
+    )?;
+    rule("type", &|v| is_text(v, 1, TYPE_BYTES), "text of 1-32 bytes")?;
+    rule(
+        "note",
+        &|v| is_text(v, 0, NOTE_BYTES),
+        "text of at most 160 bytes",
+    )?;
+    rule(
+        "items",
+        &|v| {
+            v.as_array().is_some_and(|a| {
+                a.len() <= MAX_ITEMS
+                    && a.iter().all(|i| is_item(i, true))
+                    && a.iter().filter(|i| is_block(i)).count() <= 1
+            })
+        },
+        "at most 50 exercises and one variant block",
+    )?;
+    rule(
+        "variants",
+        &|v| {
+            v.as_array().is_some_and(|a| {
+                a.len() <= MAX_VARIANTS
+                    && a.iter().all(|list| {
+                        list.as_array().is_some_and(|l| {
+                            l.len() <= MAX_ITEMS && l.iter().all(|i| is_item(i, false))
+                        })
+                    })
+            })
+        },
+        "at most 9 lists of at most 50 exercises",
+    )?;
+    // Between two keys: variants need the block in items.
+    if changed("items") || changed("variants") {
+        let has_variants = m
+            .get("variants")
+            .and_then(Value::as_array)
+            .is_some_and(|a| {
+                a.iter()
+                    .any(|l| l.as_array().is_some_and(|l| !l.is_empty()))
+            });
+        let has_block = m
+            .get("items")
+            .and_then(Value::as_array)
+            .is_some_and(|a| a.iter().any(is_block));
+        if has_variants && !has_block {
+            let field = if changed("items") {
+                "items"
+            } else {
+                "variants"
+            };
+            return Err(bad_value(field, "variants need the variant block in items"));
+        }
+    }
+    Ok(())
+}
+
+fn check_rotation(m: &Map, changed: &dyn Fn(&str) -> bool) -> Result<(), ContentFault> {
+    match m.get("routine_ids") {
+        Some(v) if changed("routine_ids") => {
+            let ok = v.as_array().is_some_and(|a| {
+                a.len() <= MAX_ROTATION
+                    && a.iter().all(is_hex32)
+                    && a.iter().enumerate().all(|(i, id)| !a[..i].contains(id))
+            });
+            if ok {
+                Ok(())
+            } else {
+                Err(bad_value("routine_ids", "at most 20 distinct routine ids"))
+            }
+        }
+        _ => Ok(()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn exercise() -> Value {
+        json!({"name": "Bench press", "short": null, "primary": "chest", "secondary": ["triceps"],
+               "equipment": "barbell", "weight_g": 0, "sets": 3, "reps": 10, "rest_s": 90, "note": "",
+               "how": "1. Lie down.\n2. Press.", "picture": null, "handle_id": null})
+    }
+
+    fn routine() -> Value {
+        json!({"name": "Routine A", "short": "A", "type": "full_body", "note": "",
+               "items": [{"exercise_id": "a".repeat(32), "sets": 3, "reps": 10, "rest_s": 90},
+                         {"variant_block": true}],
+               "variants": [[{"exercise_id": "b".repeat(32), "sets": 3, "reps": 10, "rest_s": 90}]]})
+    }
+
+    fn with(mut v: Value, key: &str, value: Value) -> Value {
+        v[key] = value;
+        v
+    }
+
+    fn fault(kind: &str, data: &Value, stored: Option<&Value>) -> (&'static str, String) {
+        let f = check_content(kind, data, stored).expect_err("refused");
+        (f.code, f.field)
+    }
+
+    fn value(field: &str) -> (&'static str, String) {
+        ("bad_value", field.to_string())
+    }
+
+    #[test]
+    fn every_seed_record_passes() {
+        let seed = crate::slices::records::seams::seed_records();
+        assert_eq!(seed.len(), 23);
+        for r in &seed {
+            assert_eq!(
+                check_content(&r.kind, &r.data, None),
+                Ok(()),
+                "{} {}",
+                r.kind,
+                r.id
+            );
+        }
+    }
+
+    #[test]
+    fn a_control_character_anywhere_is_bad_text() {
+        let e = with(exercise(), "name", json!("Bench\u{0000}"));
+        assert_eq!(fault("exercise", &e, None), ("bad_text", "name".into()));
+        let mut r = routine();
+        r["items"][0]["x_extra"] = json!("esc\u{001b}");
+        assert_eq!(fault("routine", &r, None), ("bad_text", "items".into()));
+        let t = json!({"label": "Gym\tlight", "entity_id": "light.gym"});
+        assert_eq!(fault("trigger", &t, None), ("bad_text", "label".into()));
+        // Any other kind passes without it.
+        assert_eq!(
+            check_content("trigger", &json!({"label": "Gym light"}), None),
+            Ok(())
+        );
+    }
+
+    #[test]
+    fn newlines_only_in_how_and_note() {
+        let e = with(
+            with(exercise(), "how", json!("1. a\n2. b")),
+            "note",
+            json!("seat at 4\nback 2"),
+        );
+        assert_eq!(check_content("exercise", &e, None), Ok(()));
+        let r = with(routine(), "note", json!("easy week\nlight"));
+        assert_eq!(check_content("routine", &r, None), Ok(()));
+        let e = with(exercise(), "name", json!("Bench\npress"));
+        assert_eq!(fault("exercise", &e, None), ("bad_text", "name".into()));
+        let r = with(routine(), "name", json!("A\nB"));
+        assert_eq!(fault("routine", &r, None), ("bad_text", "name".into()));
+        // A carriage return is not a newline.
+        let e = with(exercise(), "note", json!("a\r\nb"));
+        assert_eq!(fault("exercise", &e, None), ("bad_text", "note".into()));
+    }
+
+    #[test]
+    fn an_unchanged_key_is_not_checked() {
+        let old = with(exercise(), "name", json!("N".repeat(60)));
+        let new = with(old.clone(), "note", json!("seat at 4"));
+        assert_eq!(check_content("exercise", &new, Some(&old)), Ok(()));
+        let renamed = with(old.clone(), "name", json!("M".repeat(60)));
+        assert_eq!(fault("exercise", &renamed, Some(&old)), value("name"));
+        // A control character stored by the board stays too.
+        let old = with(exercise(), "note", json!("tab\there"));
+        let new = with(old.clone(), "sets", json!(4));
+        assert_eq!(check_content("exercise", &new, Some(&old)), Ok(()));
+    }
+
+    #[test]
+    fn a_two_key_rule_runs_when_either_key_changed() {
+        let stored = exercise();
+        let e = with(stored.clone(), "primary", json!("triceps"));
+        assert_eq!(fault("exercise", &e, Some(&stored)), value("primary"));
+        let e = with(stored.clone(), "secondary", json!(["chest"]));
+        assert_eq!(fault("exercise", &e, Some(&stored)), value("secondary"));
+        let stored = routine();
+        let r = with(
+            stored.clone(),
+            "items",
+            json!([{"exercise_id": "a".repeat(32)}]),
+        );
+        assert_eq!(fault("routine", &r, Some(&stored)), value("items"));
+        let no_block = with(with(routine(), "items", json!([])), "variants", json!([]));
+        let r = with(
+            no_block.clone(),
+            "variants",
+            json!([[{"exercise_id": "b".repeat(32)}]]),
+        );
+        assert_eq!(fault("routine", &r, Some(&no_block)), value("variants"));
+        // Empty variant lists need no block; a block without variants is fine.
+        let r = with(no_block.clone(), "variants", json!([[]]));
+        assert_eq!(check_content("routine", &r, None), Ok(()));
+        let r = with(routine(), "variants", json!([]));
+        assert_eq!(check_content("routine", &r, None), Ok(()));
+    }
+
+    #[test]
+    fn an_absent_key_is_not_checked() {
+        let mut e = exercise();
+        for key in ["sets", "name", "primary", "equipment"] {
+            e.as_object_mut().unwrap().remove(key);
+        }
+        assert_eq!(check_content("exercise", &e, None), Ok(()));
+        assert_eq!(
+            check_content("routine", &json!({"name": "R"}), None),
+            Ok(())
+        );
+        assert_eq!(check_content("rotation", &json!({}), None), Ok(()));
+    }
+
+    #[test]
+    fn exercise_limits() {
+        let base = exercise();
+        assert_eq!(check_content("exercise", &base, None), Ok(()));
+        for (key, v) in [
+            ("name", json!("x".repeat(41))),
+            ("name", json!("")),
+            ("name", json!(5)),
+            ("short", json!("ABCDEF")),
+            ("note", json!("n".repeat(161))),
+            ("primary", json!("wings")),
+            ("secondary", json!(["triceps", "triceps"])),
+            ("secondary", json!(["wings"])),
+            ("equipment", json!("kettlebell")),
+            ("sets", json!(11)),
+            ("sets", json!(0)),
+            ("reps", json!(0)),
+            ("reps", json!(101)),
+            ("rest_s", json!(601)),
+            ("rest_s", json!(-1)),
+            ("dumbbells", json!(0)),
+            ("dumbbells", json!(11)),
+            ("weight_g", json!(500_001)),
+            ("weight_g", json!(2.5)),
+            ("handle_id", json!("not hex")),
+            ("picture_upload", json!("A".repeat(32))),
+        ] {
+            let e = with(base.clone(), key, v.clone());
+            assert_eq!(fault("exercise", &e, None), value(key), "{key} = {v}");
+        }
+        // Primary in secondary on a new record: both keys changed, the fault names primary.
+        let e = with(base.clone(), "secondary", json!(["chest"]));
+        assert_eq!(fault("exercise", &e, None), value("primary"));
+        for (key, v) in [
+            ("name", json!("x".repeat(40))),
+            ("short", json!("ÄBCDE")),
+            ("short", json!(null)),
+            ("note", json!("n".repeat(160))),
+            ("primary", json!(null)),
+            ("dumbbells", json!(null)),
+            ("dumbbells", json!(10)),
+            ("weight_g", json!(500_000)),
+            ("handle_id", json!("c".repeat(32))),
+        ] {
+            let e = with(base.clone(), key, v.clone());
+            assert_eq!(check_content("exercise", &e, None), Ok(()), "{key} = {v}");
+        }
+    }
+
+    #[test]
+    fn routine_limits() {
+        let item = json!({"exercise_id": "a".repeat(32), "sets": 3, "reps": 10, "rest_s": 90});
+        let block = json!({"variant_block": true});
+        let cases = [
+            ("items", json!([block.clone(), block.clone()])),
+            ("items", json!(vec![item.clone(); 51])),
+            ("items", json!([{"exercise_id": "a".repeat(32), "sets": 0}])),
+            ("items", json!([{"exercise_id": "a".repeat(31)}])),
+            ("items", json!(["x"])),
+            ("variants", json!(vec![json!([item.clone()]); 10])),
+            ("variants", json!([[block.clone()]])),
+            ("variants", json!([vec![item.clone(); 51]])),
+            ("type", json!("")),
+            ("type", json!("t".repeat(33))),
+            ("name", json!("r".repeat(41))),
+        ];
+        for (key, v) in cases {
+            let r = with(routine(), key, v.clone());
+            assert_eq!(fault("routine", &r, None), value(key), "{key} = {v}");
+        }
+        let r = with(
+            routine(),
+            "items",
+            json!([item.clone(), {"variant_block": true, "x": 1}]),
+        );
+        assert_eq!(check_content("routine", &r, None), Ok(()));
+        let r = with(routine(), "type", json!("arms day"));
+        assert_eq!(check_content("routine", &r, None), Ok(()));
+    }
+
+    #[test]
+    fn rotation_limits() {
+        let ids: Vec<String> = (0..21).map(|n| format!("{n:032x}")).collect();
+        let r = json!({ "routine_ids": ids });
+        assert_eq!(fault("rotation", &r, None), value("routine_ids"));
+        let r = json!({ "routine_ids": [ids[0], ids[0]] });
+        assert_eq!(fault("rotation", &r, None), value("routine_ids"));
+        let r = json!({ "routine_ids": ["nope"] });
+        assert_eq!(fault("rotation", &r, None), value("routine_ids"));
+        let r = json!({ "routine_ids": ids[..20] });
+        assert_eq!(check_content("rotation", &r, None), Ok(()));
+    }
 }

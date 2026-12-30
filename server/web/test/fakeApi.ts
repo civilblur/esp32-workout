@@ -14,6 +14,7 @@ export function fakeApi(overrides: Partial<ApiClient> = {}): ApiClient {
     logout: () => Promise.resolve(),
     me: () => Promise.resolve(session('alex')),
     devices: () => Promise.resolve([]),
+    mcpTokens: () => Promise.resolve([]),
     accounts: () => Promise.resolve(['alex']),
     changes: () => Promise.resolve({ records: [], next: 0, more: false, db_id: 'd'.repeat(32) }),
     trainingDays: () => Promise.resolve({ range: 'all' as const, target: 2, weeks: [] }),

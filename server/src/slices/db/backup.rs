@@ -118,10 +118,16 @@ pub fn backup_once(s: &Store, dir: &Path, day: &str) -> Result<PathBuf, StoreErr
 
 /// `backup_once` on a connection already locked.
 fn copy_once(c: &Connection, dir: &Path, day: &str) -> Result<PathBuf, StoreError> {
+    copy_named(c, dir, &format!("workout-{day}.db"))
+}
+
+/// A whole copy of the database as `<dir>/<name>`, replacing one there: made under `<name>.tmp` (a stale one removed
+/// first) and renamed, 0600, without the database id.
+pub(super) fn copy_named(c: &Connection, dir: &Path, name: &str) -> Result<PathBuf, StoreError> {
     let io = |e: std::io::Error| StoreError::Io(e);
     private_or_safe_dir(dir).map_err(|e| io(std::io::Error::other(e)))?;
-    let path = dir.join(format!("workout-{day}.db"));
-    let tmp = dir.join(format!("workout-{day}.db.tmp"));
+    let path = dir.join(name);
+    let tmp = dir.join(format!("{name}.tmp"));
     // VACUUM INTO refuses an existing file.
     match std::fs::remove_file(&tmp) {
         Err(e) if e.kind() != std::io::ErrorKind::NotFound => return Err(io(e)),
@@ -208,11 +214,15 @@ fn backup_digest(path: &Path) -> Result<[u8; 32], StoreError> {
 /// Bookkeeping, left out of `content_digest`: it changes without the owner doing anything, and a restore that brings
 /// it back gains nothing. `web_sessions`: web logins, logouts and the purge of expired sessions (a restore signs
 /// nobody in that matters). `devices.last_seen_ms`: set on every device request. `ha_options.updated_at_ms`: moves
-/// when a device sends the same options again (the options themselves, `body`, count). The `meta` row `db_id` is
+/// when a device sends the same options again (the options themselves, `body`, count). `mcp_tokens.last_used_ms`: set
+/// on every MCP call. The `meta` row `db_id` is
 /// left out too: a backup copy holds none.
 const BOOKKEEPING_TABLES: &[&str] = &["web_sessions"];
-const BOOKKEEPING_COLUMNS: &[(&str, &str)] =
-    &[("devices", "last_seen_ms"), ("ha_options", "updated_at_ms")];
+const BOOKKEEPING_COLUMNS: &[(&str, &str)] = &[
+    ("devices", "last_seen_ms"),
+    ("ha_options", "updated_at_ms"),
+    ("mcp_tokens", "last_used_ms"),
+];
 
 /// A digest of what a restore of the database would bring back that matters: the schema version, then every table
 /// by name with its columns and its rows in primary key order, less the bookkeeping above. The same for the live

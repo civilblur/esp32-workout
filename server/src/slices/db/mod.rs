@@ -24,12 +24,20 @@ use std::ops::{Deref, DerefMut};
 use std::path::Path;
 use std::sync::{Mutex, MutexGuard};
 
-pub const SCHEMA_VERSION: i64 = 2;
+pub const SCHEMA_VERSION: i64 = 3;
 
 const MIGRATIONS: &[(i64, &str)] = &[
     (1, include_str!("../../../migrations/0001_init.sql")),
     (2, include_str!("../../../migrations/0002_pictures.sql")),
+    (3, include_str!("../../../migrations/0003_mcp_tokens.sql")),
 ];
+
+/// The way back from a version (to the one below it), each only removing what its migration added: the copy of the
+/// SQL lives beside the migration, so no table name is in a Rust string (boundary rule 3).
+const DOWNGRADES: &[(i64, &str)] = &[(
+    3,
+    include_str!("../../../migrations/0003_mcp_tokens.down.sql"),
+)];
 
 thread_local! {
     /// The stores (their addresses) this thread holds the lock of.
@@ -81,6 +89,24 @@ impl Store {
         Store::init(Connection::open_in_memory()?)
     }
 
+    /// `open` for the server: before the first migration of a database that already has a schema
+    /// (`0 < user_version < SCHEMA_VERSION`), a whole copy goes to `<backup_dir>/workout-pre-v<SCHEMA_VERSION>-<day>.db`
+    /// (0600, through a `.tmp` and a rename as the daily backup, so a second upgrade on one day replaces it). That
+    /// name is not a daily backup's: `prune` never removes it and the daily skip never compares against it.
+    pub fn open_for_server(path: &Path, backup_dir: &Path, day: &str) -> Result<Store, StoreError> {
+        let conn = Connection::open(path)?;
+        let current = schema_version(&conn)?;
+        if 0 < current && current < SCHEMA_VERSION {
+            let name = format!("workout-pre-v{SCHEMA_VERSION}-{day}.db");
+            let copy = backup::copy_named(&conn, backup_dir, &name)?;
+            eprintln!(
+                "database is version {current}: copied to {} before the migration to {SCHEMA_VERSION}",
+                copy.display()
+            );
+        }
+        Store::init(conn)
+    }
+
     fn init(mut conn: Connection) -> Result<Store, StoreError> {
         // journal_mode answers with a row, so read it back (in-memory databases stay "memory").
         let _: String = conn.query_row("PRAGMA journal_mode = WAL", [], |r| r.get(0))?;
@@ -128,6 +154,35 @@ impl Store {
     pub fn server_writer(&self) -> Result<String, StoreError> {
         server_writer_in(&self.lock())
     }
+}
+
+/// Takes the database at `path` (never open in a running server) from `SCHEMA_VERSION` down to `to`, one below it, in
+/// one transaction, keeping every record, set and account: version 3 only added `mcp_tokens`. Anything else (another
+/// version, another target, no file) is refused and changes nothing.
+pub fn downgrade(path: &Path, to: i64) -> Result<(), StoreError> {
+    if !path.is_file() {
+        return Err(StoreError::Migration(format!(
+            "no database at {}",
+            path.display()
+        )));
+    }
+    let mut conn = Connection::open(path)?;
+    let current = schema_version(&conn)?;
+    let sql = DOWNGRADES
+        .iter()
+        .find(|(from, _)| *from == current && current == SCHEMA_VERSION && to == current - 1)
+        .map(|(_, sql)| *sql)
+        .ok_or_else(|| {
+            StoreError::Migration(format!(
+                "cannot go from version {current} to {to}: only {SCHEMA_VERSION} to {} is known",
+                SCHEMA_VERSION - 1
+            ))
+        })?;
+    let tx = conn.transaction()?;
+    tx.execute_batch(sql)?;
+    tx.execute_batch(&format!("PRAGMA user_version = {to}"))?;
+    tx.commit()?;
+    Ok(())
 }
 
 pub(in crate::slices) fn schema_version(c: &Connection) -> Result<i64, StoreError> {

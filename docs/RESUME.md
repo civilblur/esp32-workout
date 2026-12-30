@@ -115,6 +115,11 @@ light's last level however long Home Assistant is gone?; `OFF` / `ON` in capital
 visible at 10 % brightness (NERV's constants); with Screen off after on Never, a vacant room goes dark after 30 s:
 right span?
 
+👉 MCP (`docs/superpowers/specs/2026-12-29-server-slices-and-mcp-design.md` "Owner questions"; built with these
+defaults, each in one place, `docs/features/mcp.md`): Q1 only clients with a fixed bearer header (Claude Code), LAN or
+Tailscale, no claude.ai connector; Q2 no session start or end tool; Q3 settings read only, equipment not reachable; Q4
+every token reads and writes; Q5 no logging for a past day; Q6 the new content checks never refuse a board push. OK?
+
 👉 The device token crosses the home network in plain HTTP. TLS or request signing (HMAC) later, or sync only on the
 Wi-Fi network the board was paired on?
 
@@ -156,10 +161,12 @@ Wi-Fi network the board was paired on?
 
 ## Next plans
 
-- Server slices with owners (plan `docs/superpowers/plans/2026-12-29-server-slices.md`): built on branch
-  `server-slices` (all 11 tasks; ledger `.superpowers/plan1-progress.md`), waiting for the full merge check through the
-  shared test queue and the merge. No change to the `/api/v1` contract, the board or the web app.
-- Then the read-write MCP endpoint (plan `docs/superpowers/plans/2026-12-29-mcp-endpoint.md`), on top of the slices.
+- Read-write MCP endpoint (plan `docs/superpowers/plans/2026-12-29-mcp-endpoint.md`, `docs/features/mcp.md`): built
+  on branch `mcp-endpoint` (all 14 tasks; ledger `.superpowers/plan2-progress.md`), waiting for the full merge check
+  through the shared test queue and the merge. Adds `/mcp`, Settings → MCP TOKENS and the `/api/v1/mcp-tokens` routes;
+  the database goes to version 3 (`mcp_tokens`). Deploy: the first start writes `backup/workout-pre-v3-<day>.db`; to
+  go back, stop, run `workoutd --downgrade-to 2` with the current image, then build and start the older one
+  (`server/README.md` "Back to an older server").
 
 Mode: **unattended** (owner: "STOP ASKING … GO UNATTENDED JUST PSH"; merge to main + push when a plan is done and
 reviewed; up to 3 agents; small flash/monitor on `/dev/cu.usbserial-16` may go direct).
@@ -235,6 +242,7 @@ reviewed; up to 3 agents; small flash/monitor on `/dev/cu.usbserial-16` may go d
 - 6d, real-time sync: 5874b88
 - 6e, the web app's Home Assistant through the server: ec496d5; follow-up 9bf7a65 refuses loopback, link-local and other
   non-LAN Home Assistant addresses (LAN ranges stay allowed). `docs/features/web-home-assistant.md`
+- Server slices with owners (plan 1 of 2026-12-29): 54539a2f
 - Web batch 2 (undo menu, side-by-side panes, custom selects, alarm auto-stop, unit labels): dc5b46a
 - Board follow-ups (handle bracket, Media player / Notify action labels): af28df3
 

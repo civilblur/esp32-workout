@@ -102,6 +102,9 @@ the server compares with `Origin`.
   paired stay paired.
 - A login session lasts 30 days. LOG OUT erases this browser's copy of the records; writes still waiting stay
   (`web-session.md`).
+- **MCP tokens** (Settings → MCP TOKENS, `docs/features/mcp.md`): any account makes, sees and removes them, each with
+  who made it and when it was last used; a token is shown once, with the ready `claude mcp add` command. A password
+  change removes the account's tokens, and a removed account's tokens go with it. At most 20, no name twice.
 - A pairing code lasts 10 minutes and is good only while the web session that asked for it is. The layer counts it
   down and shows the name of the display that paired.
 - The **rest alarm** (Off, Chime, Pulse, Bell, Triple beep) is kept in the `settings` record and made with Web Audio;
