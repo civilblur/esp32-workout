@@ -33,7 +33,28 @@ std::optional<RunningSummary> make_running_summary(const TrainingState& state, i
 
 }  // namespace
 
-HomeSummary make_home_summary(const TrainingState& state, journal::RecordTime now) {
+RunningSummary make_running_summary(const session::LiveState::Session& shown, const TrainingState& state,
+                                    int64_t now_ms) {
+  RunningSummary running{.session_id = shown.id,
+                         .routine_id = shown.routine_id,
+                         .variant_index = shown.variant_index,
+                         .ends_at_ms = shown.ends_at_ms};
+  const auto is_in_group = [&shown](const journal::RecordId& id) {
+    return id == shown.id || std::ranges::find(shown.twins, id) != shown.twins.end();
+  };
+  bool has_last = false;
+  for (const session::LoggedSet& set : state.sets) {
+    if (set.is_hidden || !is_in_group(set.session_id)) continue;
+    ++running.set_count;
+    has_last = has_last || set.id == shown.last_set_id;
+  }
+  if (!has_last) ++running.set_count;  // its last set, not pulled yet
+  running.minutes_since_last_set =
+      static_cast<int32_t>(std::max<int64_t>(0, now_ms - shown.last_logged_at_ms) / kMinuteMs);
+  return running;
+}
+
+HomeSummary make_home_summary(const TrainingState& state, journal::RecordTime now, const session::LiveState* shown) {
   HomeSummary summary;
   summary.today = local_time::to_stockholm(now.unix_ms / 1000).date;
   summary.weekly_target = state.settings.weekly_target;
@@ -42,7 +63,11 @@ HomeSummary make_home_summary(const TrainingState& state, journal::RecordTime no
   summary.this_week_count = count_this_week(days, summary.today);
   if (!days.empty()) summary.days_since_last = count_days_since(days.back(), summary.today);
   summary.heat_map = make_heat_map(days, summary.today, summary.weekly_target, kHomeHeatWeeks);
-  summary.running = make_running_summary(state, now.unix_ms);
+  if (shown == nullptr) {
+    summary.running = make_running_summary(state, now.unix_ms);
+  } else if (shown->session) {
+    summary.running = make_running_summary(*shown->session, state, now.unix_ms);
+  }
   return summary;
 }
 

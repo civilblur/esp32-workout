@@ -294,3 +294,43 @@ TEST_CASE("home_view: a running variant with nothing to show opens what it logge
   CHECK(app::ui::can_open_running(summary, state));
   CHECK(build(state, now).card->can_open);
 }
+
+TEST_CASE("home: the pill follows the live session before its pull") {
+  history::TrainingState state = make_seed_state();
+  const auto& own_routine = state.routines.front();
+  const auto& other_routine = state.routines.back();
+  REQUIRE(own_routine.id != other_routine.id);
+  const int64_t start = make_december_ms(24, 9);
+  // The board's own running session of the first routine, one set.
+  const auto own = add_session(state, start, own_routine.id, 0);
+  add_set(state, own, own_routine.entries.front().exercise_id, start);
+  // The server's decision: another device's session of the last routine (B2), canonical, not pulled yet.
+  session::LiveState live;
+  auto& shown = live.session.emplace();
+  shown.id = journal::RecordId::parse_hex("5555555555555555555555555555555a").value();
+  shown.twins = {own};  // the board's set counts with the group
+  shown.routine_id = other_routine.id;
+  shown.variant_index = 1;
+  shown.started_at_ms = start - 2 * kMinuteMs;
+  shown.last_set_id = journal::RecordId::parse_hex("5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e").value();
+  shown.last_logged_at_ms = start + 5 * kMinuteMs;
+  shown.ends_at_ms = shown.last_logged_at_ms + 120 * kMinuteMs;
+  const int64_t now_ms = start + 8 * kMinuteMs;
+
+  const history::HomeSummary summary = history::make_home_summary(state, {now_ms, false}, &live);
+  REQUIRE(summary.running.has_value());
+  CHECK(summary.running->session_id == shown.id);
+  CHECK(summary.running->routine_id == other_routine.id);
+  CHECK(summary.running->variant_index == 1);
+  CHECK(summary.running->set_count == 2);  // the board's set in a twin, and the shown last set it hasn't pulled
+  CHECK(summary.running->minutes_since_last_set == 3);
+  CHECK(summary.running->ends_at_ms == shown.ends_at_ms);
+  const std::string tag = routines::get_variant_tag(other_routine, 1);
+  CHECK(app::ui::make_pill_text(summary, state) == other_routine.name + (tag.empty() ? "" : " · " + tag));
+
+  // No session in the shown state: none running on HOME, whatever the board's records say.
+  const session::LiveState none;
+  CHECK_FALSE(history::make_home_summary(state, {now_ms, false}, &none).running.has_value());
+  // Without a shown state (the boot screen): the board's own records.
+  CHECK(history::make_home_summary(state, {now_ms, false}).running->session_id == own);
+}

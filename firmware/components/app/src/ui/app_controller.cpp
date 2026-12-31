@@ -292,7 +292,10 @@ void AppController::open_home() {
                                         [this, alive](const std::optional<journal::RecordId>& routine_id,
                                                       int32_t variant_index) {
                                           if (!alive.expired()) open_session(routine_id, variant_index);
-                                        }});
+                                        },
+                                    .get_live = [this](const history::TrainingState& state, int64_t now_ms) {
+                                      return shown_live_->get(state, now_ms);
+                                    }});
   routines_ = std::make_unique<RoutinesController>(
       ports_, RoutinesController::Hooks{.open_editor =
                                             [this, alive](const journal::RecordId& routine_id) {

@@ -4,6 +4,7 @@
 #include <algorithm>
 #include <utility>
 
+#include "app/model/running_rest.h"
 #include "app/ui/home_view_copy.h"
 #include "copy/copy.h"
 #include "history/model/training_days.h"
@@ -29,10 +30,17 @@ void HomeController::show(lv_obj_t* content) {
 
 void HomeController::refresh() { update(false); }
 
+history::HomeSummary HomeController::make_summary(journal::RecordTime now) const {
+  const history::TrainingState& state = ports_.training.get_state();
+  const session::LiveState shown =
+      hooks_.get_live ? hooks_.get_live(state, now.unix_ms) : decide_live_state(state, now.unix_ms);
+  return history::make_home_summary(state, now, &shown);
+}
+
 void HomeController::update(bool is_forced) {
   const journal::RecordTime now = ports_.record_time();
   const history::TrainingState& state = ports_.training.get_state();
-  const history::HomeSummary summary = history::make_home_summary(state, now);
+  const history::HomeSummary summary = make_summary(now);
 
   if (content_ != nullptr) {
     const auto next = suggestion::suggest_next(state, now.unix_ms);
@@ -109,7 +117,7 @@ void HomeController::open_other() {
 
 void HomeController::open_running_session() {
   const history::TrainingState& state = ports_.training.get_state();
-  const history::HomeSummary summary = history::make_home_summary(state, ports_.record_time());
+  const history::HomeSummary summary = make_summary(ports_.record_time());
   if (summary.running && can_open_running(summary, state)) {
     open_session(summary.running->routine_id, summary.running->variant_index);
   }
