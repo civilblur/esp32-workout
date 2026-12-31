@@ -10,6 +10,7 @@
 // dropped. on_status_changed and pair's on_done always run from a posted job, never inside the call that caused them.
 
 #include <atomic>
+#include <cstddef>
 #include <cstdint>
 #include <functional>
 #include <memory>

@@ -1,6 +1,9 @@
 #include "session/model/session_record.h"
 
 #include <algorithm>
+#include <cstddef>
+#include <cstdint>
+#include <string_view>
 
 #include <limits>
 #include <optional>

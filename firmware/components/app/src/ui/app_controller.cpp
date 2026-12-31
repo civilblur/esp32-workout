@@ -1,7 +1,10 @@
 // AppController: setup, then the tab frame. See app_controller.h.
 #include "app_controller.h"
 
+#include <functional>
+#include <string_view>
 #include <utility>
+#include <vector>
 
 #include "app/model/start_plan.h"
 #include "app/service/server_clock_link.h"

@@ -1,6 +1,7 @@
 #include "history/model/training_state.h"
 
 #include <algorithm>
+#include <cstddef>
 
 namespace history {
 namespace {

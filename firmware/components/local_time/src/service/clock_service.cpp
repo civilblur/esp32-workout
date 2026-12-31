@@ -1,5 +1,7 @@
 #include "local_time/service/clock_service.h"
 
+#include <algorithm>
+#include <cstddef>
 #include <cstdio>
 #include <cstdlib>
 #include <string>

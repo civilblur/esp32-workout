@@ -1,7 +1,9 @@
 #include "sync/model/sync_wire.h"
 
 #include <cmath>
+#include <cstddef>
 #include <limits>
+#include <utility>
 
 #include "journal/model/record_line.h"
 #include "journal/model/sync_marks.h"

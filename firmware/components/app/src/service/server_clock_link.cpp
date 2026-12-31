@@ -1,5 +1,10 @@
 #include "app/service/server_clock_link.h"
 
+#include <cstdint>
+#include <functional>
+#include <optional>
+#include <utility>
+
 namespace app {
 
 void link_server_clock(server_sync::SyncService& sync, local_time::ClockService& clock) {

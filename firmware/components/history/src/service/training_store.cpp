@@ -1,6 +1,9 @@
 #include "history/service/training_store.h"
 
 #include <algorithm>
+#include <cstddef>
+#include <iterator>
+#include <optional>
 #include <tuple>
 #include <utility>
 

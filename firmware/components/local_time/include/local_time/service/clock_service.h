@@ -11,6 +11,7 @@
 // the one with the lowest round trip is the server's time; it sets the clock when that round trip is at most 300 ms and
 // the clock is at least 50 ms off it. Only slow samples set nothing.
 #include <array>
+#include <cstddef>
 #include <cstdint>
 #include <functional>
 #include <optional>

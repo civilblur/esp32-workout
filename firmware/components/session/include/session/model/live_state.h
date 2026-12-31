@@ -2,6 +2,7 @@
 // GLOSSARY "Live session state": the running session, its last set, its rest and what comes next, decided from the
 // records by rules L1-L7 (docs/superpowers/specs/2026-12-30-shared-live-state-design.md), as the server decides it.
 // The server's decision comes in the stream's `live` message (Task 10); offline, the board decides it here. Pure.
+#include <cstddef>
 #include <cstdint>
 #include <functional>
 #include <optional>

@@ -1,6 +1,7 @@
 #include "history/model/training_settings.h"
 
 #include <algorithm>
+#include <utility>
 
 #include "journal/model/record_data.h"
 #include "journal/model/seed_records.h"

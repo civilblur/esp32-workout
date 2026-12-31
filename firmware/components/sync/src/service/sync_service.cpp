@@ -2,6 +2,7 @@
 #include "sync/service/sync_service.h"
 
 #include <algorithm>
+#include <cstddef>
 #include <span>
 #include <utility>
 

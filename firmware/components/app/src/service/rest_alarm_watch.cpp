@@ -2,6 +2,7 @@
 #include "app/service/rest_alarm_watch.h"
 
 #include <algorithm>
+#include <optional>
 #include <utility>
 
 #include "app/model/running_rest.h"

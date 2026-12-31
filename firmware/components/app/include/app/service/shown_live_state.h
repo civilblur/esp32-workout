@@ -3,11 +3,13 @@
 // the server's `live` message with this board's pending own writes on top; offline, its own decision (L1-L7 over its
 // records). Taps act on what is shown: `+1 MIN` names the shown rest's set, LOG SET joins the shown session when the
 // routine matches. Main loop only. Pure.
+#include <cstddef>
 #include <cstdint>
 #include <functional>
 #include <memory>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "history/model/training_state.h"

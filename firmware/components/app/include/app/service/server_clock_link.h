@@ -1,6 +1,8 @@
 #pragma once
 // What sync tells the clock (plan 6d): the server's time of each genuine reply, and whether the server has to prove
 // its time first. Link before sync.start(); unlink before either goes. Main loop only.
+#include <functional>
+
 #include "local_time/service/clock_service.h"
 #include "sync/service/changes_channel.h"
 #include "sync/service/sync_service.h"

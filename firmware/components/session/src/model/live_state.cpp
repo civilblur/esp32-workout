@@ -1,6 +1,7 @@
 #include "session/model/live_state.h"
 
 #include <algorithm>
+#include <cstddef>
 #include <limits>
 #include <map>
 #include <tuple>

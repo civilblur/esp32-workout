@@ -1,5 +1,6 @@
 #include "journal/model/record.h"
 
+#include <cstddef>
 #include <utility>
 
 namespace journal {
