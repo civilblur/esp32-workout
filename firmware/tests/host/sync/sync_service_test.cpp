@@ -1024,3 +1024,20 @@ TEST_CASE("sync: the confirmed change number resets on a database change") {
   CHECK(confirmed.front() == std::pair<int64_t, bool>{0, false});  // the database changed: nothing confirmed
   CHECK(confirmed.back().first == rig.server.get_last_change_no());
 }
+
+TEST_CASE("sync: a push is in flight until its reply is handled; it ends after the confirm") {
+  SyncRig rig;
+  std::vector<std::string> events;
+  rig.service->on_confirmed = [&](int64_t, bool) {
+    events.emplace_back(rig.service->is_pushing() ? "confirmed while pushing" : "confirmed");
+  };
+  rig.service->on_push_ended = [&] { events.emplace_back("ended"); };
+  rig.pair_and_sync();
+  events.clear();
+  CHECK_FALSE(rig.service->is_pushing());
+  rig.log_set();
+  REQUIRE(events.size() >= 2);
+  CHECK(events[0] == "confirmed");
+  CHECK(events[1] == "ended");
+  CHECK_FALSE(rig.service->is_pushing());
+}

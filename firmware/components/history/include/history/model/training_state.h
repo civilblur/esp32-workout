@@ -28,6 +28,7 @@ struct TrainingState {
   std::vector<journal::Record> triggers;       // the newest version of every `trigger`, hidden ones too
   // The newest version of every rest change, hidden ones too, by the set it is for (L3).
   std::map<journal::RecordId, std::vector<session::RestChange>> rest_changes;
+  std::map<journal::RecordId, journal::RecordId> rest_change_sets;  // each rest change's id: the set it is listed under
 
   // nullptr when there is none; hidden ones are found too.
   const exercises::Exercise* find_exercise(const journal::RecordId& id) const;

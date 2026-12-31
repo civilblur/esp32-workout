@@ -96,7 +96,11 @@ struct Rig {
 
   World world;
   uint64_t acked_seq = 0;
-  app::ShownLiveState shown{{.get_db_id = [] { return kDb; }, .get_acked_seq = [this] { return acked_seq; }}};
+  bool is_pushing = false;
+  std::string db_id = kDb;
+  app::ShownLiveState shown{{.get_db_id = [this] { return db_id; },
+                             .get_acked_seq = [this] { return acked_seq; },
+                             .is_pushing = [this] { return is_pushing; }}};
   int change_count = 0;
   int64_t now_ms = kT0 + 10'000;
 };
@@ -329,4 +333,125 @@ TEST_CASE("session: a set of the live session's routine joins the canonical sess
   const auto set_b = rig.log(kRow, kRoutineB, join_b, true);
   CHECK(set_b.session_id != canonical);
   CHECK(rig.state().sessions.size() == sessions_before + 1);
+}
+
+TEST_CASE("shown live state: a live message that lands during the push of a +1 MIN it holds counts that minute once") {
+  Rig rig;
+  const auto s1 = rig.pull_session(1, kRoutineA, kT0);
+  rig.pull(rig.other_set(1, s1, kBench, kT0));
+  rig.go_online(7);
+  const int64_t end_before = rig.get().session->rest_ends_at_ms;
+  rig.add_minute(s1, make_record_id(hex("5e", 1)));
+  REQUIRE(rig.get().session->rest_ends_at_ms == end_before + 60'000);
+  // The push is in flight; the server's message for change 8 (the minute in it) lands before the reply.
+  rig.is_pushing = true;
+  session::LiveState covering = rig.server_state(8);  // the board's records hold the minute: the server's answer
+  REQUIRE(covering.session->rest_ends_at_ms == end_before + 60'000);
+  rig.shown.on_live(covering);
+  CHECK(rig.get().session->rest_ends_at_ms == end_before + 60'000);  // held: not +2 min
+  // The reply: acked at 8, then the push has ended.
+  rig.is_pushing = false;
+  rig.ack_all(8);
+  rig.shown.on_push_ended();
+  CHECK(rig.get().session->rest_ends_at_ms == end_before + 60'000);
+  CHECK(rig.shown.get_pending_count() == 0);
+}
+
+TEST_CASE("shown live state: acked writes wait for the first live message while the stream is open (reconnect)") {
+  Rig rig;
+  const auto s1 = rig.pull_session(1, kRoutineA, kT0);
+  rig.pull(rig.other_set(1, s1, kBench, kT0));
+  rig.log(kBench, kRoutineA);
+  REQUIRE(rig.shown.get_pending_count() == 1);
+  rig.shown.on_channel(true);  // open, no live message yet; the push reply lands first
+  rig.ack_all(9);
+  CHECK(rig.shown.get_pending_count() == 1);
+  rig.shown.on_channel(false);
+  rig.ack_all(9);  // offline: in the board's records, kept no longer
+  CHECK(rig.shown.get_pending_count() == 0);
+}
+
+TEST_CASE("shown live state: a set and its undo read as the undo (the newest version of each record)") {
+  Rig rig;
+  const auto s1 = rig.pull_session(1, kRoutineA, kT0);
+  rig.pull(rig.other_set(1, s1, kBench, kT0));
+  rig.go_online(7);
+  rig.now_ms += 5'000;
+  const session::LoggedSet mine = rig.log(kBench, kRoutineA);
+  REQUIRE(rig.get().session->last_set_id == mine.id);
+  rig.undo(mine.id);
+  CHECK(rig.get().session->last_set_id == make_record_id(hex("5e", 1)));
+}
+
+TEST_CASE("shown live state: a set that joins the shown canonical session before the board pulled it shows at once") {
+  Rig rig;
+  rig.shown.on_channel(true);
+  // The server's canonical session of routine A, another device's, not on the board yet.
+  session::LiveState live;
+  live.db_id = kDb;
+  live.change_no = 7;
+  auto& other = live.session.emplace();
+  other.id = make_record_id(hex("5", 9));
+  other.routine_id = kRoutineA;
+  other.variant_index = 0;
+  other.started_at_ms = kT0;
+  other.ends_at_ms = kT0 + 7'200'000;
+  other.last_set_id = make_record_id(hex("5e", 9));
+  other.last_exercise_id = kBench;
+  other.last_logged_at_ms = kT0;
+  other.rest_set_id = other.last_set_id;
+  other.rest_ends_at_ms = kT0 + 90'000;
+  other.rest_total_ms = 90'000;
+  other.next_exercise_id = kBench;
+  other.next_set_no = 2;
+  rig.shown.on_live(live);
+  rig.now_ms = kT0 + 30'000;
+  const session::LoggedSet mine = rig.log(kBench, kRoutineA, other.id, true);
+  const auto& shown = *rig.get().session;
+  CHECK(shown.id == other.id);
+  CHECK(shown.last_set_id == mine.id);
+  CHECK(shown.rest_ends_at_ms == mine.logged_at_ms + 90'000);
+  CHECK(shown.next_exercise_id == kBench);
+  CHECK(shown.next_set_no == 2);  // the board counts only its own set of the session (it holds none of the other's)
+}
+
+TEST_CASE("shown live state: a live message of a database the marks don't name yet is taken once they do") {
+  Rig rig;
+  const auto s1 = rig.pull_session(1, kRoutineA, kT0);
+  rig.pull(rig.other_set(1, s1, kBench, kT0));
+  rig.db_id = "";  // just paired: no push or pull has named the database yet
+  rig.shown.on_channel(true);
+  rig.shown.on_live(rig.server_state(7));
+  CHECK_FALSE(rig.shown.is_online());
+  rig.db_id = kDb;  // the first pull names it
+  rig.get();
+  CHECK(rig.shown.is_online());
+}
+
+TEST_CASE("shown live state: unpairing, the pending cap and another database's confirm") {
+  Rig rig;
+  const auto s1 = rig.pull_session(1, kRoutineA, kT0);
+  rig.pull(rig.other_set(1, s1, kBench, kT0));
+  rig.go_online(7);
+  REQUIRE(rig.shown.is_online());
+  rig.shown.on_unpaired();
+  CHECK_FALSE(rig.shown.is_online());
+
+  std::vector<journal::Record> many;
+  for (unsigned n = 0; n < app::ShownLiveState::kMaxPending + 10; ++n) many.push_back(rig.other_set(100 + n, s1, kBench, kT0));
+  rig.shown.on_own_records(many);
+  CHECK(rig.shown.get_pending_count() == app::ShownLiveState::kMaxPending);
+
+  // Acked at 9, then the database changes (0): nothing it confirmed counts, so a live message at 9 covers none.
+  rig.shown.on_channel(true);
+  rig.acked_seq = ~uint64_t{0};
+  Rig fresh;
+  const auto s2 = fresh.pull_session(1, kRoutineA, kT0);
+  fresh.pull(fresh.other_set(1, s2, kBench, kT0));
+  fresh.shown.on_channel(true);
+  fresh.log(kBench, kRoutineA);
+  fresh.ack_all(9);
+  fresh.shown.on_confirmed(0, false);
+  fresh.shown.on_live(fresh.server_state(9));
+  CHECK(fresh.shown.get_pending_count() == 1);
 }

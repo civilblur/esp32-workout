@@ -14,13 +14,15 @@ void unlink_server_clock(server_sync::SyncService& sync) {
   sync.on_server_proof_needed = {};
 }
 
-void link_changes_channel(server_sync::ChangesChannel& channel, server_sync::SyncService& sync) {
-  sync.on_pairing_changed = [&channel](bool is_paired) {
+void link_changes_channel(server_sync::ChangesChannel& channel, server_sync::SyncService& sync,
+                          std::function<void(bool is_paired)> after_pairing_changed) {
+  sync.on_pairing_changed = [&channel, after = std::move(after_pairing_changed)](bool is_paired) {
     if (is_paired) {
       channel.on_paired();
     } else {
       channel.on_unpaired();
     }
+    if (after) after(is_paired);
   };
 }
 

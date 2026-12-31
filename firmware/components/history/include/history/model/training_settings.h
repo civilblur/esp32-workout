@@ -32,6 +32,9 @@ struct TrainingSettings {
   bool operator==(const TrainingSettings&) const = default;
 };
 
+// The session gap in ms; a gap of 0 or less reads as 120 min, as on the server and the web (else no session would run).
+int64_t get_session_gap_ms(const TrainingSettings& settings);
+
 std::string encode_settings_data(const TrainingSettings& settings);
 // GLOSSARY "Rest alarm": the record's `rest_alarm` as stored ("chime", "off", …; empty when absent or not a string).
 // The web picks and writes it; the device only reads it (the Speaker rest alarm on Home Assistant plays it), so it

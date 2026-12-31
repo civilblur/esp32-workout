@@ -84,6 +84,7 @@ class AppController {
   // The store changed: one job at a time reads it again, after the pull when one is coming in.
   void post_training_change(uint32_t delay_ms);
   void apply_training_change();  // SETTINGS, HOME, ROUTINES and STATS read the store again
+  void apply_live_change();      // the rest alarm, HOME and the session screen read the shown live state again
   app_shell::FrameView make_frame_view();
   void refresh_clock();
   void refresh_frame();  // the status bar, in place
@@ -112,6 +113,7 @@ class AppController {
   std::unique_ptr<HomeController> home_;  // once the frame is up
   std::unique_ptr<SessionController> session_;  // while its screen is up
   bool is_training_change_posted_ = false;
+  bool is_live_change_posted_ = false;
   int64_t hold_off_until_ms_ = 0;  // uptime; LOG's hold-off outlives the session screen
   std::unique_ptr<RoutinesController> routines_;  // once the frame is up
   std::unique_ptr<RoutineEditController> editor_;  // while the routine editor is up

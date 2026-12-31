@@ -12,7 +12,9 @@ void unlink_server_clock(server_sync::SyncService& sync);
 
 // The changes channel: a new or ended pairing to the channel. Not the clock: a message's time is not checked against
 // the database, so only the pull it starts brings time. Link before channel.start(); unlink stops the channel.
-void link_changes_channel(server_sync::ChangesChannel& channel, server_sync::SyncService& sync);
+// `after_pairing_changed`: called after the channel heard of it (the shown live state drops the old server's state).
+void link_changes_channel(server_sync::ChangesChannel& channel, server_sync::SyncService& sync,
+                          std::function<void(bool is_paired)> after_pairing_changed = {});
 void unlink_changes_channel(server_sync::ChangesChannel& channel, server_sync::SyncService& sync);
 
 }  // namespace app

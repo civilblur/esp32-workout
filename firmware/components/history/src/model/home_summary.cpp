@@ -12,7 +12,7 @@ namespace {
 constexpr int64_t kMinuteMs = 60'000;
 
 std::optional<RunningSummary> make_running_summary(const TrainingState& state, int64_t now_ms) {
-  const int64_t gap_ms = state.settings.session_gap_min * kMinuteMs;
+  const int64_t gap_ms = get_session_gap_ms(state.settings);
   const auto id = session::find_running_session(state.sessions, state.sets, now_ms, gap_ms);
   const session::Session* session = id ? state.find_session(*id) : nullptr;
   if (session == nullptr) return std::nullopt;

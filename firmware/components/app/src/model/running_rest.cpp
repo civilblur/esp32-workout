@@ -6,7 +6,6 @@
 namespace app {
 namespace {
 
-constexpr int64_t kMinuteMs = 60'000;
 
 }  // namespace
 
@@ -33,7 +32,7 @@ session::LiveState decide_live_state(const history::TrainingState& state, int64_
       .exercises = state.exercises,
       .routines = state.routines,
       .find_rest_changes = [&state](const journal::RecordId& set_id) { return state.find_rest_changes(set_id); },
-      .gap_ms = state.settings.session_gap_min * kMinuteMs};
+      .gap_ms = history::get_session_gap_ms(state.settings)};
   return session::decide_live_state(input, now_ms);
 }
 

@@ -12,22 +12,23 @@
 namespace history {
 namespace {
 
-constexpr int64_t kMinuteMs = 60'000;
 
 // L2: by logged_at_ms, then id, on every device alike (a seq is only the writer's own).
 bool is_logged_before(const session::LoggedSet& a, const session::LoggedSet& b) {
   return std::tie(a.logged_at_ms, a.id) < std::tie(b.logged_at_ms, b.id);
 }
 
-// Over the version with its id, wherever it was (a newer version may name another set).
-bool put_rest_change(std::map<journal::RecordId, std::vector<session::RestChange>>& by_set,
-                     shared::Result<session::RestChange> change) {
+// Over the version with its id, found through the id index (boot replays every record: no scan of every list).
+bool put_rest_change(history::TrainingState& state, shared::Result<session::RestChange> change) {
   if (!change) return false;
-  for (auto it = by_set.begin(); it != by_set.end();) {
-    std::erase_if(it->second, [&](const session::RestChange& kept) { return kept.id == change->id; });
-    it = it->second.empty() ? by_set.erase(it) : std::next(it);
+  if (const auto listed = state.rest_change_sets.find(change->id); listed != state.rest_change_sets.end()) {
+    if (const auto old = state.rest_changes.find(listed->second); old != state.rest_changes.end()) {
+      std::erase_if(old->second, [&](const session::RestChange& kept) { return kept.id == change->id; });
+      if (old->second.empty()) state.rest_changes.erase(old);
+    }
   }
-  by_set[change->set_id].push_back(std::move(*change));
+  state.rest_change_sets[change->id] = change->set_id;
+  state.rest_changes[change->set_id].push_back(std::move(*change));
   return true;
 }
 
@@ -149,7 +150,7 @@ bool TrainingStore::apply_data(const journal::Record& record) {
       return true;
     }
     case journal::RecordKind::rest_change:
-      return put_rest_change(state_.rest_changes, session::decode_rest_change(record));
+      return put_rest_change(state_, session::decode_rest_change(record));
     case journal::RecordKind::ha_settings:
       return put_ha_settings(state_.ha_settings, record);
     case journal::RecordKind::trigger:
@@ -179,7 +180,7 @@ void TrainingStore::log_set(const session::LogSetRequest& request, journal::Reco
     return;
   }
   const auto plan = session::plan_log_set(state_.sessions, state_.sets, request, now,
-                                          state_.settings.session_gap_min * kMinuteMs,
+                                          get_session_gap_ms(state_.settings),
                                           [this] { return writer_.make_record_id(); });
   std::vector<journal::Record> records;
   if (plan.new_session) {

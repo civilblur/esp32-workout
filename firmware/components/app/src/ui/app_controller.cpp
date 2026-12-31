@@ -102,6 +102,7 @@ AppController::~AppController() {
   ports_.training.on_changed = {};
   ports_.training.on_own_records = {};
   ports_.sync.on_confirmed = {};
+  ports_.sync.on_push_ended = {};
   if (ports_.changes != nullptr) {
     ports_.changes->on_live = {};
     ports_.changes->on_open_changed = {};
@@ -192,17 +193,27 @@ void AppController::start_normal() {
   shown_live_ = std::make_unique<ShownLiveState>(
       ShownLiveStatePorts{.get_db_id = [&sync = ports_.sync] { return sync.get_marks().db_id; },
                           .get_acked_seq = [&sync = ports_.sync] { return sync.get_marks().acked_seq; },
-                          .is_paired = [&sync = ports_.sync] { return sync.get_channel_target().has_value(); }});
+                          .is_paired = [&sync = ports_.sync] { return sync.get_channel_target().has_value(); },
+                          .is_pushing = [&sync = ports_.sync] { return sync.is_pushing(); }});
+  // Its own job, never waiting for a pull (the server sends `changes`, then `live`: a pull is usually running): the
+  // screens that show the live state redraw at once.
   shown_live_->on_changed = [this, alive] {
-    if (alive.expired() || is_training_change_posted_) return;
-    is_training_change_posted_ = true;
-    post_training_change(0);
+    if (alive.expired() || is_live_change_posted_) return;
+    is_live_change_posted_ = true;
+    ports_.scheduler.post_job([this, alive] {
+      if (alive.expired()) return;
+      is_live_change_posted_ = false;
+      apply_live_change();
+    });
   };
   ports_.training.on_own_records = [this, alive](const std::vector<journal::Record>& written) {
     if (!alive.expired()) shown_live_->on_own_records(written);
   };
   ports_.sync.on_confirmed = [this, alive](int64_t change_no, bool is_outbox_empty) {
     if (!alive.expired()) shown_live_->on_confirmed(change_no, is_outbox_empty);
+  };
+  ports_.sync.on_push_ended = [this, alive] {
+    if (!alive.expired()) shown_live_->on_push_ended();
   };
   ports_.sync.start();
   if (ports_.changes != nullptr) {
@@ -212,17 +223,10 @@ void AppController::start_normal() {
     ports_.changes->on_open_changed = [this, alive](bool is_open) {
       if (!alive.expired()) shown_live_->on_channel(is_open);
     };
-    link_changes_channel(*ports_.changes, ports_.sync);
     // Pairing lost or changed: the old server's state goes at once (the channel's teardown says closed too).
-    ports_.sync.on_pairing_changed = [this, alive, changes = ports_.changes](bool is_paired) {
-      if (alive.expired()) return;
-      if (is_paired) {
-        changes->on_paired();
-      } else {
-        changes->on_unpaired();
-      }
-      shown_live_->on_unpaired();
-    };
+    link_changes_channel(*ports_.changes, ports_.sync, [this, alive](bool) {
+      if (!alive.expired()) shown_live_->on_unpaired();
+    });
     ports_.changes->log = [this, alive](std::string_view line) {
       if (!alive.expired()) log(line);
     };
@@ -729,6 +733,14 @@ void AppController::post_training_change(uint32_t delay_ms) {
   });
 }
 
+// A live message, a confirm, a teardown: what shows the live state, also during a pull (its records are read as they
+// are; the pull's end redraws everything again).
+void AppController::apply_live_change() {
+  if (rest_alarm_watch_) rest_alarm_watch_->refresh();
+  if (home_) home_->refresh();
+  if (session_) session_->refresh();
+}
+
 void AppController::apply_training_change() {
   ha_settings_.refresh();
   if (ha_stats_watch_) ha_stats_watch_->refresh();  // the stats
@@ -743,7 +755,7 @@ void AppController::apply_training_change() {
   if (trigger_settings_) trigger_settings_->refresh();
   if (rest_alarm_) rest_alarm_->refresh();
   if (music_) music_->refresh();  // the TRIGGERS row, the chosen player
-  if (session_) session_->refresh();  // also after a live message (ShownLiveState::on_changed posts here)
+  if (session_) session_->refresh();
 }
 
 app_shell::FrameView AppController::make_frame_view() {

@@ -20,6 +20,7 @@ struct ShownLiveStatePorts {
                                             // ignored
   std::function<uint64_t()> get_acked_seq;  // the sync's ack: own records up to it are on the server
   std::function<bool()> is_paired;          // a current pairing (token and address); none: taken as paired
+  std::function<bool()> is_pushing;         // a push is in flight (its reply not handled yet); none: never
 };
 
 class ShownLiveState {
@@ -29,7 +30,11 @@ class ShownLiveState {
 
   explicit ShownLiveState(ShownLiveStatePorts ports) : ports_(std::move(ports)) {}
 
-  void on_live(session::LiveState server);  // ignored when its db_id is not the paired database's
+  // Of another database than the sync marks': kept, and taken once the marks name its db_id (after a pairing or a
+  // database change the marks lag the stream). While a push is in flight: held until its reply is handled
+  // (on_push_ended), so a write it already holds is not counted again on top.
+  void on_live(session::LiveState server);
+  void on_push_ended();
   void on_channel(bool is_open);            // the stream; closed: offline until the next live message
   void on_unpaired();                       // pairing lost, a new token or address: the server's state is dropped
   // An acked push's reply change number (0: the database changed, nothing confirmed).
@@ -55,6 +60,8 @@ class ShownLiveState {
 
   ShownLiveStatePorts ports_;
   std::optional<session::LiveState> live_;
+  std::optional<session::LiveState> held_;       // came during a push
+  std::optional<session::LiveState> unmatched_;  // of a database the marks don't name yet
   bool is_open_ = false;
   std::vector<Pending> pending_;
   session::LiveState shown_;

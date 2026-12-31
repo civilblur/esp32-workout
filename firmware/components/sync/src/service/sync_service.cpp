@@ -285,6 +285,7 @@ void SyncService::begin_cycle() {
 void SyncService::stop_cycle() {
   is_cycle_running_ = false;
   is_pulling_ = false;
+  if (std::exchange(is_pushing_, false) && on_push_ended) on_push_ended();
   ++cycle_number_;
   end_attempt(cycle_attempt_);
   batch_.clear();
@@ -346,8 +347,14 @@ void SyncService::post_batch(size_t count) {
   request.bearer_token = token_;
   request.body = encode_push_body(ports_.journal.get_writer(), ports_.record_time().unix_ms,
                                   std::span<const journal::Record>(batch_.data(), count));
+  is_pushing_ = true;
   send(cycle_attempt_, std::move(request),
-       in_cycle([this, count](const shared::Result<shared::HttpResponse>& reply) { on_push_reply(reply, count); }));
+       in_cycle([this, count](const shared::Result<shared::HttpResponse>& reply) {
+         is_pushing_ = false;
+         on_push_reply(reply, count);
+         // Not when the reply sent the batch again: that push is in flight now.
+         if (!is_pushing_ && on_push_ended) on_push_ended();
+       }));
 }
 
 void SyncService::on_push_reply(const shared::Result<shared::HttpResponse>& reply, size_t count) {
@@ -355,7 +362,8 @@ void SyncService::on_push_reply(const shared::Result<shared::HttpResponse>& repl
   switch (judgement.verdict) {
     case PushVerdict::acked: {
       is_just_paired_ = false;
-      if (const auto counts = parse_push_reply(reply->body)) {
+      const auto counts = parse_push_reply(reply->body);
+      if (counts) {
         hand_on_server_time(*reply, counts->db_id);
         log("sync: pushed " + std::to_string(count) + ", acked " + std::to_string(judgement.acked_seq) + ", stored " +
             std::to_string(counts->stored) + ", kept " + std::to_string(counts->kept));
@@ -365,7 +373,7 @@ void SyncService::on_push_reply(const shared::Result<shared::HttpResponse>& repl
       marks_.db_id = judgement.db_id;
       db_change_count_ = 0;
       refresh_waiting();
-      if (const auto counts = parse_push_reply(reply->body); counts && counts->change_no) {
+      if (counts && counts->change_no) {
         confirmed_change_no_ = *counts->change_no;
         if (on_confirmed) on_confirmed(confirmed_change_no_, status_.waiting_count == 0);
       }
