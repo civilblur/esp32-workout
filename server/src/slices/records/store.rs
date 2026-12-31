@@ -3,8 +3,8 @@
 
 use super::conflict::{Version, wins};
 use crate::protocol::{FUTURE_MS, PulledRecord, PushRequest, Record, WebWrite};
-use crate::slices::db::StoreError;
-use rusqlite::{Connection, OptionalExtension, Row, Transaction, params};
+use crate::slices::db::{StoreError, WriteTx};
+use rusqlite::{Connection, OptionalExtension, Row, params};
 use serde_json::Value;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -55,7 +55,7 @@ fn same_content(a: &Record, b: &Record) -> bool {
 }
 
 /// Applies one record inside `tx`; returns true when it was stored (R13).
-fn apply_one(tx: &Transaction, r: &Record, now_ms: i64) -> Result<bool, StoreError> {
+fn apply_one(tx: &WriteTx<'_>, r: &Record, now_ms: i64) -> Result<bool, StoreError> {
     let stored = get(tx, &r.id)?;
     let data = serde_json::to_string(&r.data)
         .map_err(|e| StoreError::Migration(format!("data not serializable: {e}")))?;
@@ -106,18 +106,20 @@ fn apply_one(tx: &Transaction, r: &Record, now_ms: i64) -> Result<bool, StoreErr
     }
 }
 
-/// Applies a validated batch in one transaction (R10, R50). Nothing is stored unless all of it is.
+/// Applies a validated batch inside the caller's transaction (R10, R50; the caller's `write` makes it all or
+/// nothing). Returns the outcome and the versions stored.
 pub(super) fn apply_batch(
-    c: &mut Connection,
+    tx: &WriteTx<'_>,
     req: &PushRequest,
     now_ms: i64,
-) -> Result<PushOutcome, StoreError> {
-    let tx = c.transaction()?;
+) -> Result<(PushOutcome, Vec<Record>), StoreError> {
     let (mut stored, mut kept, mut future) = (0, 0, 0);
     let mut acked_seq = 0;
+    let mut versions = Vec::new();
     for r in &req.records {
-        if apply_one(&tx, r, now_ms)? {
+        if apply_one(tx, r, now_ms)? {
             stored += 1;
+            versions.push(r.clone());
         } else {
             kept += 1;
         }
@@ -126,37 +128,29 @@ pub(super) fn apply_batch(
         }
         acked_seq = acked_seq.max(r.seq.unwrap_or(0));
     }
-    tx.commit()?;
-    Ok(PushOutcome {
-        acked_seq,
-        stored,
-        kept,
-        future,
-    })
+    Ok((
+        PushOutcome {
+            acked_seq,
+            stored,
+            kept,
+            future,
+        },
+        versions,
+    ))
 }
 
-/// The shared path for seed and web edits: (stored, kept).
-pub(super) fn apply_records(
-    c: &mut Connection,
+/// Versions by the conflict rule alone, inside the caller's transaction (seed, web edits, replay): the versions
+/// stored and how many were kept.
+pub(super) fn apply_records_in(
+    tx: &WriteTx<'_>,
     records: &[Record],
     now_ms: i64,
-) -> Result<(usize, usize), StoreError> {
-    let tx = c.transaction()?;
-    let out = apply_records_in(&tx, records, now_ms)?;
-    tx.commit()?;
-    Ok(out)
-}
-
-/// `apply_records` inside the caller's transaction, so other writes can commit with it.
-fn apply_records_in(
-    tx: &Transaction,
-    records: &[Record],
-    now_ms: i64,
-) -> Result<(usize, usize), StoreError> {
-    let (mut stored, mut kept) = (0, 0);
+) -> Result<(Vec<Record>, usize), StoreError> {
+    let mut stored = Vec::new();
+    let mut kept = 0;
     for r in records {
         if apply_one(tx, r, now_ms)? {
-            stored += 1;
+            stored.push(r.clone());
         } else {
             kept += 1;
         }
@@ -167,8 +161,8 @@ fn apply_records_in(
 /// What became of a web write batch (W6).
 #[derive(Debug, Clone, PartialEq)]
 pub(super) enum WebWriteOutcome {
-    /// All of it stored; the versions as stored, in batch order.
-    Stored(Vec<PulledRecord>),
+    /// All of it stored: the records as answered, in batch order, and the versions written (for the change log).
+    Stored(Vec<PulledRecord>, Vec<Record>),
     /// The record at `index` changed since the page read it; nothing stored.
     Stale { index: usize },
     /// The record at `index` is stored with another kind; nothing stored.
@@ -206,21 +200,12 @@ fn is_repeat(stored: &Record, w: &WebWrite) -> bool {
     stored.kind == w.kind && stored.hidden == w.hidden && stored.data == w.data
 }
 
-/// Starts the transaction an edit plans and writes in.
-pub(super) fn begin(c: &mut Connection) -> Result<Transaction<'_>, StoreError> {
-    Ok(c.transaction()?)
-}
-
-pub(super) fn commit(tx: Transaction<'_>) -> Result<(), StoreError> {
-    Ok(tx.commit()?)
-}
-
 /// Applies a validated web batch inside `tx`, all or nothing (W6): on anything but `Stored` the caller drops `tx`,
 /// which rolls back. A write equal to the stored version writes nothing and is answered with it. Every other write
 /// must name the `change_no` it read (0 = new); it gets `writer`, exact time `max(now, stored + 1)` and no `seq`, so
 /// it beats every version the server holds. The versions answered are read inside `tx`, as they will be committed.
 pub(super) fn apply_web_writes(
-    tx: &Transaction,
+    tx: &WriteTx<'_>,
     writes: &[WebWrite],
     writer: &str,
     now_ms: i64,
@@ -272,7 +257,7 @@ pub(super) fn apply_web_writes(
             StoreError::Internal(format!("web write {} not found after commit", w.id))
         })?);
     }
-    Ok(WebWriteOutcome::Stored(out))
+    Ok(WebWriteOutcome::Stored(out, records))
 }
 
 /// Rows after `since` by change number. The page is `limit` scanned rows; excluded rows

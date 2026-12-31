@@ -85,6 +85,11 @@ impl Config {
     pub fn backup_dir(&self) -> PathBuf {
         self.data_dir.join("backup")
     }
+
+    /// The change log's folder (spec "The change log").
+    pub fn changes_dir(&self) -> PathBuf {
+        self.data_dir.join("changes")
+    }
 }
 
 /// `WORKOUTD_PUBLIC_URL` as `scheme://host[:port]`: http or https, a host a media player on the network can fetch

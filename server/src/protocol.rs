@@ -14,7 +14,7 @@ pub const MAX_HA_OPTIONS_BYTES: usize = 262_144;
 /// One uploaded picture, and all of them together.
 pub const MAX_PICTURE_BYTES: usize = 262_144;
 pub const MAX_PICTURES_BYTES: i64 = 67_108_864;
-/// How deep a web write's `data` may nest (`data_depth`).
+/// How deep a pushed or web-written record's `data` may nest (`data_depth`).
 pub const MAX_DATA_DEPTH: usize = 16;
 /// An exercise's how-to (`data.how`), in UTF-8 bytes, as the web app and the device count text.
 pub const MAX_HOW_BYTES: usize = 600;

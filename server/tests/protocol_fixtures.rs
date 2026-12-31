@@ -135,6 +135,17 @@ fn validation_names_the_bad_record() {
             (422, "data_too_large", Some(0)),
         ),
         (
+            "data too deep",
+            Box::new(|r| {
+                let mut v = json!(1);
+                for _ in 0..17 {
+                    v = json!({ "a": v });
+                }
+                r.records[1].data = v;
+            }),
+            (422, "data_too_deep", Some(1)),
+        ),
+        (
             "bad kind",
             Box::new(|r| r.records[0].kind = "Set".into()),
             (422, "bad_kind", Some(0)),

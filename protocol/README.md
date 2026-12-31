@@ -79,7 +79,7 @@ Checks run in this order and the first fault is returned:
    not JSON (400) or not the shape above, such as a missing field or a wrong type (422) → `bad_json`;
 3. record count;
 4. the batch writer is an id and not the seed writer;
-5. each record by index: `id`, `kind`, `changed_at_ms`, `writer`, `seq`, seq order, `data`;
+5. each record by index: `id`, `kind`, `changed_at_ms`, `writer`, `seq`, seq order, `data` (object, size, depth);
 6. the batch writer is not the server's own writer. This one comes after the records, so a batch with that writer and
    a bad record gets the record fault.
 
@@ -104,6 +104,7 @@ match on `error` = `invalid_record`, and read the code from `detail`.
 | `seq_order` | `seq` not strictly increasing |
 | `bad_data` | `data` is not an object |
 | `data_too_large` | `data` over 16 KiB |
+| `data_too_deep` | `data` nests more than 16 deep (an object or array is 1 + its deepest child) |
 
 A device meeting a record fault: at index 0 it skips that record, keeps it in its journal and counts it as refused;
 at index i > 0 it sends records `[0, i)` alone first.

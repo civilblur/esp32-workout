@@ -34,10 +34,26 @@ pub const ALLOWED: &[(&str, &[&str])] = &[
             "streams",
             "mcp_access",
             "training",
+            "restore",
             "live_session",
         ],
     ),
     ("mcp", &["mcp_access", "training", "stats"]),
+    // The restore writes only through the owners' `replay` entry points and reads the copies through `db`.
+    (
+        "restore",
+        &[
+            "db",
+            // To build `accounts` and `devices` on the restored database (their streams close nothing there).
+            "streams",
+            "records",
+            "pictures",
+            "accounts",
+            "devices",
+            "mcp_access",
+            "home_assistant",
+        ],
+    ),
     // `db` beside `records` and `stats`: its entry points take a `Credential` and answer `StoreError` (plan 2 Task 5).
     ("training", &["records", "stats", "db"]),
     // `db` beside `records`: the stats entry points answer `StoreError` (plan 1 Task 8).
@@ -60,6 +76,7 @@ pub const ALLOWED: &[(&str, &[&str])] = &[
 /// `src/slices/db/`).
 pub const OWNERS: &[(&str, &str)] = &[
     ("meta", "db"),
+    ("change_log_state", "db"),
     ("records", "records"),
     ("accounts", "accounts"),
     ("web_sessions", "accounts"),
@@ -71,7 +88,8 @@ pub const OWNERS: &[(&str, &str)] = &[
 
 /// Files that may read every table and write none: the daily backup's digest reads every table (its SQL is built
 /// from `sqlite_schema`) to tell whether anything changed since the newest copy (spec rule 3).
-pub const READ_ALL: &[&str] = &["src/slices/db/backup.rs"];
+/// `db/files.rs` reads a copy's counts (records, sets, pictures, accounts) for the restore's list and summary.
+pub const READ_ALL: &[&str] = &["src/slices/db/backup.rs", "src/slices/db/files.rs"];
 
 /// Rule 3's keywords: a table name comes after one of them.
 const TABLE_KEYWORDS: &[&str] = &["FROM", "INTO", "UPDATE", "JOIN", "TABLE", "EXISTS"];
@@ -337,8 +355,9 @@ pub fn string_literals(text: &str) -> Vec<String> {
 /// rule. Empty when the server keeps its boundaries.
 pub fn check(files: &[SourceFile], migrations: &[SourceFile]) -> Vec<String> {
     let mut out = Vec::new();
+    let test_only = test_only_files(files);
     for f in files {
-        check_file(f, &mut out);
+        check_file(f, test_only.contains(&f.path), &mut out);
     }
     for m in migrations {
         rule7(m, &mut out);
@@ -346,7 +365,49 @@ pub fn check(files: &[SourceFile], migrations: &[SourceFile]) -> Vec<String> {
     out
 }
 
-fn check_file(f: &SourceFile, out: &mut Vec<String>) {
+/// The files declared `#[cfg(test)] mod <name>;` by their parent (`<dir>/<name>.rs` beside a `mod.rs`, or
+/// `<file stem>/<name>.rs`): test code only, which rules 11 and 12 skip. A file is skipped only when so declared, never
+/// by its name alone.
+pub fn test_only_files(files: &[SourceFile]) -> std::collections::HashSet<String> {
+    let mut out = std::collections::HashSet::new();
+    for f in files {
+        let code = code_only(&f.text);
+        let mut from = 0;
+        while let Some(i) = code[from..].find("#[cfg(test)]") {
+            let at = from + i + "#[cfg(test)]".len();
+            from = at;
+            let mut rest = code[at..].trim_start();
+            if let Some(r) = rest.strip_prefix("pub") {
+                rest = r.trim_start();
+                if rest.starts_with('(') {
+                    let Some(close) = rest.find(')') else {
+                        continue;
+                    };
+                    rest = rest[close + 1..].trim_start();
+                }
+            }
+            let Some(r) = rest.strip_prefix("mod ") else {
+                continue;
+            };
+            let name = ident_at(r.trim_start());
+            if name.is_empty() || !r.trim_start()[name.len()..].trim_start().starts_with(';') {
+                continue;
+            }
+            let dir = match f
+                .path
+                .strip_suffix("/mod.rs")
+                .or_else(|| f.path.strip_suffix("/lib.rs"))
+            {
+                Some(d) => d.to_string(),
+                None => f.path.trim_end_matches(".rs").to_string(),
+            };
+            out.insert(format!("{dir}/{name}.rs"));
+        }
+    }
+    out
+}
+
+fn check_file(f: &SourceFile, test_only: bool, out: &mut Vec<String>) {
     let path = f.path.as_str();
     let role = role(path);
     let code = code_only(&f.text);
@@ -359,6 +420,12 @@ fn check_file(f: &SourceFile, out: &mut Vec<String>) {
     rule8(path, role, &paths, out);
     rule5(path, &code, out);
     rule6(path, role, &code, out);
+    rule9(path, &code, &literals, out);
+    rule10(path, &f.text, out);
+    if !test_only {
+        rule11(path, &code, out);
+        rule12(path, &code, out);
+    }
 }
 
 /// `code` with the relative paths that reach a crate-root module from outside `src/slices/` written as
@@ -880,5 +947,277 @@ fn rule8(path: &str, role: Role<'_>, code: &str, out: &mut Vec<String>) {
         if !find_word(code, word).is_empty() {
             out.push(format!("{path}: names {word} (rule 8)"));
         }
+    }
+}
+
+/// Rule 9: transactions, `query_only` and the authorizer only in `src/slices/db/` (the change log's helpers own them).
+fn rule9(path: &str, code: &str, literals: &[String], out: &mut Vec<String>) {
+    if path.starts_with("src/slices/db/") {
+        return;
+    }
+    for pat in [
+        ".transaction(",
+        ".unchecked_transaction(",
+        ".savepoint(",
+        "Transaction::new",
+        ".commit()",
+        ".authorizer(",
+    ] {
+        if code.contains(pat) {
+            out.push(format!("{path}: {pat} outside src/slices/db/ (rule 9)"));
+        }
+    }
+    let in_literal = literals
+        .iter()
+        .any(|l| l.to_ascii_lowercase().contains("query_only"));
+    if !find_word(code, "query_only").is_empty() || in_literal {
+        out.push(format!(
+            "{path}: query_only outside src/slices/db/ (rule 9)"
+        ));
+    }
+}
+
+/// A literal that writes: rule 4's `INSERT`, `UPDATE`, `DELETE`, `REPLACE`.
+fn is_write(lit: &str) -> bool {
+    let lit = lit.trim_start();
+    is_sql(lit)
+        && ["INSERT", "UPDATE", "DELETE", "REPLACE"]
+            .contains(&ident_at(lit).to_ascii_uppercase().as_str())
+}
+
+/// The index of the bracket that closes the one at `open` (`(`/`)` or `{`/`}`), in `c`.
+fn closing(c: &[char], open: usize) -> Option<usize> {
+    let (o, e) = (c[open], if c[open] == '(' { ')' } else { '}' });
+    let mut depth = 0;
+    for (i, &ch) in c.iter().enumerate().skip(open) {
+        if ch == o {
+            depth += 1;
+        } else if ch == e {
+            depth -= 1;
+            if depth == 0 {
+                return Some(i);
+            }
+        }
+    }
+    None
+}
+
+/// Rule 10: in a slice's `store.rs`, a function whose body holds a write statement, or names a `const`/`static` that
+/// holds one, takes `&WriteTx` or `&Bookkeeping`.
+fn rule10(path: &str, text: &str, out: &mut Vec<String>) {
+    let is_store = path
+        .strip_prefix("src/slices/")
+        .and_then(|r| r.split_once('/'))
+        .is_some_and(|(_, file)| file == "store.rs");
+    if !is_store {
+        return;
+    }
+    // The code with each literal as a marker `\u{1}<index>\u{1}`, so brackets in literals don't count.
+    let mut marked = String::new();
+    let mut writes = Vec::new();
+    for p in pieces(text) {
+        match p {
+            Piece::Code(c) => marked.push_str(&c),
+            Piece::Str { content, .. } => {
+                marked.push_str(&format!("\u{1}{}\u{1}", writes.len()));
+                writes.push(is_write(
+                    &content.split_whitespace().collect::<Vec<_>>().join(" "),
+                ));
+            }
+        }
+    }
+    let holds_write = |code: &str| {
+        code.split('\u{1}')
+            .skip(1)
+            .step_by(2)
+            .any(|n| n.parse::<usize>().is_ok_and(|i| writes[i]))
+    };
+    // `const` and `static` items whose value holds a write.
+    let mut names = Vec::new();
+    for kw in ["const", "static"] {
+        for at in find_word(&marked, kw) {
+            let rest = marked[at + kw.len()..].trim_start();
+            let rest = rest.strip_prefix("mut ").unwrap_or(rest).trim_start();
+            let name = ident_at(rest);
+            if name.is_empty() || name == "fn" {
+                continue;
+            }
+            let value = rest.split(';').next().unwrap_or("");
+            if holds_write(value) {
+                names.push(name.to_string());
+            }
+        }
+    }
+    let c: Vec<char> = marked.chars().collect();
+    let byte_to_char = |b: usize| marked[..b].chars().count();
+    for at in find_word(&marked, "fn") {
+        let start = byte_to_char(at);
+        let Some(open) = (start..c.len()).find(|&i| c[i] == '(') else {
+            continue;
+        };
+        let name: String = c[start + 2..open]
+            .iter()
+            .collect::<String>()
+            .trim()
+            .to_string();
+        let Some(close) = closing(&c, open) else {
+            continue;
+        };
+        let params: String = c[open..=close].iter().collect();
+        let Some(body_open) = (close..c.len()).find(|&i| c[i] == '{' || c[i] == ';') else {
+            continue;
+        };
+        if c[body_open] == ';' {
+            continue;
+        }
+        let Some(body_close) = closing(&c, body_open) else {
+            continue;
+        };
+        let body: String = c[body_open..=body_close].iter().collect();
+        let writes_here =
+            holds_write(&body) || names.iter().any(|n| !find_word(&body, n).is_empty());
+        if writes_here && !params.contains("WriteTx") && !params.contains("Bookkeeping") {
+            out.push(format!(
+                "{path}: fn {name} writes without &WriteTx or &Bookkeeping (rule 10)"
+            ));
+        }
+    }
+}
+
+/// The files that may write files (spec "Enforcement", rule 11).
+const FILE_WRITERS: &[&str] = &[
+    "src/slices/db/backup.rs",
+    "src/slices/db/change_log.rs",
+    "src/slices/db/files.rs",
+    "src/slices/db/lock.rs",
+    "src/slices/home_assistant/session_file.rs",
+];
+
+/// Rule 11: file writes only in `FILE_WRITERS`, matched after `use … as` aliases of `std::fs`, `std::fs::File`,
+/// `std::fs::OpenOptions` and `tokio::fs` are resolved.
+fn rule11(path: &str, code: &str, out: &mut Vec<String>) {
+    if FILE_WRITERS.contains(&path) {
+        return;
+    }
+    let mut code = without_test_modules(code);
+    for target in [
+        "std::fs::OpenOptions",
+        "std::fs::File",
+        "std::fs",
+        "tokio::fs",
+    ] {
+        let mut from = 0;
+        while let Some(i) = code[from..].find(&format!("use {target} as ")) {
+            let at = from + i + format!("use {target} as ").len();
+            let alias = ident_at(&code[at..]).to_string();
+            from = at;
+            if alias.is_empty() {
+                continue;
+            }
+            let mut resolved = String::new();
+            let mut last = 0;
+            for w in find_word(&code, &alias) {
+                // Not the alias's own `use` line.
+                if w == at {
+                    continue;
+                }
+                resolved.push_str(&code[last..w]);
+                resolved.push_str(target);
+                last = w + alias.len();
+            }
+            resolved.push_str(&code[last..]);
+            code = resolved;
+        }
+    }
+    let mut hits: Vec<&str> = [
+        "File::create",
+        "File::create_new",
+        "File::options",
+        "OpenOptions",
+        "fs::write",
+        "fs::rename",
+        "fs::remove_file",
+        "fs::remove_dir",
+        "fs::remove_dir_all",
+        "fs::copy",
+        "create_dir",
+        "create_dir_all",
+        "DirBuilder",
+        "set_permissions",
+        "fs::hard_link",
+        "symlink",
+    ]
+    .into_iter()
+    .filter(|w| !find_word(&code, w).is_empty())
+    .collect();
+    for w in [
+        "write",
+        "rename",
+        "remove_file",
+        "remove_dir",
+        "remove_dir_all",
+        "copy",
+        "create_dir",
+        "create_dir_all",
+        "File",
+        "OpenOptions",
+        "set_permissions",
+    ] {
+        if !find_word(&code, &format!("tokio::fs::{w}")).is_empty() {
+            hits.push("tokio::fs");
+            break;
+        }
+    }
+    for h in hits {
+        out.push(format!(
+            "{path}: file write {h} outside its files (rule 11)"
+        ));
+    }
+}
+
+/// `code` without its `#[cfg(test)] mod … { … }` blocks: test code makes its own temp folders.
+fn without_test_modules(code: &str) -> String {
+    let mut code = code.to_string();
+    while let Some(at) = code.find("#[cfg(test)]") {
+        let after = code[at + "#[cfg(test)]".len()..].trim_start();
+        let is_mod = after.starts_with("mod ") || after.starts_with("pub mod ");
+        let Some(open) = code[at..].find('{').map(|i| at + i) else {
+            break;
+        };
+        let semicolon = code[at..].find(';').map(|i| at + i);
+        if !is_mod || semicolon.is_some_and(|s| s < open) {
+            // An attribute on something else, or `mod x;`: keep the code, drop the attribute.
+            code.replace_range(at..at + "#[cfg(test)]".len(), "");
+            continue;
+        }
+        let c: Vec<char> = code.chars().collect();
+        let open_c = code[..open].chars().count();
+        let Some(close_c) = closing(&c, open_c) else {
+            break;
+        };
+        let close = c[..=close_c].iter().map(|ch| ch.len_utf8()).sum::<usize>();
+        code.replace_range(at..close, "");
+    }
+    code
+}
+
+/// Rule 12: an owner's `replay` entry point is called only from `src/slices/restore/` (and from test code). No file
+/// is exempt: the owners commit a replayed entry through `Locked::commit_replayed`, which refuses at run time outside
+/// a restore's build.
+fn rule12(path: &str, code: &str, out: &mut Vec<String>) {
+    if path.starts_with("src/slices/restore/") {
+        return;
+    }
+    let code = without_test_modules(code);
+    // A restore's build: the only store on which replayed entries may be committed.
+    if code.contains("::open_for_restore(") || code.contains(".open_for_restore(") {
+        out.push(format!(
+            "{path}: open_for_restore( outside src/slices/restore/ (rule 12)"
+        ));
+    }
+    if code.contains(".replay(") {
+        out.push(format!(
+            "{path}: .replay( outside src/slices/restore/ (rule 12)"
+        ));
     }
 }

@@ -370,10 +370,11 @@ fn another_db_id_reloads_from_zero() {
     );
     live.refresh().unwrap();
     let before = published(&live).state.db_id.clone();
-    crate::slices::db::test_support::forget_db_id(&db);
+    let new_id = crate::slices::db::test_support::new_db_id(&db);
     live.refresh().unwrap();
     let after = published(&live);
     assert_ne!(after.state.db_id, before);
+    assert_eq!(after.state.db_id, new_id);
     // Read again from 0: everything is there under the new id.
     assert_eq!(
         after.state.session.as_ref().unwrap().last_set.id,

@@ -5,7 +5,7 @@ use std::sync::Arc;
 use workoutd::ids::{SEED_WRITER, is_id, seed_id};
 use workoutd::slices::db::StoreError;
 use workoutd::slices::db::seams::{meta_get, schema_version, with_connection};
-use workoutd::slices::db::{SCHEMA_VERSION, Store, downgrade};
+use workoutd::slices::db::{SCHEMA_VERSION, ServerLock, Store, downgrade};
 
 #[test]
 fn fresh_database_is_migrated_with_wal() {
@@ -74,13 +74,21 @@ fn a_version_1_database_gains_the_pictures_table() {
 }
 
 #[test]
-fn newer_database_is_refused() {
+fn a_newer_database_is_refused() {
+    // The same check makes a version-3 server refuse a version-4 database: a server that does not write the change
+    // log cannot write into a logged database unnoticed.
     let p = temp_dir().join("w.db");
     {
         let s = Store::open(&p).unwrap();
-        with_connection(&s, |c| c.execute_batch("PRAGMA user_version = 4")).unwrap();
+        with_connection(&s, |c| c.execute_batch("PRAGMA user_version = 5")).unwrap();
     }
-    assert!(matches!(Store::open(&p), Err(StoreError::Migration(_))));
+    match Store::open(&p) {
+        Err(StoreError::Migration(m)) => {
+            assert_eq!(m, "database is version 5, this server knows up to 4")
+        }
+        Err(e) => panic!("expected a migration error, got {e}"),
+        Ok(_) => panic!("expected a migration error, got a store"),
+    }
 }
 
 #[test]
@@ -109,6 +117,18 @@ fn version_2_file(p: &Path) {
     .unwrap();
 }
 
+/// A database at version 3 (MCP tokens, no change log), as the server before the change log left it.
+fn version_3_file(p: &Path) {
+    version_2_file(p);
+    rusqlite::Connection::open(p)
+        .unwrap()
+        .execute_batch(concat!(
+            include_str!("../migrations/0003_mcp_tokens.sql"),
+            ";PRAGMA user_version = 3"
+        ))
+        .unwrap();
+}
+
 fn file_version(p: &Path) -> i64 {
     rusqlite::Connection::open(p)
         .unwrap()
@@ -116,15 +136,16 @@ fn file_version(p: &Path) -> i64 {
         .unwrap()
 }
 
-/// Every table of `c` but `skip`, each with its rows as text, in rowid order.
+/// Every table of `c` but those in `skip` (comma separated), each with its rows as text, in rowid order.
 fn dump(c: &rusqlite::Connection, skip: &str) -> Vec<(String, Vec<Vec<String>>)> {
+    let skip: Vec<&str> = skip.split(',').collect();
     let tables: Vec<String> = c
         .prepare("SELECT name FROM sqlite_schema WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name")
         .unwrap()
         .query_map([], |r| r.get(0))
         .unwrap()
         .map(|t| t.unwrap())
-        .filter(|t: &String| t != skip)
+        .filter(|t: &String| !skip.contains(&t.as_str()))
         .collect();
     tables
         .into_iter()
@@ -158,14 +179,15 @@ fn has_table(c: &rusqlite::Connection, name: &str) -> bool {
 }
 
 #[test]
-fn a_version_2_database_opens_as_3() {
+fn a_version_2_database_opens_as_4() {
     let dir = temp_dir();
     let p = dir.join("w.db");
     version_2_file(&p);
     let s = Store::open(&p).unwrap();
-    assert_eq!(schema_version(&s).unwrap(), 3);
+    assert_eq!(schema_version(&s).unwrap(), 4);
     with_connection(&s, |c| {
         assert!(has_table(c, "mcp_tokens"));
+        assert!(has_table(c, "change_log_state"));
         let sets: i64 = c
             .query_row("SELECT count(*) FROM records", [], |r| r.get(0))
             .unwrap();
@@ -174,7 +196,23 @@ fn a_version_2_database_opens_as_3() {
 }
 
 #[test]
-fn downgrade_from_3_keeps_every_record() {
+fn a_version_3_database_opens_as_4_with_a_copy_before() {
+    let dir = temp_dir();
+    let p = dir.join("workout.db");
+    let backups = dir.join("backup");
+    version_3_file(&p);
+    let s = Store::open_for_server(&p, &backups, &dir.join("changes"), "2026-12-30").unwrap();
+    assert_eq!(schema_version(&s).unwrap(), 4);
+    let copy = backups.join("workout-pre-v4-2026-12-30.db");
+    assert_eq!(file_version(&copy), 3);
+    assert!(has_table(
+        &rusqlite::Connection::open(&copy).unwrap(),
+        "mcp_tokens"
+    ));
+}
+
+#[test]
+fn downgrade_from_4_to_2_keeps_every_record() {
     let p = temp_dir().join("w.db");
     {
         let s = Arc::new(Store::open(&p).unwrap());
@@ -197,20 +235,24 @@ fn downgrade_from_3_keeps_every_record() {
         })
         .unwrap();
     }
-    let before = dump(&rusqlite::Connection::open(&p).unwrap(), "mcp_tokens");
+    let before = dump(
+        &rusqlite::Connection::open(&p).unwrap(),
+        "mcp_tokens,change_log_state",
+    );
     assert!(
         before
             .iter()
             .any(|(t, rows)| t == "records" && rows.len() == 1)
     );
-    downgrade(&p, 2).unwrap();
+    downgrade(&p, 2, &lock_of(&p)).unwrap();
     let c = rusqlite::Connection::open(&p).unwrap();
     assert_eq!(file_version(&p), 2);
     assert!(!has_table(&c, "mcp_tokens"));
-    assert_eq!(dump(&c, "mcp_tokens"), before);
+    assert!(!has_table(&c, "change_log_state"));
+    assert_eq!(dump(&c, "mcp_tokens,change_log_state"), before);
     drop(c);
     // A plan 1 server opens it (it knows up to 2); this one upgrades it again.
-    assert_eq!(schema_version(&Store::open(&p).unwrap()).unwrap(), 3);
+    assert_eq!(schema_version(&Store::open(&p).unwrap()).unwrap(), 4);
 }
 
 #[test]
@@ -219,27 +261,36 @@ fn downgrade_refuses_other_versions() {
     let v2 = dir.join("v2.db");
     version_2_file(&v2);
     let before = dump(&rusqlite::Connection::open(&v2).unwrap(), "");
-    assert!(matches!(downgrade(&v2, 2), Err(StoreError::Migration(_))));
-    assert!(matches!(downgrade(&v2, 1), Err(StoreError::Migration(_))));
+    assert!(matches!(
+        downgrade(&v2, 2, &lock_of(&v2)),
+        Err(StoreError::Migration(_))
+    ));
+    assert!(matches!(
+        downgrade(&v2, 1, &lock_of(&v2)),
+        Err(StoreError::Migration(_))
+    ));
     assert_eq!(file_version(&v2), 2);
     assert_eq!(dump(&rusqlite::Connection::open(&v2).unwrap(), ""), before);
 
-    let v3 = dir.join("v3.db");
-    drop(Store::open(&v3).unwrap());
-    for to in [1, 3, 0, 4] {
+    let v4 = dir.join("v4.db");
+    drop(Store::open(&v4).unwrap());
+    for to in [1, 0, 4, 5] {
         assert!(
-            matches!(downgrade(&v3, to), Err(StoreError::Migration(_))),
+            matches!(
+                downgrade(&v4, to, &lock_of(&v4)),
+                Err(StoreError::Migration(_))
+            ),
             "to {to}"
         );
     }
-    assert_eq!(file_version(&v3), 3);
+    assert_eq!(file_version(&v4), 4);
     assert!(has_table(
-        &rusqlite::Connection::open(&v3).unwrap(),
-        "mcp_tokens"
+        &rusqlite::Connection::open(&v4).unwrap(),
+        "change_log_state"
     ));
     // No database there: nothing is made.
     let none = dir.join("none.db");
-    assert!(downgrade(&none, 2).is_err());
+    assert!(downgrade(&none, 2, &lock_of(&none)).is_err());
     assert!(!none.exists());
 }
 
@@ -250,9 +301,9 @@ fn a_migration_is_preceded_by_a_copy() {
     let backups = dir.join("backup");
     version_2_file(&p);
     let before = dump(&rusqlite::Connection::open(&p).unwrap(), "");
-    let s = Store::open_for_server(&p, &backups, "2026-12-29").unwrap();
-    assert_eq!(schema_version(&s).unwrap(), 3);
-    let copy = backups.join("workout-pre-v3-2026-12-29.db");
+    let s = Store::open_for_server(&p, &backups, &dir.join("changes"), "2026-12-29").unwrap();
+    assert_eq!(schema_version(&s).unwrap(), 4);
+    let copy = backups.join("workout-pre-v4-2026-12-29.db");
     assert!(copy.exists());
     assert_eq!(file_version(&copy), 2);
     // The same records; the copy has no db_id (as every backup), so a restore of it makes a new one.
@@ -277,14 +328,14 @@ fn a_migration_is_preceded_by_a_copy() {
         .unwrap()
         .map(|e| e.unwrap().file_name().into_string().unwrap())
         .collect();
-    assert_eq!(names, ["workout-pre-v3-2026-12-29.db"]);
+    assert_eq!(names, ["workout-pre-v4-2026-12-29.db"]);
     // The daily prune never removes it.
     assert_eq!(workoutd::slices::db::backup::prune(&backups, 0).unwrap(), 0);
     assert!(copy.exists());
     drop(s);
-    // Opened again at version 3: no new copy.
-    drop(Store::open_for_server(&p, &backups, "2026-12-30").unwrap());
-    assert!(!backups.join("workout-pre-v3-2026-12-30.db").exists());
+    // Opened again at version 4: no new copy.
+    drop(Store::open_for_server(&p, &backups, &dir.join("changes"), "2026-12-30").unwrap());
+    assert!(!backups.join("workout-pre-v4-2026-12-30.db").exists());
 
     // A new, empty database makes no copy.
     let fresh = temp_dir();
@@ -292,6 +343,7 @@ fn a_migration_is_preceded_by_a_copy() {
         Store::open_for_server(
             &fresh.join("workout.db"),
             &fresh.join("backup"),
+            &fresh.join("changes"),
             "2026-12-29",
         )
         .unwrap(),
@@ -299,7 +351,7 @@ fn a_migration_is_preceded_by_a_copy() {
     assert!(
         !fresh
             .join("backup")
-            .join("workout-pre-v3-2026-12-29.db")
+            .join("workout-pre-v4-2026-12-29.db")
             .exists()
     );
 }
@@ -310,19 +362,24 @@ fn a_second_upgrade_on_one_day_replaces_the_copy() {
     let p = dir.join("workout.db");
     let backups = dir.join("backup");
     version_2_file(&p);
-    drop(Store::open_for_server(&p, &backups, "2026-12-29").unwrap());
-    downgrade(&p, 2).unwrap();
+    drop(Store::open_for_server(&p, &backups, &dir.join("changes"), "2026-12-29").unwrap());
+    downgrade(&p, 2, &lock_of(&p)).unwrap();
     // A stale `.tmp` from a crash is no obstacle either.
-    std::fs::write(backups.join("workout-pre-v3-2026-12-29.db.tmp"), b"junk").unwrap();
-    let s = Store::open_for_server(&p, &backups, "2026-12-29").unwrap();
-    assert_eq!(schema_version(&s).unwrap(), 3);
+    std::fs::write(backups.join("workout-pre-v4-2026-12-29.db.tmp"), b"junk").unwrap();
+    let s = Store::open_for_server(&p, &backups, &dir.join("changes"), "2026-12-29").unwrap();
+    assert_eq!(schema_version(&s).unwrap(), 4);
     let names: Vec<String> = std::fs::read_dir(&backups)
         .unwrap()
         .map(|e| e.unwrap().file_name().into_string().unwrap())
         .collect();
-    assert_eq!(names, ["workout-pre-v3-2026-12-29.db"]);
+    assert_eq!(names, ["workout-pre-v4-2026-12-29.db"]);
     assert_eq!(
-        file_version(&backups.join("workout-pre-v3-2026-12-29.db")),
+        file_version(&backups.join("workout-pre-v4-2026-12-29.db")),
         2
     );
+}
+
+/// The server lock of the folder `db` is in (a fresh one each call: taken and let go at once after the call).
+fn lock_of(db: &Path) -> ServerLock {
+    ServerLock::take(db.parent().unwrap()).unwrap()
 }

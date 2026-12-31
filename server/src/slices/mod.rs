@@ -9,6 +9,7 @@ pub mod live_session;
 pub mod mcp_access;
 pub mod pictures;
 pub mod records;
+pub mod restore;
 pub mod sounds;
 pub mod stats;
 pub mod streams;

@@ -118,7 +118,7 @@ One meaning per term. Use these in docs, code and conversation; add a term here 
 | Request id | The id an assistant gives a call that creates something (a set, an exercise, a routine): sent again only on a retry of that same call within 15 minutes, so the record is made once; a new set needs a new one. | Record id |
 | Credential check | An owner's second look, inside its lock, that the web session, device or MCP token that authorised a request still exists and has not expired. | |
 | Record | One entry in the journal: an id (128 bits; the device's ids are its writer id's first 8 bytes and a counter, not random per record), a kind, its data, its change time (maybe flagged approximate), its writer id and its journal sequence number. The later change time wins. | |
-| Outbox | The journal's records the server hasn't confirmed yet (sequence number above the acknowledged one). Never deleted; only acknowledged months may be dropped when the journal fills. | |
+| Outbox | The journal's records the server hasn't confirmed yet (sequence number above the acknowledged one). Never deleted. | |
 | Sync | One exchange with the server: the device sends its outbox, the server stores it and confirms up to a sequence number. | |
 | Sync cycle | One run of sync on the device: the outbox pushed in batches, then the server's changes pulled page by page; one at a time, at link up, at once after the device writes its own records (one more right after a running one when the write came during it), every 30 s while records wait and every 15 min. | Sync |
 | Server | The Docker container on the home network that stores everything and serves the graphs page. | Home Assistant |
@@ -131,6 +131,13 @@ One meaning per term. Use these in docs, code and conversation; add a term here 
 | Batch | The records one `POST /api/v1/sync` carries, at most 100, stored all or nothing. | |
 | Server change number | `change_no`: the server's counter, bumped when a stored record really changes; what a pull asks "since". | Sequence number |
 | Database id | `db_id`: the random id of a server's database, made new whenever the server opens a restored backup copy; a device that meets another one sends its journal again and pulls from 0. | Writer id |
+| Change log | The server's append-only record of every change its slice owners commit (record versions, new pictures, accounts, passwords, devices, MCP tokens, the board's HA options), in `<data>/changes/<log id>/<day>.jsonl`, written before each commit; replayed after a restore. Logins and last-seen times are not in it. | Journal |
+| Change log entry | One line of the change log: its number `n` (never used twice), time, who, owner, kind and body. A `void` entry marks numbers that were never committed. | Record |
+| Generation | A change log's place in the order of logs (1, then one more for each new log), in its folder's `GENERATION` file; never the clock. A folder whose generation cannot be read is quarantined: a new log is numbered past it and names it, and the order of logs counts as unknown while it is there. | Change log id |
+| Replay | Applying the change log entries newer than a backup copy through the slice owners, after a restore. | |
+| Safety copy | The copy of the live database a restore makes before anything else, `backup/workout-before-restore-<time>.db`; never pruned, removed by hand. | Backup |
+| Server lock | `<data>/workoutd.lock`, held while the server runs; a restore or a downgrade refuses while it is held. | |
+| Covered | Said of a backup copy whose place is in the current change log with no gap after it: a restore of it can bring back everything written since. | |
 | Pull cursor | The server change number a device has pulled up to, `since` in `meta.json`. | Sequence number |
 | Pulled record | A record the server sent in a pull, stored in the journal with its writer's id and no sequence number (`AppendKind::pulled`); never pushed back. | |
 | Web write | A record version the web app sends with `POST /api/v1/records`; the server gives it its own writer id and a time later than the stored one. | Pulled record |
