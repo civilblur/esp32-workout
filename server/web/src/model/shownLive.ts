@@ -4,6 +4,7 @@
  * browser's own writes on top that the message does not cover yet; otherwise the page's own decision (`liveStateOf`).
  * The port of the board's `app::ShownLiveState`.
  */
+import type { PulledRecord } from '../api/types';
 import type { PendingWrite } from './localStore';
 import type { LoggedSet, RestChange, Session } from './records';
 import type { Snapshot } from './replica';
@@ -26,6 +27,8 @@ export interface ShownInput {
   confirmedChangeNo: number;
   /** The outbox's waiting writes. */
   pending: readonly PendingWrite[];
+  /** The version of a record the server sent last (`Replica.heldRecord`); none: every waiting write is uncovered. */
+  held?: (id: string) => PulledRecord | undefined;
   /** Server time. */
   nowMs: number;
 }
@@ -34,6 +37,15 @@ export interface ShownLive {
   session: LiveState['session'];
   /** The server's decision is shown (with own writes on top). */
   online: boolean;
+}
+
+/** The held version is the write's result (the server's "repeated write"), stored at or below `covered`. */
+function isStoredBy(write: PendingWrite, held: PulledRecord | undefined, covered: number): boolean {
+  if (held === undefined || held.change_no <= 0 || held.change_no > covered) return false;
+  if (held.kind !== write.kind || (write.hidden ?? held.hidden) !== held.hidden) return false;
+  return Object.entries(write.patch).every(
+    ([key, value]) => JSON.stringify(held.data[key] ?? null) === JSON.stringify(value ?? null),
+  );
 }
 
 const clamp = (value: number, low: number, high: number) => Math.min(Math.max(value, low), high);
@@ -46,7 +58,11 @@ export function shownLiveState(input: ShownInput): ShownLive {
   const covered = live.changeNo;
   // Own writes the message does not cover: waiting ones, and confirmed ones above its change number (up to the newest
   // confirmed one; what was pulled past that is another device's, and the server decides it).
-  const pendingIds = new Set(input.pending.map((write) => write.id));
+  // A waiting write the server already stored (sent by another tab, or its reply lost) is covered once the replica holds
+  // that version at a change number the message reaches: the change number its reply gives (re-review R1).
+  const pendingIds = new Set(
+    input.pending.filter((write) => !isStoredBy(write, input.held?.(write.id), covered)).map((write) => write.id),
+  );
   const confirmed = input.confirmedChangeNo;
   const isOwn = (record: { id: string; changeNo: number }) =>
     pendingIds.has(record.id) || (record.changeNo > covered && record.changeNo <= confirmed);

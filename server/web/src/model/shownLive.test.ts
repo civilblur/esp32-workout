@@ -333,3 +333,24 @@ test("with nothing own uncovered, the server's state is shown even when the page
   const ended = shownLiveState(input(records, live, { cursor: records.length, nowMs: live.session!.endsAtMs }));
   expect(ended).toEqual({ session: null, online: true });
 });
+
+test('a +1 MIN still waiting here that the server already stored (another tab sent it, or its reply was lost) counts once', () => {
+  const minute: FixtureRecord = {
+    id: hex('c', 3),
+    kind: 'rest_change',
+    changed_at_ms: T0 + 5_000,
+    data: { session_id: SESSION, set_id: hex('5e', 1), add_ms: 60_000 },
+  };
+  // The server holds the minute; the replica has pulled it; this tab's outbox still lists it.
+  const records = pulled([session(), set(hex('5e', 1), BENCH, T0), minute]);
+  const live = liveOf(records, records.length);
+  expect(live.session?.rest?.endsAtMs).toBe(T0 + 150_000);
+  const pending = [write(hex('c', 3), 'rest_change', minute.data)];
+  const held = (id: string) => records.find((r) => r.id === id);
+  expect(shownLiveState(input(records, live, { pending, held })).session?.rest?.endsAtMs).toBe(T0 + 150_000);
+  // A live message from before the stored version covers nothing: the waiting minute adds on top.
+  const older = { ...liveOf(records.slice(0, -1), records.length - 1) };
+  expect(shownLiveState(input(records, older, { pending, held })).session?.rest?.endsAtMs).toBe(T0 + 150_000);
+  // Without the held version (not pulled yet), the waiting minute is still laid on top.
+  expect(shownLiveState(input(records, live, { pending })).session?.rest?.endsAtMs).toBe(T0 + 210_000);
+});

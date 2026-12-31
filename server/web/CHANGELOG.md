@@ -37,7 +37,9 @@
 - The shown live state is the server's `live` state whenever no own write is uncovered, whatever the replica has
   pulled (SL7); a `live` message that lands while an outbox batch is in flight waits for its reply, so a `+1 MIN`
   never counts twice. It is worked out once per input change or second, not at every render (the sets are ordered once
-  per snapshot). A `rest_change` without `session_id` counts; one without a whole `add_ms` is none.
+  per snapshot). A `rest_change` without `session_id` counts; one without a whole `add_ms` is none. A waiting write
+  the server already stored (another tab sent it, or its reply was lost) is covered once the replica holds that version
+  at or below the `live` message's `change_no` (`ShownInput.held`), so it is not laid on top twice.
 - The session page follows a later set logged on another device or tab: the selection moves to the shown live state's
   next exercise; not on the first load, a reload, an UNDO, its own sets or while a layer holds the row.
 - `+1 MIN` writes one `rest_change` record (`{session_id, set_id, add_ms: 60000}`), never the session, so taps on two

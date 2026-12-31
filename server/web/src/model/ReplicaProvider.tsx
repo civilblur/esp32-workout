@@ -300,7 +300,18 @@ export function useShownLiveState(): ShownLive {
   // render: typing in the form must not run the whole decision.
   const second = Math.floor(serverNow() / 1000);
   return useMemo(
-    () => shownLiveState({ snapshot, live, open, dbId, cursor, confirmedChangeNo, pending, nowMs: serverNow() }),
+    () =>
+      shownLiveState({
+        snapshot,
+        live,
+        open,
+        dbId,
+        cursor,
+        confirmedChangeNo,
+        pending,
+        held: (id) => replica.heldRecord(id),
+        nowMs: serverNow(),
+      }),
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `second` is the clock's part of the key
     [snapshot, live, open, dbId, cursor, confirmedChangeNo, pending, second],
   );
