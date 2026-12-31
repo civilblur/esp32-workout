@@ -20,7 +20,7 @@ export interface ShownInput {
   open: boolean;
   /** The replica's database. */
   dbId: string | null;
-  /** The `change_no` the replica pulled up to. */
+  /** The `change_no` the replica pulled up to (information: SL7 shows the server's state whatever it is). */
   cursor: number;
   /** The newest `change_no` a write of any tab was confirmed at (`Outbox.confirmedSeen`). */
   confirmedChangeNo: number;
@@ -44,15 +44,16 @@ export function shownLiveState(input: ShownInput): ShownLive {
     return { session: liveStateOf(snapshot, nowMs), online: false };
   }
   const covered = live.changeNo;
-  // Pulled up to what the message covers: the page holds every record it was decided from, and its own on top.
-  if (input.cursor >= covered) return { session: liveStateOf(snapshot, nowMs), online: true };
-  // Own writes the message does not cover: waiting ones, and confirmed ones above its change number.
+  // Own writes the message does not cover: waiting ones, and confirmed ones above its change number (up to the newest
+  // confirmed one; what was pulled past that is another device's, and the server decides it).
   const pendingIds = new Set(input.pending.map((write) => write.id));
-  const isOwn = (record: { id: string; changeNo: number }) => pendingIds.has(record.id) || record.changeNo > covered;
+  const confirmed = input.confirmedChangeNo;
+  const isOwn = (record: { id: string; changeNo: number }) =>
+    pendingIds.has(record.id) || (record.changeNo > covered && record.changeNo <= confirmed);
   const ownSets = snapshot.sets.filter(isOwn);
   const ownChanges = snapshot.restChanges.filter(isOwn);
   const ownSessions = snapshot.sessions.filter(isOwn);
-  const confirmedAbove = input.confirmedChangeNo > covered;
+  const confirmedAbove = confirmed > covered;
   if (ownSets.length + ownChanges.length + ownSessions.length === 0 && !confirmedAbove) {
     return {
       session: live.session !== null && nowMs >= live.session.endsAtMs ? null : live.session,

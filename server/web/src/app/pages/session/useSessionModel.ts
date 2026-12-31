@@ -197,14 +197,16 @@ export function useSessionModel(route: SessionRoute): SessionModel {
     // L1: the shown session when it is this routine's (the canonical one, which the page may not have pulled), else
     // this routine's own running session, else a new one.
     const own = runningSession(snapshot, serverNow());
+    const joinSessionId = sessionToJoin(shown, own && own.routineId === routineId ? own.sessionId : null, routineId);
     const request = {
       routineId,
       variantIndex,
       exerciseId: row.exercise.id,
       weightG: form.weightG,
       reps: form.reps,
-      joinSessionId: sessionToJoin(shown, own && own.routineId === routineId ? own.sessionId : null, routineId),
-      twins: shown?.twins ?? [],
+      joinSessionId,
+      // Only the shown session's twins count with it; a routine's own running session has none here.
+      twins: shown && joinSessionId === shown.id ? shown.twins : [],
     };
     const planned = planLogSet(snapshot, request, serverNow());
     // This set ends the row again after an UNDO: on to the next exercise with sets left, as after any last set. Let go

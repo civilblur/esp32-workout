@@ -322,3 +322,14 @@ test("the server's rest counts rest changes this page has not pulled, and an own
     totalMs: 210_000,
   });
 });
+
+test("with nothing own uncovered, the server's state is shown even when the page has pulled further (SL7)", () => {
+  // The page holds a set the server's last message has not decided from yet: the server's answer stays until its next.
+  const records = pulled([session(), set(hex('5e', 1), BENCH, T0), set(hex('5e', 2), BENCH, T0 + 60_000)]);
+  const live = liveOf(records.slice(0, -1), records.length - 1);
+  const shown = shownLiveState(input(records, live, { cursor: records.length }));
+  expect(shown).toEqual({ session: live.session, online: true });
+  // L7 still applies to it.
+  const ended = shownLiveState(input(records, live, { cursor: records.length, nowMs: live.session!.endsAtMs }));
+  expect(ended).toEqual({ session: null, online: true });
+});

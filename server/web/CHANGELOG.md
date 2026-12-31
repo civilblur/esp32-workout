@@ -34,6 +34,10 @@
   counts, UNDO and the prefill take a session with its twins (`SessionGroup`). `LocalStore.removePending` takes the
   reply's `Confirmed` change number and `confirmed()` reads it; `Outbox.confirmedChangeNo()` / `confirmedSeen()`;
   `Replica.getDbId()`.
+- The shown live state is the server's `live` state whenever no own write is uncovered, whatever the replica has
+  pulled (SL7); a `live` message that lands while an outbox batch is in flight waits for its reply, so a `+1 MIN`
+  never counts twice. It is worked out once per input change or second, not at every render (the sets are ordered once
+  per snapshot). A `rest_change` without `session_id` counts; one without a whole `add_ms` is none.
 - The session page follows a later set logged on another device or tab: the selection moves to the shown live state's
   next exercise; not on the first load, a reload, an UNDO, its own sets or while a layer holds the row.
 - `+1 MIN` writes one `rest_change` record (`{session_id, set_id, add_ms: 60000}`), never the session, so taps on two

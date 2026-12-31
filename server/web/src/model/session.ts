@@ -42,9 +42,17 @@ function isLoggedBefore(a: LoggedSet, b: LoggedSet): number {
   return a.loggedAtMs - b.loggedAtMs || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
 }
 
-/** The sets in the order they were logged (L2), hidden ones included. */
-function setsOf(s: Snapshot): LoggedSet[] {
-  return [...s.sets].sort(isLoggedBefore);
+// A snapshot never changes: its sets are ordered once.
+const ordered = new WeakMap<Snapshot, readonly LoggedSet[]>();
+
+/** The sets in the order they were logged (L2), hidden ones included. Not to be changed. */
+function setsOf(s: Snapshot): readonly LoggedSet[] {
+  let found = ordered.get(s);
+  if (found === undefined) {
+    found = [...s.sets].sort(isLoggedBefore);
+    ordered.set(s, found);
+  }
+  return found;
 }
 
 /** A deleted exercise is offered no more; the sets it has still count. */

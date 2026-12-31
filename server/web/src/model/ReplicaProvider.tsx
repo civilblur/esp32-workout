@@ -4,6 +4,7 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useMemo,
   useRef,
   useState,
   useSyncExternalStore,
@@ -101,6 +102,27 @@ export function ReplicaProvider({ replica, children }: { replica: Replica; child
   const [live, setLive] = useState(false);
   /** The last `live` message (GLOSSARY "Live session state"). */
   const [liveState, setLiveState] = useState<LiveState | null>(null);
+  /**
+   * A `live` message that came while an outbox batch was in flight, the latest only. It may already hold a write that
+   * the outbox still shows as waiting, which would then count twice: it is shown once that batch's reply is taken.
+   */
+  const heldLive = useRef<LiveState | null>(null);
+  const takeLiveState = useCallback(
+    (state: LiveState) => {
+      if (outbox.state().sending) heldLive.current = state;
+      else setLiveState(state);
+    },
+    [outbox],
+  );
+  useEffect(
+    () =>
+      outbox.subscribe(() => {
+        if (outbox.state().sending || heldLive.current === null) return;
+        setLiveState(heldLive.current);
+        heldLive.current = null;
+      }),
+    [outbox],
+  );
   /** A pull has failed and none has succeeded since: what a message named may be missing. */
   const [behind, setBehind] = useState(false);
   const offline = useSyncExternalStore(
@@ -150,7 +172,7 @@ export function ReplicaProvider({ replica, children }: { replica: Replica; child
       // a moment instead of at the next refresh (F18). Not while it is known gone (the probe asks), nor hidden.
       if (ended && replica.loaded() && !replica.offline() && document.visibilityState === 'visible') probe();
     };
-    const close = followChanges(replica, pull, onLive, (message) => haFeed.take(message), setLiveState);
+    const close = followChanges(replica, pull, onLive, (message) => haFeed.take(message), takeLiveState);
     stream.current = close;
     return () => {
       window.clearTimeout(grace);
@@ -158,9 +180,10 @@ export function ReplicaProvider({ replica, children }: { replica: Replica; child
       close();
       setLive(false);
       setLiveState(null);
+      heldLive.current = null;
       haFeed.reset();
     };
-  }, [replica, pull, probe, haFeed]);
+  }, [replica, pull, probe, haFeed, takeLiveState]);
 
   useEffect(() => {
     // A failed one is left to the next; a lost session is the API client's to report.
@@ -271,16 +294,16 @@ export function useShownLiveState(): ShownLive {
   const confirmedChangeNo = useSyncExternalStore(subscribeOutbox, () => outbox.confirmedSeen());
   const subscribeReplica = useCallback((listener: () => void) => replica.subscribe(listener), [replica]);
   const cursor = useSyncExternalStore(subscribeReplica, () => replica.getCursor());
-  return shownLiveState({
-    snapshot,
-    live,
-    open,
-    dbId: replica.getDbId(),
-    cursor,
-    confirmedChangeNo,
-    pending: outbox.pending(),
-    nowMs: serverNow(),
-  });
+  const pending = outbox.pending();
+  const dbId = replica.getDbId();
+  // Worked out again when an input moves or the second turns (L7 and the 60 s guard read the time), not at every
+  // render: typing in the form must not run the whole decision.
+  const second = Math.floor(serverNow() / 1000);
+  return useMemo(
+    () => shownLiveState({ snapshot, live, open, dbId, cursor, confirmedChangeNo, pending, nowMs: serverNow() }),
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `second` is the clock's part of the key
+    [snapshot, live, open, dbId, cursor, confirmedChangeNo, pending, second],
+  );
 }
 
 export function useOutboxState(): OutboxState {
