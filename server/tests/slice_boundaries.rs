@@ -896,3 +896,34 @@ fn rules_are_kernel_code_every_slice_may_use() {
         "names crate::slices",
     );
 }
+
+#[test]
+fn rule13_lets_live_session_only_read_records() {
+    passes(
+        "src/slices/live_session/mod.rs",
+        "fn f(&self) { let rx = self.records.subscribe_changes(); let p = self.records.changes(0, 500, None); }",
+    );
+    for call in [
+        "self.records.push(&req)",
+        "self.records.edit(who, plan)",
+        "records.write_web(who, w)",
+    ] {
+        fails(
+            "src/slices/live_session/mod.rs",
+            &format!("fn f(&self) {{ {call}; }}"),
+            "rule 13",
+            "records.",
+        );
+    }
+    fails(
+        "src/slices/live_session/index.rs",
+        "fn f(db: &Store) { let l = db.lock(); }",
+        "rule 13",
+        "db.lock(",
+    );
+    // Another slice is not bound by it.
+    passes(
+        "src/slices/stats/mod.rs",
+        "fn f(&self) { self.records.max_change_no(); }",
+    );
+}

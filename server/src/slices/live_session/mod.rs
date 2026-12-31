@@ -71,7 +71,12 @@ impl LiveSession {
         let mut changes = self.records.subscribe_changes();
         loop {
             changes.mark_unchanged();
-            let wake = match self.refresh() {
+            // Blocking SQLite reads: off the async workers.
+            let me = self.clone();
+            let read = tokio::task::spawn_blocking(move || me.refresh())
+                .await
+                .unwrap_or_else(|e| std::panic::resume_unwind(e.into_panic()));
+            let wake = match read {
                 Ok(wake) => wake,
                 Err(e) => {
                     eprintln!("live session: read failed: {e:?}");

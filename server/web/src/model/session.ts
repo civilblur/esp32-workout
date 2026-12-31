@@ -309,11 +309,15 @@ export function liveStateOf(s: Snapshot, nowMs: number): LiveState['session'] {
   // L1: the twins. Going back from the last set, a session's first set is its newest: its span's end.
   const runStart = running.startedAtMs ?? 0;
   const runEnd = last.loggedAtMs + gapMs;
+  // The scan stops a gap before the running session's first set too (a start far in the past must not walk the whole
+  // history); every side stops at the same place.
+  const runFirst = sets.find((set) => set.sessionId === running.id)?.loggedAtMs ?? last.loggedAtMs;
+  const floor = Math.max(runStart, runFirst - gapMs);
   const group: Session[] = [running];
   const seen = new Set([running.id]);
   for (let i = sets.length - 1; i >= 0; i--) {
     const set = sets[i]!;
-    if (set.loggedAtMs + gapMs < runStart) break;
+    if (set.loggedAtMs + gapMs < floor) break;
     if (seen.has(set.sessionId)) continue;
     seen.add(set.sessionId);
     const other = sessionOf(set.sessionId);

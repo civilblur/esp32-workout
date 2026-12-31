@@ -117,7 +117,9 @@ const DEFAULT_REST_S: i64 = 90;
 
 /// A rest in seconds, cut to what the records rules accept (0–600); absent: 90.
 fn rest_s(v: &Value) -> i64 {
-    int(v, "rest_s").unwrap_or(DEFAULT_REST_S).clamp(0, MAX_REST_S)
+    int(v, "rest_s")
+        .unwrap_or(DEFAULT_REST_S)
+        .clamp(0, MAX_REST_S)
 }
 
 fn text(v: &Value, key: &str) -> Option<String> {
@@ -369,10 +371,17 @@ impl LiveIndex {
             Some((s.started_at_ms, last.0.saturating_add(gap)))
         };
         let (run_start, run_end) = span_of(running_id)?;
+        // The scan stops a gap before the running session's first set too: a start far in the past (an approximate
+        // clock, a hand write) must not walk the whole history. Every side stops at the same place.
+        let run_first = self.by_session[running_id]
+            .range(..=(latest, LAST_ID.to_string()))
+            .find(|(_, id)| self.is_counted(id))
+            .map_or(*last_at, |(at, _)| *at);
+        let floor = run_start.max(run_first.saturating_sub(gap));
         let mut group: Vec<&String> = vec![running_id];
         let mut seen: HashSet<&String> = HashSet::from([running_id]);
         for (at, id) in candidates() {
-            if at.saturating_add(gap) < run_start {
+            if at.saturating_add(gap) < floor {
                 break;
             }
             let Some(f) = self.set(id) else { continue };

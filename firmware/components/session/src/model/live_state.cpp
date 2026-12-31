@@ -94,11 +94,20 @@ LiveState decide_live_state(const DecideInput& input, int64_t now_ms) {
   // set, a session's first counted set is its newest: its span's end.
   const int64_t run_start = running->started_at_ms;
   const int64_t run_end = add_saturating(last.logged_at_ms, gap_ms);
+  // The scan stops a gap before the running session's first set too (a start far in the past must not walk the whole
+  // history); every side stops at the same place.
+  int64_t run_first = last.logged_at_ms;
+  for (size_t i = 0; i <= last_index; ++i) {
+    if (sets[i].session_id != running->id || sets[i].logged_at_ms > latest || !counted.is_counted(sets[i])) continue;
+    run_first = sets[i].logged_at_ms;
+    break;
+  }
+  const int64_t floor = std::max(run_start, run_first - gap_ms);
   std::vector<const Session*> group{running};
   std::vector<journal::RecordId> seen{running->id};
   for (size_t i = last_index + 1; i-- > 0;) {
     const LoggedSet& set = sets[i];
-    if (add_saturating(set.logged_at_ms, gap_ms) < run_start) break;
+    if (add_saturating(set.logged_at_ms, gap_ms) < floor) break;
     if (!counted.is_counted(set) || std::ranges::find(seen, set.session_id) != seen.end()) continue;
     seen.push_back(set.session_id);
     const Session* other = find_by_id(input.sessions, set.session_id);

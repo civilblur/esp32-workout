@@ -502,6 +502,24 @@ fn decide_timing_on_three_years() {
     times.sort();
     let median = times[times.len() / 2];
     assert!(median.as_millis() <= 5, "median {median:?}");
+    // The running session claims a start at 0 (an approximate clock, a hand write): the scan still stops a gap
+    // before its first set, not at the start of the history.
+    index.apply(&[pulled(
+        &session_rec(1000, json!(hex("a", 1)), 0, Value::Null),
+        1_000_001,
+    )]);
+    let mut times = Vec::new();
+    for _ in 0..20 {
+        let t = Instant::now();
+        assert!(index.decide(now + 100).is_some());
+        times.push(t.elapsed());
+    }
+    times.sort();
+    let median = times[times.len() / 2];
+    assert!(
+        median.as_millis() <= 5,
+        "median with a start at 0 {median:?}"
+    );
 }
 
 // Hostile or broken data: a board push is never content-checked.
