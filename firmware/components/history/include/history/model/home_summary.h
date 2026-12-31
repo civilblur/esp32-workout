@@ -39,7 +39,8 @@ struct HomeSummary {
 // The running session from the shown session (what every device shows, its pull not needed): its id, routine,
 // variant and end are the shown one's; set_count counts the board's sets of it and its twins (the session screen's
 // group), and the shown last set when the board has not pulled it.
-RunningSummary make_running_summary(const session::LiveState::Session& shown, const TrainingState& state, int64_t now_ms);
+RunningSummary make_running_summary(const session::LiveState::Session& shown, const TrainingState& state,
+                                    int64_t now_ms);
 
 // `shown`: the shown live state (HOME follows it: none there, no running session); nullptr: the board's own records
 // (the boot screen, before the app runs).

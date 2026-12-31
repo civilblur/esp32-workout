@@ -438,13 +438,13 @@ TEST_CASE("shown live state: unpairing, the pending cap and another database's c
   CHECK_FALSE(rig.shown.is_online());
 
   std::vector<journal::Record> many;
-  for (unsigned n = 0; n < app::ShownLiveState::kMaxPending + 10; ++n) many.push_back(rig.other_set(100 + n, s1, kBench, kT0));
+  for (unsigned n = 0; n < app::ShownLiveState::kMaxPending + 10; ++n) {
+    many.push_back(rig.other_set(100 + n, s1, kBench, kT0));
+  }
   rig.shown.on_own_records(many);
   CHECK(rig.shown.get_pending_count() == app::ShownLiveState::kMaxPending);
 
   // Acked at 9, then the database changes (0): nothing it confirmed counts, so a live message at 9 covers none.
-  rig.shown.on_channel(true);
-  rig.acked_seq = ~uint64_t{0};
   Rig fresh;
   const auto s2 = fresh.pull_session(1, kRoutineA, kT0);
   fresh.pull(fresh.other_set(1, s2, kBench, kT0));

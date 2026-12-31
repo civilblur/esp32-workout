@@ -367,8 +367,9 @@ void start_sim_app(const AppStart& start) {
                   .record_count = run.record_count,
                   .ha_stats = start.is_safe_start ? nullptr : run.ha_stats.get(),
                   .reminder_store = start.is_safe_start || !start.has_reminder_takeover ? nullptr : reminder_store,
+                  // Starts Home Assistant at the first link up.
                   .rest_alarm = start.is_safe_start ? nullptr : run.rest_alarm.get(),
-                  .changes = start.is_safe_start ? nullptr : run.changes.get()});  // starts Home Assistant at the first link up
+                  .changes = start.is_safe_start ? nullptr : run.changes.get()});
   advance_sim_app(start.settle_ms.value_or(kSettleMs));
 }
 
