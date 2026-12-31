@@ -71,14 +71,19 @@ void ShownLiveState::on_live(session::LiveState server) {
     held_ = std::move(server);
     return;
   }
+  take(std::move(server));
+}
+
+void ShownLiveState::take(session::LiveState server) {
   held_.reset();
   live_ = std::move(server);
   drop_covered();
   tell();
 }
 
+// The batch in flight when it came is answered (and tagged): it holds none of a later batch's records.
 void ShownLiveState::on_push_ended() {
-  if (held_) on_live(*std::exchange(held_, std::nullopt));
+  if (held_) take(*std::exchange(held_, std::nullopt));
 }
 
 void ShownLiveState::on_channel(bool is_open) {

@@ -3,6 +3,7 @@
 //   session.rest        one set logged: the rest counts down, +1 MIN makes it longer and HOME and back keeps that
 //   session.rest_synced the web app's +1 MIN pulled in (a rest change): the countdown grows by a minute on the next
 //                       tick; +1 MIN on top of it adds one more; the web's minute taken back takes only its own
+//   session.live_before_pull  the server's live message before its pull: the readout shows the server's rest
 //   session.follow      another device's set pulled in: the selection moves to what comes next, without a tap
 //   session.rest_over   past the rest: the time over it, no +1 MIN
 //   session.menu        the split button's menu (over +1 MIN whole) and UNDO
@@ -47,6 +48,8 @@
 #include <vector>
 
 #include "app/find_label.h"
+#include "demo/demo_sync_server.h"
+#include "demo/demo_ws_client.h"
 #include "exercises/model/exercise_record.h"
 #include "exercises/model/seed_exercises.h"
 #include "history/service/training_store.h"
@@ -278,6 +281,48 @@ void open_rest_synced() {
   pull_rest_change(last.changed_at_ms + 2, true);  // the web's minute taken back; the board's stays
   grown = read_rest_left() - before;
   expect(grown >= -62 && grown <= -60, "a taken-back change moved the readout by " + std::to_string(grown) + " s");
+}
+
+// The server's `live` message for the iPad's set (and its +1 MIN) lands before the board pulls it: the readout shows
+// the server's rest at once (review I1, I2).
+void open_live_before_pull() {
+  AppStart start;
+  start.sync.is_paired = true;
+  open_session(start);
+  tap("Log set 1");
+  advance_sim_app(2'000);  // pushed: the sync marks name the server's database
+  settle();
+  demo::DemoWsClient& socket = *get_sim_changes_socket();
+  expect(socket.is_started, "the changes channel did not connect");
+  if (has_sim_failure()) return;
+  socket.open();
+  // How long ago the own set was logged, read off its own rest (the first sync's pushes take simulated time).
+  const int32_t own_left = read_rest_left();
+  const session::LoggedSet own = get_sim_training()->get_state().sets.back();
+  const session::Session* running = get_sim_training()->get_state().find_session(own.session_id);
+  const demo::DemoSyncServer& server = *get_sim_sync_server();
+  const int64_t ipad_at = own.logged_at_ms + 5'000;
+  const int64_t ends = ipad_at + 90'000 + 60'000;  // the iPad's set, its rest and a +1 MIN
+  const std::string ipad_set = "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e";
+  socket.deliver(R"({"type":"live","db_id":")" + server.get_db_id() + R"(","change_no":)" +
+                 std::to_string(server.get_last_change_no() + 2) + R"(,"server_time_ms":)" + std::to_string(ipad_at) +
+                 R"(,"session":{"id":")" + own.session_id.to_hex() + R"(","twins":[],"routine_id":")" +
+                 running->routine_id->to_hex() + R"(","variant":1,"started_at_ms":)" +
+                 std::to_string(running->started_at_ms) + R"(,"ends_at_ms":)" + std::to_string(ipad_at + 7'200'000) +
+                 R"(,"last_set":{"id":")" + ipad_set + R"(","exercise_id":")" + own.exercise_id.to_hex() +
+                 R"(","logged_at_ms":)" + std::to_string(ipad_at) + R"(},"rest":{"set_id":")" + ipad_set +
+                 R"(","ends_at_ms":)" + std::to_string(ends) + R"(,"total_ms":150000},"next":{"exercise_id":")" +
+                 own.exercise_id.to_hex() + R"(","set_no":3}}})");
+  advance_sim_app(1'000);  // a push in flight holds it until its reply (ShownLiveState::on_push_ended)
+  settle();
+  const int32_t elapsed_s = 90 - own_left + 1;
+  // Never more left than the whole rest (150 s).
+  const int32_t expected =
+      std::min<int32_t>(static_cast<int32_t>((ends - own.logged_at_ms) / 1000) - elapsed_s, 150);
+  const int32_t left = read_rest_left();
+  expect(std::abs(left - expected) <= 2, "the readout shows " + std::to_string(left) + " s, the server's rest " +
+                                              std::to_string(expected) + " s");
+  check_state("session live before pull");
 }
 
 // Another device's set pulled into the running session moves the selection to what comes next, without a tap.
@@ -1161,6 +1206,7 @@ void add_sim_scenarios_session(std::vector<SimScenario>& scenarios) {
   add_sim_scenario(scenarios, "session.rest", open_rest);
   add_sim_scenario(scenarios, "session.rest_synced", open_rest_synced);
   add_sim_scenario(scenarios, "session.follow", open_follow);
+  add_sim_scenario(scenarios, "session.live_before_pull", open_live_before_pull);
   add_sim_scenario(scenarios, "session.rest_over", open_rest_over);
   add_sim_scenario(scenarios, "session.menu", open_menu_and_undo);
   add_sim_scenario(scenarios, "session.double_tap", open_double_tap);

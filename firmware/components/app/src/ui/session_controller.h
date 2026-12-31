@@ -77,19 +77,25 @@ class SessionController {
     journal::RecordTime time;
     const routines::Routine* routine = nullptr;  // nullptr: none or unknown
     std::optional<journal::RecordId> session_id;  // the running session of this routine
-    int64_t session_ends_at_ms = 0;
+    int64_t session_ends_at_ms = 0;  // the shown session's end
     std::vector<Item> items;
-    const session::LoggedSet* last = nullptr;  // the session's
+    const session::LoggedSet* last = nullptr;  // the session's last set on the board: UNDO and the prefill only
+    session::LiveState live;                   // the shown live state, worked out once per read
+    // The shown session's rest (the server's while online, the board's decision offline): what the readout shows.
+    struct Rest {
+      journal::RecordId set_id;
+      int64_t ends_at_ms = 0;
+      int64_t total_ms = 0;
+    };
+    std::optional<Rest> rest;
   };
 
   Now read() const;
   int32_t find_selected(const Now& now) const;
   Values get_values(const Now& now, const Item& item) const;
   const session::LoggedSet* find_last_of(const Now& now, const journal::RecordId& exercise_id) const;
-  int32_t get_rest_s(const Now& now) const;
-  int64_t get_rest_end_ms(const Now& now) const;
-  // The shown live state (Hooks::get_live), else the board's own decision.
-  session::LiveState get_live(const Now& now) const;
+  // The shown live state (Hooks::get_live), else the board's own decision, at `now_ms`.
+  session::LiveState get_live(int64_t now_ms) const;
   // The rest +1 MIN acts on: the shown session's rest's set (its last set without a rest); else this screen's last set.
   std::optional<RestTarget> find_minute_target(const Now& now) const;
   session::ui::SessionView make_view(const Now& now);

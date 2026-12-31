@@ -54,6 +54,7 @@ class ShownLiveState {
     journal::Record record;
     int64_t reply_change_no = 0;  // 0: not acked yet
   };
+  void take(session::LiveState server);
   void drop_covered();
   void tell();
   session::LiveState predict(const history::TrainingState& state, int64_t now_ms) const;

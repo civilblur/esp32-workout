@@ -88,7 +88,9 @@ class SyncService {
   // number, that number and whether the outbox is now empty; 0 and false when the server's database changed. A `live`
   // message stamped at or above it holds every write of this device's the server has.
   std::function<void(int64_t change_no, bool is_outbox_empty)> on_confirmed;
-  std::function<void()> on_push_ended;  // a push's reply handled (after on_confirmed), or the cycle ended under it
+  // A push batch's reply handled (after on_confirmed; the next batch may be in flight already), or the cycle ended
+  // under it.
+  std::function<void()> on_push_ended;
   int64_t get_confirmed_change_no() const { return confirmed_change_no_; }
   const journal::SyncMarks& get_marks() const { return marks_; }  // this run's: the ack and the database id
 

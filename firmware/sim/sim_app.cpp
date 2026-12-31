@@ -15,6 +15,8 @@
 #include "demo/demo_home_assistant.h"
 #include "demo/demo_media_source.h"
 #include "demo/demo_sync_server.h"
+#include "demo/demo_ws_client.h"
+#include "sync/service/changes_channel.h"
 #include "demo/demo_system_time.h"
 #include "demo/demo_training.h"
 #include "demo/demo_wifi_radio.h"
@@ -101,6 +103,8 @@ struct AppRun {
   std::unique_ptr<network::NetworkService> network_service;
   std::unique_ptr<local_time::ClockService> clock_service;
   std::unique_ptr<server_sync::SyncService> sync;
+  demo::DemoWsClient changes_ws;  // the changes channel's socket: a scenario plays the server
+  std::unique_ptr<server_sync::ChangesChannel> changes;  // after sync: freed first
   std::unique_ptr<home_assistant::HaService> ha;
   std::unique_ptr<reminder::HaStatsSender> ha_stats;  // after ha: freed first (its answers come through ha)
   std::unique_ptr<home_assistant::RestAlarmSender> rest_alarm;  // after ha too
@@ -259,6 +263,8 @@ void start_sim_app(const AppStart& start) {
                                                                                .record_time = record_time,
                                                                                .device_name = "SIBYL-SIM",
                                                                                .log = log_line});
+  run.changes = std::make_unique<server_sync::ChangesChannel>(
+      run.changes_ws, *run.sync, loop, [sync = run.sync.get()] { return sync->get_channel_target(); });
   shared::KvStore& ha_store = is_read_only ? static_cast<shared::KvStore&>(run.ha_read_only) : run.ha_values;
   run.ha = std::make_unique<home_assistant::HaService>(ha.get_http(), ha.get_ws(), ha.get_discovery(), ha_store,
                                                        *run.time, loop);
@@ -361,7 +367,8 @@ void start_sim_app(const AppStart& start) {
                   .record_count = run.record_count,
                   .ha_stats = start.is_safe_start ? nullptr : run.ha_stats.get(),
                   .reminder_store = start.is_safe_start || !start.has_reminder_takeover ? nullptr : reminder_store,
-                  .rest_alarm = start.is_safe_start ? nullptr : run.rest_alarm.get()});  // starts Home Assistant at the first link up
+                  .rest_alarm = start.is_safe_start ? nullptr : run.rest_alarm.get(),
+                  .changes = start.is_safe_start ? nullptr : run.changes.get()});  // starts Home Assistant at the first link up
   advance_sim_app(start.settle_ms.value_or(kSettleMs));
 }
 
@@ -385,6 +392,8 @@ history::TrainingStore* get_sim_training() { return app_run ? app_run->training.
 media::MediaSource* get_sim_media() { return app_run ? app_run->media.get() : nullptr; }
 
 demo::DemoSyncServer* get_sim_sync_server() { return app_run ? &app_run->disks->server : nullptr; }
+demo::DemoWsClient* get_sim_changes_socket() { return app_run ? &app_run->changes_ws : nullptr; }
+int64_t get_sim_unix_ms() { return app_run ? app_run->time->get_unix_ms() : 0; }
 
 demo::DemoHomeAssistant* get_sim_home_assistant() { return app_run ? &app_run->disks->ha : nullptr; }
 

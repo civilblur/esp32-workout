@@ -352,8 +352,8 @@ void SyncService::post_batch(size_t count) {
        in_cycle([this, count](const shared::Result<shared::HttpResponse>& reply) {
          is_pushing_ = false;
          on_push_reply(reply, count);
-         // Not when the reply sent the batch again: that push is in flight now.
-         if (!is_pushing_ && on_push_ended) on_push_ended();
+         // Also when the next batch went out meanwhile: a live message that came before it cannot hold its records.
+         if (on_push_ended) on_push_ended();
        }));
 }
 
