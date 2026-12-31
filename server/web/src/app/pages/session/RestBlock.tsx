@@ -25,13 +25,13 @@ export interface RestBlockProps {
   ref?: Ref<HTMLDivElement>;
 }
 
-/** Redraws each time the shown second turns: at every whole second before and after the end. */
+/** Redraws 15 ms after each turn of the shown second, before and after the end, as the board does (SL5). */
 function useSecondTick(endMs: number, running: boolean): void {
   const [tick, setTick] = useState(0);
   useEffect(() => {
     if (!running) return;
     const untilTurn = (((endMs - serverNow()) % 1000) + 1000) % 1000;
-    const timer = setTimeout(() => setTick((n) => n + 1), untilTurn || 1000);
+    const timer = setTimeout(() => setTick((n) => n + 1), (untilTurn || 1000) + 15);
     return () => clearTimeout(timer);
   }, [endMs, running, tick]);
 }

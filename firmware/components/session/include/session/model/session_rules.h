@@ -12,6 +12,7 @@
 #include "journal/model/record.h"
 #include "journal/model/record_time.h"
 #include "routines/model/routine.h"
+#include "session/model/live_state.h"
 #include "session/model/session.h"
 
 namespace session {
@@ -22,6 +23,13 @@ struct LogSetRequest {
   journal::RecordId exercise_id;
   int32_t weight_g = 0;
   int32_t reps = 0;
+  // Set by a screen that follows the live state (L1's joining, find_session_to_join): join this session, or with none
+  // start a new one. Unset: the running session's rule (plan_log_set).
+  bool is_join_decided = false;
+  std::optional<journal::RecordId> join_session_id;
+  // The set number the screen shows (it counts the shown session's twins and the server's next set, also before the
+  // pull). Unset: the joined session's sets of the exercise plus one (plan_log_set).
+  std::optional<int32_t> set_number;
 };
 
 // GLOSSARY "Counted" (R22). Days, counts, rules and stats use these, never is_hidden alone.
@@ -33,6 +41,24 @@ bool is_set_counted(const LoggedSet& set, std::span<const Session> sessions, std
 // The session of the newest counted set, while that set is less than gap_ms before now_ms.
 std::optional<journal::RecordId> find_running_session(std::span<const Session> sessions,
                                                       std::span<const LoggedSet> sets, int64_t now_ms, int64_t gap_ms);
+
+// L5: a row of the session's routine (its items at the canonical session's variant).
+struct NextRow {
+  journal::RecordId exercise_id;
+  int32_t done = 0;  // the group's counted sets of it
+  int32_t sets = 0;  // planned
+  bool is_hidden = false;  // or unknown
+};
+// The last set's exercise while its row is open, else the first open row (open: not hidden, fewer done than planned);
+// none when no row is open.
+std::optional<journal::RecordId> find_next_exercise(std::span<const NextRow> rows,
+                                                    const journal::RecordId& last_exercise_id);
+
+// L1's joining: the live session's id when its routine is `routine_id` (none matches none), else that routine's
+// running session, else none (a new session).
+std::optional<journal::RecordId> find_session_to_join(const std::optional<LiveState::Session>& live,
+                                                      const std::optional<journal::RecordId>& running_of_routine,
+                                                      const std::optional<journal::RecordId>& routine_id);
 
 struct LogSetPlan {
   std::optional<Session> new_session;  // none: the set joins the running one

@@ -15,10 +15,21 @@ The web app's port of this screen and its rules: `web-session.md`.
 - LOG writes the set (and its session, when it starts one). The split button's menu undoes the exercise's last set
   (the record is hidden, not deleted). A variant change is saved on the running session.
 - The rest timer counts from the last set's record time, so it survives a restart. It ends at that time plus the
-  exercise's rest, or at the session record's `rest.ends_at_ms` while `rest.set_id` is the last counted set (GLOSSARY
-  "Rest end"). +1 MIN writes one new version of the session record with the current end + 60 s; the web app reads and
-  writes the same field, so both count one countdown: a pulled version moves the readout at its next tick, and of two
-  versions the newer wins (R9). A +1 MIN tapped while another write is in flight (a sync pull's) is written when that
+  exercise's rest plus 60 s for every shown rest change for that set (GLOSSARY "Rest end", "Rest change"; rule L3 of
+  `docs/superpowers/specs/2026-12-30-shared-live-state-design.md`); an older app's session `rest.ends_at_ms` for that
+  set counts only when it is later. +1 MIN writes one new `rest_change` record for the rest on screen (the session
+  record is no longer written for it); the web app writes the same records, so every tap on every device counts, two
+  at once too. The rest on screen is the shown live state's (`docs/features/sync.md`, "What the screens show"): the
+  readout shows its end and total (the server's while online, also before the set it names is pulled), +1 MIN names
+  its set, and LOG SET joins its session when the routine matches, so a tap right after another device's set acts
+  on that set even before its pull lands. The readout uses the wall clock to the ms and redraws 15 ms after its turn of
+  the second.
+- The open screen follows the shown live state (`app::SessionFollow`; spec "Following what was done on another
+  device"): its running session is the shown session when that is this routine's (its twins' sets count with it, and it
+  ends at the shown `ends_at_ms`); it redraws on every store change and every `live` message; it takes the shown
+  variant unless its own variant write is in flight; and after another device's later set (pulled, or not here yet) the
+  selection moves to the shown next exercise. Opening, an undo here and an own set move nothing; typed values stay with
+  their exercise (sim `session.follow`). A +1 MIN tapped while another write is in flight (a sync pull's) is written when that
   write has ended: one minute is kept, so further taps during the same write add nothing, and it is dropped if another
   set is logged or undone first, or the screen is left. While the journal refuses writes +1 MIN adds nothing and the
   rest stays as it was: a read-only or unavailable journal already shows the storage line, a full one says so on the
@@ -62,7 +73,7 @@ stepper, dumbbell drawing). Host tests: `tests/host/session/`.
 
 ## Sim scenarios
 
-`session`, `session.rest`, `session.rest_synced`, `session.rest_over`, `session.menu`, `session.double_tap`,
+`session`, `session.rest`, `session.rest_synced`, `session.follow`, `session.rest_over`, `session.menu`, `session.double_tap`,
 `session.busy_variant`,
 `session.journal_unavailable`, `session.journal_read_only`, `session.other_write`, `session.other_write_tap`, `session.full`, `session.ended`, `session.hidden_exercise`,
 `session.long_name`, `session.dumbbell`, `session.dumbbell_short`, `session.dumbbell_heavy`,

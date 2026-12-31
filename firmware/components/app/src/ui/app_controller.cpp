@@ -1,7 +1,10 @@
 // AppController: setup, then the tab frame. See app_controller.h.
 #include "app_controller.h"
 
+#include <functional>
+#include <string_view>
 #include <utility>
+#include <vector>
 
 #include "app/model/start_plan.h"
 #include "app/service/server_clock_link.h"
@@ -100,6 +103,14 @@ AppController::~AppController() {
   ports_.screen.log = {};
   wake_overlay_.reset();
   ports_.training.on_changed = {};
+  ports_.training.on_own_records = {};
+  ports_.sync.on_confirmed = {};
+  ports_.sync.on_push_ended = {};
+  ports_.sync.on_marks_written = {};
+  if (ports_.changes != nullptr) {
+    ports_.changes->on_live = {};
+    ports_.changes->on_open_changed = {};
+  }
   ports_.network.on_link_changed = {};
   ports_.clock.on_time_known = {};
   ports_.clock.on_clock_set = {};
@@ -182,9 +193,51 @@ void AppController::start_normal() {
     if (!alive.expired()) apply_sync_status();
   };
   link_server_clock(ports_.sync, ports_.clock);
+  // The live session state the screens show: the server's with this board's pending writes on top, else its own.
+  shown_live_ = std::make_unique<ShownLiveState>(
+      ShownLiveStatePorts{.get_db_id = [&sync = ports_.sync] { return sync.get_marks().db_id; },
+                          .get_acked_seq = [&sync = ports_.sync] { return sync.get_marks().acked_seq; },
+                          .is_paired = [&sync = ports_.sync] { return sync.get_channel_target().has_value(); },
+                          .is_pushing = [&sync = ports_.sync] { return sync.is_pushing(); },
+                          .post_delayed =
+                              [&scheduler = ports_.scheduler](uint32_t delay_ms, std::function<void()> job) {
+                                scheduler.post_delayed_job(delay_ms, std::move(job));
+                              }});
+  // Its own job, never waiting for a pull (the server sends `changes`, then `live`: a pull is usually running): the
+  // screens that show the live state redraw at once.
+  shown_live_->on_changed = [this, alive] {
+    if (alive.expired() || is_live_change_posted_) return;
+    is_live_change_posted_ = true;
+    ports_.scheduler.post_job([this, alive] {
+      if (alive.expired()) return;
+      is_live_change_posted_ = false;
+      apply_live_change();
+    });
+  };
+  ports_.training.on_own_records = [this, alive](const std::vector<journal::Record>& written) {
+    if (!alive.expired()) shown_live_->on_own_records(written);
+  };
+  ports_.sync.on_confirmed = [this, alive](int64_t change_no, bool is_outbox_empty) {
+    if (!alive.expired()) shown_live_->on_confirmed(change_no, is_outbox_empty);
+  };
+  ports_.sync.on_push_ended = [this, alive] {
+    if (!alive.expired()) shown_live_->on_push_ended();
+  };
+  ports_.sync.on_marks_written = [this, alive] {
+    if (!alive.expired()) shown_live_->on_marks_written();
+  };
   ports_.sync.start();
   if (ports_.changes != nullptr) {
-    link_changes_channel(*ports_.changes, ports_.sync);
+    ports_.changes->on_live = [this, alive](session::LiveState live) {
+      if (!alive.expired()) shown_live_->on_live(std::move(live));
+    };
+    ports_.changes->on_open_changed = [this, alive](bool is_open) {
+      if (!alive.expired()) shown_live_->on_channel(is_open);
+    };
+    // Pairing lost or changed: the old server's state goes at once (the channel's teardown says closed too).
+    link_changes_channel(*ports_.changes, ports_.sync, [this, alive](bool) {
+      if (!alive.expired()) shown_live_->on_unpaired();
+    });
     ports_.changes->log = [this, alive](std::string_view line) {
       if (!alive.expired()) log(line);
     };
@@ -250,7 +303,10 @@ void AppController::open_home() {
                                         [this, alive](const std::optional<journal::RecordId>& routine_id,
                                                       int32_t variant_index) {
                                           if (!alive.expired()) open_session(routine_id, variant_index);
-                                        }});
+                                        },
+                                    .get_live = [this](const history::TrainingState& state, int64_t now_ms) {
+                                      return shown_live_->get(state, now_ms);
+                                    }});
   routines_ = std::make_unique<RoutinesController>(
       ports_, RoutinesController::Hooks{.open_editor =
                                             [this, alive](const journal::RecordId& routine_id) {
@@ -327,6 +383,9 @@ void AppController::open_session(const std::optional<journal::RecordId>& routine
   };
   hooks.on_hold_off = [this, alive](int64_t until_uptime_ms) {
     if (!alive.expired()) hold_off_until_ms_ = until_uptime_ms;
+  };
+  hooks.get_live = [this](const history::TrainingState& state, int64_t now_ms) {
+    return shown_live_->get(state, now_ms);
   };
   auto session = std::make_unique<SessionController>(ports_, ha_settings_, routine_id, variant_index,
                                                      hold_off_until_ms_, std::move(hooks));
@@ -504,6 +563,9 @@ void AppController::start_rest_alarm_watch() {
   rest_alarm_watch_ = std::make_unique<RestAlarmWatch>(
       RestAlarmWatchPorts{.get_state = [&training = ports_.training]() -> const history::TrainingState& {
                             return training.get_state();
+                          },
+                          .get_live = [this, &training = ports_.training](int64_t now_ms) {
+                            return shown_live_->get(training.get_state(), now_ms);
                           },
                           .scheduler = ports_.scheduler,
                           .record_time = ports_.record_time,
@@ -685,6 +747,14 @@ void AppController::post_training_change(uint32_t delay_ms) {
   });
 }
 
+// A live message, a confirm, a teardown: what shows the live state, also during a pull (its records are read as they
+// are; the pull's end redraws everything again).
+void AppController::apply_live_change() {
+  if (rest_alarm_watch_) rest_alarm_watch_->refresh();
+  if (home_) home_->refresh();
+  if (session_) session_->refresh();
+}
+
 void AppController::apply_training_change() {
   ha_settings_.refresh();
   if (ha_stats_watch_) ha_stats_watch_->refresh();  // the stats
@@ -699,7 +769,7 @@ void AppController::apply_training_change() {
   if (trigger_settings_) trigger_settings_->refresh();
   if (rest_alarm_) rest_alarm_->refresh();
   if (music_) music_->refresh();  // the TRIGGERS row, the chosen player
-  if (session_) session_->refresh_media();
+  if (session_) session_->refresh();
 }
 
 app_shell::FrameView AppController::make_frame_view() {

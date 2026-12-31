@@ -1,12 +1,18 @@
 #include "history/model/training_settings.h"
 
 #include <algorithm>
+#include <utility>
 
 #include "journal/model/record_data.h"
 #include "journal/model/seed_records.h"
 #include "shared/model/json.h"
 
 namespace history {
+
+int64_t get_session_gap_ms(const TrainingSettings& settings) {
+  constexpr int32_t kDefaultGapMin = 120;
+  return int64_t{settings.session_gap_min > 0 ? settings.session_gap_min : kDefaultGapMin} * 60'000;
+}
 
 std::string encode_settings_data(const TrainingSettings& settings) {
   journal::DataWriter data;

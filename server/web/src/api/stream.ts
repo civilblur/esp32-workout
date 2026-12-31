@@ -3,6 +3,7 @@
  * to N exist", and, on a web stream, how its Home Assistant connection stands and what the watched media player does.
  * The browser sends the session cookie with the upgrade; the client sends nothing.
  */
+import type { LiveState } from '../model/session';
 import type { HaStatus } from './types';
 
 export interface ChangesMessage {
@@ -34,13 +35,65 @@ export interface ChangesStreamOptions {
   onLive?: (live: boolean, ended?: boolean) => void;
   /** The server closed it because the session is over (4401). No further try is made. */
   onSessionEnded?: () => void;
+  /** A `live` message (GLOSSARY "Live session state"): the server's decision, as it stands. */
+  onLiveState?: (state: LiveState) => void;
 }
 
 /** The waits before the tries; the last one repeats. */
 const RETRY_MS = [1_000, 2_000, 4_000, 8_000, 16_000, 30_000];
 const CLOSE_UNAUTHORIZED = 4401;
 
-type Parsed = { type: 'changes'; message: ChangesMessage } | { type: 'ha'; message: HaMessage };
+type Parsed =
+  | { type: 'changes'; message: ChangesMessage }
+  | { type: 'ha'; message: HaMessage }
+  | { type: 'live'; message: LiveState };
+
+const isNumber = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value);
+const isText = (value: unknown): value is string => typeof value === 'string';
+const isObject = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value);
+
+/** A `live` message's `session`, camel-cased; `undefined` when malformed. */
+function parseLiveSession(value: unknown): LiveState['session'] | undefined {
+  if (value === null) return null;
+  if (!isObject(value)) return undefined;
+  const { id, twins, routine_id, variant, started_at_ms, ends_at_ms, last_set, rest, next } = value;
+  if (!isText(id) || !Array.isArray(twins) || !twins.every(isText)) return undefined;
+  if (!(routine_id === null || isText(routine_id)) || !(variant === null || isNumber(variant))) return undefined;
+  if (!isNumber(started_at_ms) || !isNumber(ends_at_ms) || !isObject(last_set)) return undefined;
+  if (!isText(last_set.id) || !isText(last_set.exercise_id) || !isNumber(last_set.logged_at_ms)) return undefined;
+  const isRest = isObject(rest) && isText(rest.set_id) && isNumber(rest.ends_at_ms) && isNumber(rest.total_ms);
+  const isNext = isObject(next) && isText(next.exercise_id) && isNumber(next.set_no);
+  if (!(rest === null || isRest) || !(next === null || isNext)) return undefined;
+  return {
+    id,
+    twins,
+    routineId: routine_id,
+    variant,
+    startedAtMs: started_at_ms,
+    endsAtMs: ends_at_ms,
+    lastSet: {
+      id: last_set.id,
+      exerciseId: last_set.exercise_id,
+      loggedAtMs: last_set.logged_at_ms,
+    },
+    rest:
+      rest === null
+        ? null
+        : {
+            setId: rest.set_id as string,
+            endsAtMs: rest.ends_at_ms as number,
+            totalMs: rest.total_ms as number,
+          },
+    next:
+      next === null
+        ? null
+        : {
+            exerciseId: next.exercise_id as string,
+            setNo: next.set_no as number,
+          },
+  };
+}
 
 /** The message, or `null` for anything this client does not know. */
 function parse(data: unknown): Parsed | null {
@@ -56,7 +109,19 @@ function parse(data: unknown): Parsed | null {
   if (type === 'changes') {
     const { change_no, server_time_ms } = fields;
     if (typeof change_no !== 'number' || typeof server_time_ms !== 'number') return null;
-    return { type: 'changes', message: { changeNo: change_no, serverTimeMs: server_time_ms } };
+    return {
+      type: 'changes',
+      message: { changeNo: change_no, serverTimeMs: server_time_ms },
+    };
+  }
+  if (type === 'live') {
+    const { db_id, change_no } = fields;
+    const session = parseLiveSession(fields.session);
+    if (!isText(db_id) || !isNumber(change_no) || session === undefined) return null;
+    return {
+      type: 'live',
+      message: { dbId: db_id, changeNo: change_no, session },
+    };
   }
   if (type === 'ha_status') {
     const status = HA_STATUSES.find((known) => known === fields.status);
@@ -68,7 +133,12 @@ function parse(data: unknown): Parsed | null {
     if (typeof attributes !== 'object' || attributes === null || Array.isArray(attributes)) return null;
     return {
       type: 'ha',
-      message: { type: 'ha_state', entityId: entity_id, state, attributes: attributes as Record<string, unknown> },
+      message: {
+        type: 'ha_state',
+        entityId: entity_id,
+        state,
+        attributes: attributes as Record<string, unknown>,
+      },
     };
   }
   return null;
@@ -83,9 +153,9 @@ export type ChangesStream = (() => void) & { reopen: () => void };
  */
 export function openChangesStream(
   onChanges: (message: ChangesMessage) => void,
-  { onLive, onSessionEnded, onHa }: ChangesStreamOptions = {},
+  { onLive, onSessionEnded, onHa, onLiveState }: ChangesStreamOptions = {},
 ): ChangesStream {
-  const url = `${location.protocol === 'https:' ? 'wss:' : 'ws:'}//${location.host}/api/v1/stream`;
+  const url = `${location.protocol === 'https:' ? 'wss:' : 'ws:'}//${location.host}/api/v1/stream?live=1`;
   let socket: WebSocket;
   let retry: number | undefined;
   /** Tries since the last message: an open alone proves nothing. */
@@ -101,6 +171,7 @@ export function openChangesStream(
       if (parsed === null) return;
       tries = 0;
       if (parsed.type === 'changes') onChanges(parsed.message);
+      else if (parsed.type === 'live') onLiveState?.(parsed.message);
       else onHa?.(parsed.message);
     };
     // A failed upgrade ends here too.

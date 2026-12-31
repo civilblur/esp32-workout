@@ -7,14 +7,18 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "app/app.h"
 #include "app/service/ha_settings_controller.h"
 #include "app/service/rest_minute.h"
+#include "app/model/session_follow.h"
+#include "app/service/shown_live_state.h"
 #include "app/ui/trigger_taps.h"
 #include "copy/copy.h"
 #include "journal/model/record.h"
+#include "session/model/live_state.h"
 #include "lvgl.h"
 #include "media_slot_hold.h"
 #include "session/ui/dumbbell_view.h"
@@ -33,6 +37,8 @@ class SessionController {
     std::function<void()> on_home;  // ‹ HOME; may free the controller
     // A set was saved: LOG holds off until this uptime. Called even when the screen is closed by then.
     std::function<void(int64_t until_uptime_ms)> on_hold_off;
+    // The shown live state (app::ShownLiveState); none: the board's own decision.
+    std::function<session::LiveState(const history::TrainingState& state, int64_t now_ms)> get_live;
   };
 
   // hold_off_until_ms: the uptime until which LOG stays inert after a set saved on an earlier screen (0: none).
@@ -51,6 +57,10 @@ class SessionController {
   bool open();
   // The store or Home Assistant's status changed: the media bar (its WORKOUT MUSIC button, why there is no player).
   void refresh_media() { update_media(); }
+  // The store or the shown live state changed (a pull, a live message, an own write): the shown variant unless an own
+  // variant write is in flight, the selection moved to the shown next exercise after another device's later set
+  // (app::SessionFollow), the media bar, a redraw.
+  void refresh();
 
  private:
   struct Values {
@@ -68,17 +78,27 @@ class SessionController {
     journal::RecordTime time;
     const routines::Routine* routine = nullptr;  // nullptr: none or unknown
     std::optional<journal::RecordId> session_id;  // the running session of this routine
-    int64_t session_ends_at_ms = 0;
+    int64_t session_ends_at_ms = 0;  // the shown session's end
     std::vector<Item> items;
-    const session::LoggedSet* last = nullptr;  // the session's
+    const session::LoggedSet* last = nullptr;  // the session's last set on the board: UNDO and the prefill only
+    session::LiveState live;                   // the shown live state, worked out once per read
+    // The shown session's rest (the server's while online, the board's decision offline): what the readout shows.
+    struct Rest {
+      journal::RecordId set_id;
+      int64_t ends_at_ms = 0;
+      int64_t total_ms = 0;
+    };
+    std::optional<Rest> rest;
   };
 
   Now read() const;
   int32_t find_selected(const Now& now) const;
   Values get_values(const Now& now, const Item& item) const;
   const session::LoggedSet* find_last_of(const Now& now, const journal::RecordId& exercise_id) const;
-  int32_t get_rest_s(const Now& now) const;
-  int64_t get_rest_end_ms(const Now& now) const;
+  // The shown live state (Hooks::get_live), else the board's own decision, at `now_ms`.
+  session::LiveState get_live(int64_t now_ms) const;
+  // The rest +1 MIN acts on: the shown session's rest's set (its last set without a rest); else this screen's last set.
+  std::optional<RestTarget> find_minute_target(const Now& now) const;
   session::ui::SessionView make_view(const Now& now);
   void update();
   void add_media_bar();
@@ -114,6 +134,8 @@ class SessionController {
   int32_t variant_index_;
   int64_t hold_off_until_ms_;
   Hooks hooks_;
+  SessionFollow follow_;
+  bool is_variant_write_pending_ = false;
   std::shared_ptr<bool> alive_ = std::make_shared<bool>(true);
   lv_obj_t* screen_ = nullptr;  // until it is deleted
   lv_obj_t* media_bar_ = nullptr;  // on screen_, and gone with it

@@ -50,6 +50,8 @@ pub struct PushResponse {
     pub future: usize,
     pub server_time_ms: i64,
     pub db_id: String,
+    /// The server's newest change number after the commit (the board's confirmed change number).
+    pub change_no: i64,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

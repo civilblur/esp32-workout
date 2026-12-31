@@ -25,6 +25,7 @@ struct PushReply {
   int32_t future = 0;
   int64_t server_time_ms = 0;
   std::string db_id;  // empty: a server without one
+  std::optional<int64_t> change_no;  // the server's newest change number after the commit; none: an older server
 };
 
 // protocol_invalid on bad JSON, a missing, negative or non-whole number, or a db_id the journal's marks can't hold

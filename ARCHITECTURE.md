@@ -46,6 +46,7 @@ writer, through its entry points; the HTTP handlers only parse, call one entry p
 | `api/` | The HTTP adapter: the router, `extract` (rejections in the API's error shape), `auth` (the session cookie, the bearer header, the `WebSession`, `DeviceAuth` and `AnyAuth` extractors), `error` (`ApiError`, with a `field` for the content rules), one file per route group (`accounts`, `pairing`, `sync`, `records`, `pictures`, `stream`, `stats`, `sounds`, `ha`, `mcp_tokens`, `health`, `web`); mounts `/mcp` |
 | `mcp/` | The MCP adapter (`docs/features/mcp.md`): `/mcp` with its own state (`McpState`: `mcp_access`, `training`, `stats` only), the checks in order (Origin, bearer, JSON, size, parse, era), `rpc` (hand-rolled JSON-RPC 2.0, the header sentinel), `era` (modern 2026-07-28 per-request `_meta` and headers; legacy `initialize` 2025-11-25 and 2025-06-18), `tools` (the twelve tools, their schemas, refusals as `isError` results) |
 | `slices/mod.rs` | `Slices`: builds every slice once and holds their handles (`AppState.slices`) |
+| `rules/` | Pure domain rules several slices share (kernel code: names no slice). `counted`: GLOSSARY "Counted" (`is_readable_exercise`, `set_fields`, `session_day`, `is_session_shown`, the muscle groups and equipment), used by `stats`, `training` and `live_session` |
 
 Slices (`server/src/slices/<slice>/`: `mod.rs` the public face, `model.rs` pure rules, `store.rs` the only file with
 SQL, `seams.rs` helpers for the integration tests only):
@@ -58,6 +59,7 @@ SQL, `seams.rs` helpers for the integration tests only):
 | `training` | nothing (writes through `records.edit`) | Views for the MCP tools: `exercises`, `routines`, `sessions`, `session`, `settings`; commands: **`log_set`**, **`correct_set`**, **`set_hidden`**, **`save_exercise`**, **`save_routine`**, **`save_rotation`**; the retry-safe created ids (`model::created_id`, `RETRY_WINDOW_MS`), the running session, `DAY_SLACK` (Q5) |
 | `mcp_access` | `mcp_tokens` | **`create`** (a web session, under the lock; ≤ 20 live, no name twice), `list`, **`revoke`**, `authenticate` → `McpAuth` (the exact token: its id and hash; its account's password stamp, so a password change or a removed account ends it) |
 | `stats` | nothing | `training_days`, `muscle_groups`, `exercise_list`, `exercise_series` (four kinds through one `records.all_of_kinds`, computed after the lock) |
+| `live_session` | nothing (memory: an incremental index over `records.changes`) | `subscribe` (the decided live session state, rules L1–L7, GLOSSARY "Live session state"; published on every change number, at a session's end, never before the first load), `refresh`, `start`; a projection: reads only `records`' entry points, writes nothing |
 | `accounts` | `accounts`, `web_sessions`, the login limiter, the setup token | `needs_setup`, **`setup`**, **`login`**, **`logout`**, `authenticate` → `WebSession`, `list`, **`create`**, **`change_password`**, **`remove`**; argon2 off the lock |
 | `devices` | `devices`, the pairing code (memory) | **`issue_code`**, **`pair`**, `authenticate` → `DeviceAuth`, `name`, `list`, **`revoke`** |
 | `pictures` | `pictures` | **`upload`**, `read` |
@@ -71,6 +73,7 @@ Who may use whom (arrows point down; checked by `server/tests/slice_boundaries.r
 adapters:  api ──► every slice              mcp ──► mcp_access, training, stats
 slices:    restore ──► db, records, pictures, accounts, devices, mcp_access, home_assistant, streams
 slices:    stats ──► records, db            home_assistant ──► records, accounts, sounds, db
+           live_session ──► records, db
            training ──► records, stats, db  mcp_access ──► accounts, db
            devices ──► accounts, streams, db accounts ──► streams, db
            records ──► db   pictures ──► db   streams ──► db   sounds ──► (none)   db ──► (none)
@@ -104,7 +107,7 @@ replies and records, `conflicts.json`), read by the server's tests and the firmw
 | --- | --- |
 | `ds/` | The design system, prefix `Sb`: `foundation/`, `tokens/`, `locales/`, `components/SbX/`, the development `showcase/`; `index.ts` is the only entry the app imports |
 | `api/` | The typed HTTP client |
-| `model/` | Records, the replica and its cache, the web outbox, the server clock and the rules (session, suggestion, dumbbell plan, summary, days, kg) |
+| `model/` | Records, the replica and its cache, the web outbox, the server clock and the rules (session with the live state decision `liveStateOf`, suggestion, dumbbell plan, summary, days, kg); the shown live state (`shownLive.ts`, `useShownLiveState` in `ReplicaProvider.tsx`) |
 | `app/` | Copy, router, login, the frame, pages (the session page: `pages/session/`, `docs/features/web-session.md`; Settings' MCP TOKENS card: `pages/settings/McpTokensSection.tsx`, `McpTokenLayer.tsx`), app graphics and picture conversion |
 | `pwa/` | The service worker and its registration |
 
@@ -131,7 +134,7 @@ Built so far (firmware base, look, domain, screens and sync; features: `docs/fea
 | `journal` | The logged sets on LittleFS: records, month files, the writer task (device only) |
 | `exercises` | Exercises, muscle groups and pairs, the `exercise` record, kg text, muscle icons and exercise pictures, the exercise editor |
 | `routines` | Routines, variants, rotation and their records, the routine draft, the ROUTINES tab and the routine editor |
-| `session` | Sessions, logged sets, handles and weight plates and their records, the rest timer, dumbbell loads, the session screen and its layers |
+| `session` | Sessions, logged sets, rest changes, handles and weight plates and their records, the live state decision (`model/live_state.h`, L1–L7), the rest timer, dumbbell loads, the session screen and its layers |
 | `media` | The media port (the player; on the device `home_assistant::HaMediaSource`), the MUSIC tab with its TRIGGERS row and the session's media bar with its WORKOUT MUSIC button (`docs/features/music.md`) |
 | `history` | Training settings (the `settings` record), training days, the heat map, the home summary, the HOME screen, the stats model and the STATS tab |
 | `settings` | The SETTINGS tab, About, weight plates, handles, the Wi-Fi page and the theme |
@@ -141,8 +144,8 @@ Built so far (firmware base, look, domain, screens and sync; features: `docs/fea
 | `board` | Panel, touch, backlight (11-bit LEDC through the backlight curve), crash count in RTC memory, serial reader (device only) |
 | `app_shell` | The status bar, content area and five-tab bar (home, routines, stats, music, settings) |
 | `setup` | First-run Wi-Fi setup screens |
-| `app` | Start plan (crash count, safe start), the boot sequence (the boot screen, the Wi-Fi join on it, the training coefficient), page stack, serial commands, record times, the setup, session and tab controllers (HOME, ROUTINES and its editors, STATS, MUSIC, SETTINGS and its pages), the media slot's hold, Home Assistant's start (`app/service/ha_start.h`), the Home Assistant settings and trigger records behind the pages (`app/service/ha_settings_controller.h`), the stats sensors (`app/service/ha_stats_watch.h`), the reminder takeover (`app/service/reminder_takeover.h`), the trigger buttons' and rest alarm pages' controllers; the ports that forward Home Assistant's status and the media player (`AppPorts::on_ha_status`, `set_media_player`) and hand in `triggers`, `ha_notifier` and `rest_alarm`; `app::start_app` |
-| `sync` | The server address, the wire codec, the sync rules, the sync state and its words, pairing and the sync cycle, the Server, pairing and address pages (`docs/features/sync.md`) |
+| `app` | Start plan (crash count, safe start), the boot sequence (the boot screen, the Wi-Fi join on it, the training coefficient), page stack, serial commands, record times, the setup, session and tab controllers (HOME, ROUTINES and its editors, STATS, MUSIC, SETTINGS and its pages), the media slot's hold, Home Assistant's start (`app/service/ha_start.h`), the Home Assistant settings and trigger records behind the pages (`app/service/ha_settings_controller.h`), the stats sensors (`app/service/ha_stats_watch.h`), the reminder takeover (`app/service/reminder_takeover.h`), the shown live state (`app/service/shown_live_state.h`, GLOSSARY "Shown live state") and the session screen's follow rule (`app/model/session_follow.h`), the trigger buttons' and rest alarm pages' controllers; the ports that forward Home Assistant's status and the media player (`AppPorts::on_ha_status`, `set_media_player`) and hand in `triggers`, `ha_notifier` and `rest_alarm`; `app::start_app` |
+| `sync` | The server address, the wire codec (the `live` message too), the sync rules, the sync state and its words, pairing and the sync cycle, the Server, pairing and address pages (`docs/features/sync.md`) |
 | `home_assistant` | Home Assistant on the device: the login flow and its session, token refresh, the WebSocket, entity watches, actions and REST fetches (`HaService`), the outgoing allowlist's use, mDNS FIND, the Home Assistant page and the entity picker, the media player as the media source (`HaMediaSource`), the `ha_settings` record's codec, the rest alarm on Home Assistant (`RestAlarmSender`, its page); device adapters `ha_http` and mDNS (`docs/features/home_assistant.md`) |
 | `trigger` | The `trigger` record and the list of trigger buttons it gives; the service call, the auto workout music; the trigger buttons page and a button's page, and the words of a trigger tap (`ui/`) (`docs/features/triggers.md`) |
 | `demo` | Fakes for the simulator and tests: radio, time, stores, journal files, the demo history, the media player, the sync server (`DemoSyncServer`), Home Assistant (`DemoHomeAssistant`) |

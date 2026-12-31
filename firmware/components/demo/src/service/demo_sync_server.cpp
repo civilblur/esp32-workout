@@ -261,6 +261,7 @@ shared::HttpResponse DemoSyncServer::answer_push(const shared::HttpRequest& requ
   cJSON_AddNumberToObject(reply.get(), "future", future);
   cJSON_AddNumberToObject(reply.get(), "server_time_ms", static_cast<double>(server_time_ms));
   cJSON_AddStringToObject(reply.get(), "db_id", take_reply_db_id().c_str());
+  cJSON_AddNumberToObject(reply.get(), "change_no", static_cast<double>(get_last_change_no()));
   return make_response(200, to_text(reply));
 }
 

@@ -1,7 +1,9 @@
 #include "sync/model/sync_wire.h"
 
 #include <cmath>
+#include <cstddef>
 #include <limits>
+#include <utility>
 
 #include "journal/model/record_line.h"
 #include "journal/model/sync_marks.h"
@@ -67,9 +69,15 @@ shared::Result<PushReply> parse_push_reply(std::string_view body) {
   const auto server_time_ms = get_count(object, "server_time_ms");
   auto db_id = get_db_id(object);
   if (!acked_seq || !stored || !kept || !future || !server_time_ms || !db_id) return make_invalid();
+  std::optional<int64_t> change_no;
+  if (cJSON_GetObjectItemCaseSensitive(object, "change_no") != nullptr) {
+    change_no = get_count(object, "change_no");
+    if (!change_no) return make_invalid();
+  }
 
   return PushReply{static_cast<uint64_t>(*acked_seq), static_cast<int32_t>(*stored), static_cast<int32_t>(*kept),
-                   static_cast<int32_t>(*future),     *server_time_ms,               std::move(*db_id)};
+                   static_cast<int32_t>(*future),     *server_time_ms,               std::move(*db_id),
+                   change_no};
 }
 
 shared::Result<ChangesPage> parse_changes_reply(std::string_view body) {

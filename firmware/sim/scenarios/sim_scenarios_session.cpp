@@ -1,8 +1,10 @@
 // The session screen (session/ui/session_screen.h) in the real app on the demo journal, opened from HOME:
 //   session             Routine B · B1 from HOME's split bar: the list, the form, the variant tags; B2 and back
 //   session.rest        one set logged: the rest counts down, +1 MIN makes it longer and HOME and back keeps that
-//   session.rest_synced the web app's +1 MIN pulled in: the countdown grows by a minute on the next tick; +1 MIN on top
-//                       of it, and an older pulled version then changes nothing
+//   session.rest_synced the web app's +1 MIN pulled in (a rest change): the countdown grows by a minute on the next
+//                       tick; +1 MIN on top of it adds one more; the web's minute taken back takes only its own
+//   session.live_before_pull  the server's live message before its pull: the readout shows the server's rest
+//   session.follow      another device's set pulled in: the selection moves to what comes next, without a tap
 //   session.rest_over   past the rest: the time over it, no +1 MIN
 //   session.menu        the split button's menu (over +1 MIN whole) and UNDO
 //   session.double_tap  two taps on LOG log one set, also with HOME and back between them
@@ -36,6 +38,7 @@
 //   session.howto_long_name  the exercise's longest name: the layer's title on two lines
 //   session.howto_no_picture  an exercise without a picture: its muscle icon
 //   session.hidden_exercise   a deleted exercise has no row
+#include <cctype>
 #include <algorithm>
 #include <array>
 #include <cstdlib>
@@ -45,6 +48,8 @@
 #include <vector>
 
 #include "app/find_label.h"
+#include "demo/demo_sync_server.h"
+#include "demo/demo_ws_client.h"
 #include "exercises/model/exercise_record.h"
 #include "exercises/model/seed_exercises.h"
 #include "history/service/training_store.h"
@@ -237,14 +242,20 @@ int32_t read_rest_left() {
   return std::stoi(text.substr(0, colon)) * 60 + std::stoi(text.substr(colon + 1));
 }
 
-// The running session as the web app's `+1 MIN` writes it, pulled: the rest after the last set ends `after_s` past it.
-void pull_rest_end(int64_t changed_at_ms, int32_t after_s) {
+// The web app's `+1 MIN` pulled in: a rest change for the last set (GLOSSARY "Rest change"); `is_hidden`: a newer
+// version that takes it back.
+void pull_rest_change(int64_t changed_at_ms, bool is_hidden) {
   history::TrainingStore& training = *get_sim_training();
   const session::LoggedSet last = training.get_state().sets.back();
-  session::Session session = *training.get_state().find_session(last.session_id);
-  session.rest = session::RestEnd{last.id, last.logged_at_ms + int64_t{after_s} * 1000};
-  journal::Record record = make_newer(session.id, journal::RecordKind::session, session::encode_session_data(session));
+  const session::RestChange change{.id = journal::RecordId::parse_hex("c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0c0").value(),
+                                   .session_id = last.session_id,
+                                   .set_id = last.id,
+                                   .add_ms = 60'000};
+  journal::Record record =
+      make_newer(change.id, journal::RecordKind::rest_change, session::encode_rest_change_data(change));
+  record.kind_name = "rest_change";
   record.changed_at_ms = changed_at_ms;
+  record.is_hidden = is_hidden;
   record.writer = journal::RecordId::parse_hex("eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee").value();
   training.store_pulled({record}, [](shared::Result<int32_t>) {});
   advance_sim_app(1'000);  // the append, then the rest's next tick
@@ -257,20 +268,105 @@ void open_rest_synced() {
   advance_sim_app(1'000);
   settle();
   const session::LoggedSet last = get_sim_training()->get_state().sets.back();
-  const int64_t kept_ms = get_sim_training()->get_state().find_session(last.session_id)->changed_at_ms;
   int32_t before = read_rest_left();
-  pull_rest_end(kept_ms + 1, 150);
+  pull_rest_change(last.changed_at_ms + 1, false);
   int32_t grown = read_rest_left() - before;
-  expect(grown >= 58 && grown <= 60, "a pulled rest end moved the readout by " + std::to_string(grown) + " s");
+  expect(grown >= 58 && grown <= 60, "a pulled rest change moved the readout by " + std::to_string(grown) + " s");
   check_state("session rest synced");
   before = read_rest_left();
   tap("+1 min");
   grown = read_rest_left() - before;
-  expect(grown >= 59 && grown <= 60, "+1 MIN on a pulled end moved the readout by " + std::to_string(grown) + " s");
+  expect(grown >= 59 && grown <= 60, "+1 MIN on a pulled change moved the readout by " + std::to_string(grown) + " s");
   before = read_rest_left();
-  pull_rest_end(kept_ms + 2, 90);  // older than +1 MIN's version
+  pull_rest_change(last.changed_at_ms + 2, true);  // the web's minute taken back; the board's stays
   grown = read_rest_left() - before;
-  expect(grown >= -2 && grown <= 0, "an older pulled end moved the readout by " + std::to_string(grown) + " s");
+  expect(grown >= -62 && grown <= -60, "a taken-back change moved the readout by " + std::to_string(grown) + " s");
+}
+
+// The server's `live` message for the iPad's set (and its +1 MIN) lands before the board pulls it: the readout shows
+// the server's rest at once (review I1, I2).
+void open_live_before_pull() {
+  AppStart start;
+  start.sync.is_paired = true;
+  open_session(start);
+  tap("Log set 1");
+  advance_sim_app(10'000);  // the first sync done, the set with it: the server's message below covers it
+  settle();
+  demo::DemoWsClient& socket = *get_sim_changes_socket();
+  expect(socket.is_started, "the changes channel did not connect");
+  if (has_sim_failure()) return;
+  socket.open();
+  // How long ago the own set was logged, read off its own rest (the first sync's pushes take simulated time).
+  const int32_t own_left = read_rest_left();
+  const session::LoggedSet own = get_sim_training()->get_state().sets.back();
+  const session::Session* running = get_sim_training()->get_state().find_session(own.session_id);
+  const demo::DemoSyncServer& server = *get_sim_sync_server();
+  const int64_t ipad_at = own.logged_at_ms + 5'000;
+  const int64_t ends = ipad_at + 90'000 + 60'000;  // the iPad's set, its rest and a +1 MIN
+  const std::string ipad_set = "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e";
+  socket.deliver(R"({"type":"live","db_id":")" + server.get_db_id() + R"(","change_no":)" +
+                 std::to_string(server.get_last_change_no() + 2) + R"(,"server_time_ms":)" + std::to_string(ipad_at) +
+                 R"(,"session":{"id":")" + own.session_id.to_hex() + R"(","twins":[],"routine_id":")" +
+                 running->routine_id->to_hex() + R"(","variant":1,"started_at_ms":)" +
+                 std::to_string(running->started_at_ms) + R"(,"ends_at_ms":)" + std::to_string(ipad_at + 7'200'000) +
+                 R"(,"last_set":{"id":")" + ipad_set + R"(","exercise_id":")" + own.exercise_id.to_hex() +
+                 R"(","logged_at_ms":)" + std::to_string(ipad_at) + R"(},"rest":{"set_id":")" + ipad_set +
+                 R"(","ends_at_ms":)" + std::to_string(ends) + R"(,"total_ms":150000},"next":{"exercise_id":")" +
+                 own.exercise_id.to_hex() + R"(","set_no":3}}})");
+  advance_sim_app(1'000);  // a push in flight holds it until its reply (ShownLiveState::on_push_ended)
+  settle();
+  const int32_t elapsed_s = 90 - own_left + 1;
+  // Never more left than the whole rest (150 s).
+  const int32_t expected =
+      std::min<int32_t>(static_cast<int32_t>((ends - own.logged_at_ms) / 1000) - elapsed_s, 150);
+  const int32_t left = read_rest_left();
+  expect(std::abs(left - expected) <= 2, "the readout shows " + std::to_string(left) + " s, the server's rest " +
+                                              std::to_string(expected) + " s");
+  // The server's next set is 3 (the iPad's set 2 not pulled): the form says so (re-review R1).
+  expect_text("Set 3 of 3");
+  check_state("session live before pull");
+  // LOG SET in that window writes set 3, not a second set 2.
+  expect_text("Log set 3");
+  if (has_sim_failure()) return;
+  tap("Log set 3");
+  advance_sim_app(500);
+  const session::LoggedSet written = get_sim_training()->get_state().sets.back();
+  expect(written.set_number == 3, "LOG SET wrote set " + std::to_string(written.set_number));
+}
+
+// Another device's set pulled into the running session moves the selection to what comes next, without a tap.
+void open_follow() {
+  open_session({});
+  tap("Log set 1");
+  advance_sim_app(1'000);
+  settle();
+  history::TrainingStore& training = *get_sim_training();
+  const session::LoggedSet own = training.get_state().sets.back();
+  const session::Session* running = training.get_state().find_session(own.session_id);
+  const routines::Routine* routine = running->routine_id ? training.get_state().find_routine(*running->routine_id) : nullptr;
+  expect(routine != nullptr && routine->entries.size() >= 2, "the session's routine has fewer than two exercises");
+  if (has_sim_failure()) return;
+  const exercises::Exercise* other = training.get_state().find_exercise(routine->entries[1].exercise_id);
+  tap(other->name.c_str());  // the screen now shows another exercise
+  // The iPad's set of the first exercise, pulled.
+  session::LoggedSet ipad = own;
+  ipad.id = journal::RecordId::parse_hex("5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e").value();
+  ipad.logged_at_ms = own.logged_at_ms + 5'000;
+  ipad.set_number = 2;
+  ipad.seq = 0;
+  journal::Record record = make_newer(ipad.id, journal::RecordKind::set, session::encode_set_data(ipad));
+  record.kind_name = "set";
+  record.changed_at_ms = ipad.logged_at_ms;
+  record.writer = journal::RecordId::parse_hex("eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee").value();
+  training.store_pulled({record}, [](shared::Result<int32_t>) {});
+  advance_sim_app(1'000);
+  settle();
+  const exercises::Exercise* first = training.get_state().find_exercise(own.exercise_id);
+  std::string title = first->name;
+  for (char& c : title) c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+  expect(std::string(lv_label_get_text(get_title())) == title, "the selection did not move to the pulled set's next");
+  expect_text("Log set 3");
+  check_state("session follow");
 }
 
 void open_rest_over() {
@@ -1118,6 +1214,8 @@ void add_sim_scenarios_session(std::vector<SimScenario>& scenarios) {
   add_sim_scenario(scenarios, "session", open_first);
   add_sim_scenario(scenarios, "session.rest", open_rest);
   add_sim_scenario(scenarios, "session.rest_synced", open_rest_synced);
+  add_sim_scenario(scenarios, "session.follow", open_follow);
+  add_sim_scenario(scenarios, "session.live_before_pull", open_live_before_pull);
   add_sim_scenario(scenarios, "session.rest_over", open_rest_over);
   add_sim_scenario(scenarios, "session.menu", open_menu_and_undo);
   add_sim_scenario(scenarios, "session.double_tap", open_double_tap);

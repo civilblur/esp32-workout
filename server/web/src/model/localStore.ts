@@ -15,7 +15,7 @@ export interface ReplicaMeta {
 
 export interface PendingWrite {
   id: string;
-  kind: 'set' | 'session';
+  kind: 'set' | 'session' | 'rest_change';
   patch: Record<string, unknown>;
   hidden?: boolean;
   rev: number;
@@ -83,11 +83,28 @@ export interface LocalStore {
    * not the outbox was emptied or the replica erased. Resolves with them as stored, one per write given.
    */
   mergePending(writes: NewPendingWrite[], queuedAtMs: number): Promise<PendingWrite[]>;
-  /** Only while the waiting write is still that `rev`; true when it was taken out. */
-  removePending(id: string, rev: number): Promise<boolean>;
+  /**
+   * Only while the waiting write is still that `rev`; true when it was taken out. `confirmed`: the reply's newest
+   * `change_no`, kept in the same transaction as the newest of its database (another database's starts over), whether
+   * or not the write was still waiting.
+   */
+  removePending(id: string, rev: number, confirmed?: Confirmed): Promise<boolean>;
+  /** The newest confirmed `change_no` any tab kept, with its database; `null` before any. */
+  confirmed(): Promise<Confirmed | null>;
   /** Into the refused writes and out of the outbox, where a newer `rev` of the record stays waiting. */
   refuse(write: RefusedWrite): Promise<void>;
   refused(): Promise<RefusedWrite[]>;
+}
+
+/** A write the server stored: its database and the reply's newest `change_no`. */
+export interface Confirmed {
+  dbId: string;
+  changeNo: number;
+}
+
+/** What `confirmed` holds after `next`: the newer of its database, or `next` for another. */
+function newerConfirmed(held: Confirmed | null | undefined, next: Confirmed): Confirmed {
+  return held && held.dbId === next.dbId && held.changeNo >= next.changeNo ? held : next;
 }
 
 /** Whether a page pulled after `from` may go over the cache that `held` describes. */
@@ -103,6 +120,7 @@ export function memoryStore(): LocalStore {
   const refusals: RefusedWrite[] = [];
   /** The last rev given. */
   let revs = 0;
+  let confirmed: Confirmed | null = null;
   // Copies in and out, as IndexedDB gives.
   const copy = <T>(value: T): T => structuredClone(value);
 
@@ -135,8 +153,12 @@ export function memoryStore(): LocalStore {
         return copy(merged);
       });
     },
-    async removePending(id, rev) {
+    async removePending(id, rev, next) {
+      if (next) confirmed = newerConfirmed(confirmed, next);
       return waiting.get(id)?.rev === rev && waiting.delete(id);
+    },
+    async confirmed() {
+      return copy(confirmed);
     },
     async refuse(write) {
       if (waiting.get(write.id)?.rev === write.rev) waiting.delete(write.id);
@@ -153,6 +175,8 @@ const VERSION = 1;
 const META_KEY = 'replica';
 /** In `meta` too, the last pending-write rev given. Not the replica's: an erase leaves it. */
 const REV_KEY = 'revs';
+/** In `meta` too, the newest confirmed `change_no` (`Confirmed`), shared by every tab. */
+const CONFIRMED_KEY = 'confirmed';
 /** An open that has not answered by now is taken as never answering (seen in WebKit). */
 export const OPEN_TIMEOUT_MS = 3000;
 
@@ -309,15 +333,25 @@ export async function openIdbStore(name = NAME): Promise<LocalStore> {
         });
         return () => stored;
       }),
-    removePending: (id, rev) =>
-      transact(db, ['outbox'], 'readwrite', (store) => {
+    removePending: (id, rev, confirmed) =>
+      transact(db, ['outbox', 'meta'], 'readwrite', (store) => {
         let removed = false;
+        if (confirmed) {
+          read(store('meta').get(CONFIRMED_KEY) as IDBRequest<Confirmed | undefined>, (held) => {
+            store('meta').put(newerConfirmed(held, confirmed), CONFIRMED_KEY);
+          });
+        }
         read(store('outbox').get(id) as IDBRequest<Queued | undefined>, (held) => {
           if (held?.rev !== rev) return;
           store('outbox').delete(id);
           removed = true;
         });
         return () => removed;
+      }),
+    confirmed: () =>
+      transact(db, ['meta'], 'readonly', (store) => {
+        const held = store('meta').get(CONFIRMED_KEY) as IDBRequest<Confirmed | undefined>;
+        return () => held.result ?? null;
       }),
     refuse: (write) =>
       transact(db, ['outbox', 'refused'], 'readwrite', (store) => {

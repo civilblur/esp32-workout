@@ -2,11 +2,14 @@
  * The device's `session_rules_test.cpp` and `rest_timer_test.cpp` with their values, and the web's own cases. The tests
  * run with `TZ=Europe/Stockholm`.
  */
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
+
 import { snapshotOf } from '../../test/snapshot';
 import type { PulledRecord } from '../api/types';
 import { isSessionCounted, isSetCounted } from './counted';
 import { parseRecord, type Exercise, type LoggedSet, type Routine, type Session } from './records';
-import type { Snapshot } from './replica';
+import { buildSnapshot, type Snapshot } from './replica';
 import {
   correction,
   countSetsDone,
@@ -21,8 +24,11 @@ import {
   planLogSet,
   prefill,
   REST_STEP_MS,
+  liveStateOf,
+  nextExerciseId,
   restEndMs,
   restOf,
+  sessionToJoin,
   restView,
   sessionRows,
   WEIGHT_STEP_G,
@@ -391,11 +397,10 @@ describe('the list and the selected exercise', () => {
   });
 
   test("the rest is the routine's, whichever variant, else the exercise's own", () => {
-    const rows = sessionRows(emptyState(), two, 0, null);
-    expect(restOf(emptyState(), two, rows, CURL)).toBe(45);
-    expect(restOf(emptyState(), two, rows, ROW)).toBe(120);
-    expect(restOf(emptyState(), null, [], CURL)).toBe(60);
-    expect(restOf(emptyState(), null, [], id(99))).toBe(0);
+    expect(restOf(emptyState(), two, 0, CURL)).toBe(45);
+    expect(restOf(emptyState(), two, 0, ROW)).toBe(120);
+    expect(restOf(emptyState(), null, -1, CURL)).toBe(60);
+    expect(restOf(emptyState(), null, -1, id(99))).toBe(0);
   });
 });
 
@@ -428,14 +433,16 @@ describe('get_rest', () => {
     expect(rest(0, 0)).toMatchObject({ over: true, permille: 1000 });
   });
 
-  test('the rest end follows rest.ends_at_ms only for the last set', () => {
+  test('the legacy rest.ends_at_ms counts only for the last set, and only above the rest', () => {
     const log = new Log();
     const first = log.log(T);
     const session = log.state.sessions[0]!;
-    expect(restEndMs(session, first, 90)).toBe(T + 90_000);
+    expect(restEndMs(first, session, 90, [])).toBe(T + 90_000);
     const longer = { ...session, rest: { setId: first.id, endsAtMs: T + 150_000 } };
-    expect(restEndMs(longer, first, 90)).toBe(T + 150_000);
-    expect(restEndMs(longer, log.log(T + 100_000), 90)).toBe(T + 190_000);
+    expect(restEndMs(first, longer, 90, [])).toBe(T + 150_000);
+    expect(restEndMs(log.log(T + 100_000), longer, 90, [])).toBe(T + 190_000);
+    const shorter = { ...session, rest: { setId: first.id, endsAtMs: T + 30_000 } };
+    expect(restEndMs(first, shorter, 90, [])).toBe(T + 90_000);
   });
 });
 
@@ -454,4 +461,152 @@ test('correction hides the old set and adds one that corrects it', () => {
     { id: id(8), kind: 'set', patch: {}, hidden: true },
     { id: id(9), kind: 'set', patch: { ...data, weight_g: 62500, reps: 7, corrects: id(8) } },
   ]);
+});
+
+// The shared live state fixture (L1-L7), as the server and the board run it.
+describe('live state', () => {
+  interface FixtureRecord {
+    id: string;
+    kind: string;
+    changed_at_ms: number;
+    hidden?: boolean;
+    data: Record<string, unknown>;
+  }
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  type Any = any;
+  const fixture: Any = JSON.parse(
+    readFileSync(resolve(process.cwd(), '../../protocol/fixtures/live-state.json'), 'utf8'),
+  );
+  const hex = (prefix: string, n: number) => prefix + n.toString(16).padStart(32 - prefix.length, '0');
+  const T0 = 1797872520000;
+
+  /** The fixture's base records, a settings record with the gap, then `own`: each id's last version kept. */
+  function world(own: FixtureRecord[], gapMin = 120): Snapshot {
+    const all: FixtureRecord[] = [
+      ...(fixture.base_records as FixtureRecord[]),
+      { id: hex('f', 1), kind: 'settings', changed_at_ms: 1, data: { weekly_target: 2, session_gap_min: gapMin } },
+      ...own,
+    ];
+    const byId = new Map<string, PulledRecord>();
+    all.forEach((r, n) =>
+      byId.set(r.id, { ...r, hidden: r.hidden ?? false, approx: false, writer: 'd1'.repeat(16), change_no: n + 1 }),
+    );
+    return buildSnapshot(byId.values());
+  }
+  const session = (n: number, routineId: string | null, startedAtMs: number, rest: unknown = null): FixtureRecord => ({
+    id: hex('5', n),
+    kind: 'session',
+    changed_at_ms: startedAtMs,
+    data: { routine_id: routineId, variant: null, started_at_ms: startedAtMs, day: '2026-12-21', ...(rest ? { rest } : {}) },
+  });
+  const set = (setId: string, sessionId: string, exerciseId: string, at: number, hidden = false): FixtureRecord => ({
+    id: setId,
+    kind: 'set',
+    changed_at_ms: at,
+    hidden,
+    data: { session_id: sessionId, exercise_id: exerciseId, set_no: 1, weight_g: 50000, reps: 10, logged_at_ms: at },
+  });
+
+  test("the protocol fixture's state cases", () => {
+    for (const c of fixture.state_cases as Any[]) {
+      expect(liveStateOf(world(c.records, c.gap_min), c.now_ms), c.name).toEqual(camel(c.session));
+    }
+  });
+
+  test("the protocol fixture's end cases", () => {
+    const e1 = hex('e', 1);
+    for (const c of fixture.end_cases as Any[]) {
+      const own: FixtureRecord[] = [
+        {
+          id: e1,
+          kind: 'exercise',
+          changed_at_ms: 1,
+          data: { name: 'Bench', primary: 'chest', secondary: [], equipment: 'barbell', sets: 3, reps: 10, rest_s: c.rest_s },
+        },
+        session(1, null, T0, c.legacy),
+      ];
+      let last = 0;
+      for (const s of c.sets as Any[]) {
+        if (!s.hidden) last = Math.max(last, s.logged_at_ms);
+        own.push(set(s.id, hex('5', 1), e1, s.logged_at_ms, s.hidden));
+      }
+      const changes = [...(c.changes as Any[])].sort((a, b) => a.changed_at_ms - b.changed_at_ms);
+      for (const ch of changes) {
+        own.push({
+          id: ch.id,
+          kind: 'rest_change',
+          changed_at_ms: ch.changed_at_ms,
+          hidden: ch.hidden,
+          data: { session_id: ch.session_id, set_id: ch.set_id, add_ms: ch.add_ms },
+        });
+      }
+      expect(liveStateOf(world(own), last + 1)?.rest?.endsAtMs ?? null, c.name).toBe(c.end_ms);
+    }
+  });
+
+  test("the protocol fixture's order cases", () => {
+    for (const c of fixture.order_cases as Any[]) {
+      const own = [session(1, null, T0), ...(c.sets as Any[]).map((s) => set(s.id, hex('5', 1), hex('e', 1), s.logged_at_ms))];
+      expect(liveStateOf(world(own), T0 + 10)?.lastSet.id, c.name).toBe(c.last_id);
+    }
+  });
+
+  test("the protocol fixture's next cases", () => {
+    for (const c of fixture.next_cases as Any[]) {
+      const rows = (c.rows as Any[]).map((r) => ({ exerciseId: r.exercise_id, done: r.done, sets: r.sets, hidden: r.hidden }));
+      expect(nextExerciseId(rows, c.last_exercise_id), c.name).toBe(c.next);
+    }
+  });
+
+  test("the protocol fixture's twin cases", () => {
+    for (const c of fixture.twin_cases as Any[]) {
+      const own = (c.sessions as Any[]).flatMap((s, i): FixtureRecord[] => [
+        { ...session(0, s.routine_id, s.started_at_ms), id: s.id, changed_at_ms: 0, data: { routine_id: s.routine_id, variant: 1, started_at_ms: s.started_at_ms, day: '2026-12-21' } },
+        set(hex('5e', i + 1), s.id, hex('e', 1), s.last_set_ms),
+      ]);
+      const got = liveStateOf(world(own, c.gap_min), c.now_ms);
+      expect(got?.id, c.name).toBe(c.canonical_id);
+      expect(got?.twins, c.name).toEqual(c.twins);
+    }
+  });
+
+  test("the protocol fixture's join cases", () => {
+    for (const c of fixture.join_cases as Any[]) {
+      const live = c.live === null ? null : ({ ...camel({ ...c.live }) } as Any);
+      expect(sessionToJoin(live, c.running_of_routine, c.routine_id), c.name).toBe(c.joins);
+    }
+  });
+
+  test('rest view: the readout cases', () => {
+    for (const c of fixture.readout_cases as Any[]) {
+      const view = restView(c.end_ms, c.total_s * 1000, c.now_ms);
+      expect(view.shown, c.name).toBe(c.shown);
+      if (!view.shown) continue;
+      expect(view, c.name).toEqual({ shown: true, over: c.over, seconds: c.seconds, permille: c.permille });
+    }
+  });
+
+  test("restOf: a hidden exercise keeps its routine entry's rest", () => {
+    const s = world([
+      {
+        id: hex('e', 1),
+        kind: 'exercise',
+        changed_at_ms: 9,
+        hidden: true,
+        data: { name: 'Bench', primary: 'chest', secondary: [], equipment: 'barbell', sets: 3, reps: 10, rest_s: 30 },
+      },
+    ]);
+    const routineA = s.routines.find((r) => r.id === hex('a', 1))!;
+    expect(restOf(s, routineA, 0, hex('e', 1))).toBe(90);
+    expect(restOf(s, null, -1, hex('e', 1))).toBe(30);
+  });
+
+  /** snake_case keys to camelCase, deeply. */
+  function camel(value: Any): Any {
+    if (Array.isArray(value)) return value.map(camel);
+    if (value === null || typeof value !== 'object') return value;
+    return Object.fromEntries(
+      Object.entries(value).map(([k, v]) => [k.replace(/_([a-z])/g, (_, c: string) => c.toUpperCase()), camel(v)]),
+    );
+  }
 });

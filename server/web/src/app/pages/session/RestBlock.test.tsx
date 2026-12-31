@@ -33,21 +33,32 @@ test('counts down from the last set', async () => {
   expect(timer()).toHaveTextContent('0:52');
   expect(timer()).toHaveAccessibleName('52 seconds until set 2, of a 1 minute 30 rest');
   expect(line().style.width).toBe('42.2%');
-  await later(1000);
+  await later(1015);
   expect(timer()).toHaveTextContent('0:51');
 });
 
-test('+1 MIN writes rest.ends_at_ms', async () => {
+test('+1 MIN enqueues one rest change and no session write', async () => {
   const { user } = await openResting(38_000);
   await user.click(addMinute()!);
   expect(pending()).toEqual([
     expect.objectContaining({
-      id: id(500),
-      kind: 'session',
-      patch: { rest: { set_id: id(501), ends_at_ms: NOON_23_DEC + 52_000 + 60_000 } },
+      kind: 'rest_change',
+      patch: { session_id: id(500), set_id: id(501), add_ms: 60_000 },
     }),
   ]);
+  expect(pending()[0]!.id).toMatch(/^[0-9a-f]{32}$/);
+  expect(pending()[0]!.id).not.toBe(id(500));
+  // A second tap: a second record, both counted.
+  await user.click(addMinute()!);
+  expect(pending().map((w) => w.kind)).toEqual(['rest_change', 'rest_change']);
+  expect(timer()).toHaveTextContent('2:52');
+});
+
+test('+1 MIN offline shows at once', async () => {
+  const { user } = await openResting(38_000); // the server never answers this page's writes
+  await user.click(addMinute()!);
   expect(timer()).toHaveTextContent('1:52');
+  expect(timer()).toHaveAccessibleName('1 minute 52 seconds until set 2, of a 2 minute 30 rest');
 });
 
 test('a +1 MIN the store refuses changes nothing', async () => {
@@ -72,7 +83,7 @@ test('counts up in the accent at the end and +1 MIN goes', async () => {
 test('gone past 9:59 over', async () => {
   await openResting(90_000 + 599_000);
   expect(timer()).toHaveTextContent('+9:59');
-  await later(1000);
+  await later(1015); // the redraw comes 15 ms after the turn
   expect(screen.queryByRole('timer')).not.toBeInTheDocument();
 });
 
@@ -87,6 +98,25 @@ test('the next set ends the rest', async () => {
   await user.click(logButton(2));
   expect(timer()).toHaveTextContent('1:30');
   expect(pending().map((w) => w.kind)).toEqual(['set']);
+});
+
+test('a pulled rest change moves the readout', async () => {
+  const records = resting(38_000);
+  const change = stored(502, 'rest_change', { session_id: id(500), set_id: id(501), add_ms: 60_000 }, NOON_23_DEC - 10_000);
+  await open({ records: [...records, change], href: '/session' });
+  expect(timer()).toHaveTextContent('1:52');
+  const hidden = { ...change, hidden: true };
+  await open({ records: [...records, hidden], href: '/session' });
+  expect(screen.getAllByRole('timer').at(-1)).toHaveTextContent('0:52');
+});
+
+test('RestBlock redraws 15 ms after the turn', async () => {
+  await openResting(29_000); // 61 000 ms left
+  expect(timer()).toHaveTextContent('1:01');
+  await later(1000);
+  expect(timer()).toHaveTextContent('1:01'); // the turn has come, the redraw not yet
+  await later(15);
+  expect(timer()).toHaveTextContent('1:00');
 });
 
 test('a pulled rest end moves the countdown', async () => {

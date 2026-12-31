@@ -10,7 +10,7 @@ mod seed;
 mod store;
 
 pub use conflict::{Version, wins};
-pub use model::data_depth;
+pub use model::{MAX_ADD_MS, MAX_REST_S, MAX_VARIANTS, MIN_ADD_MS, data_depth};
 
 use crate::clock::Clock;
 use crate::protocol::{
@@ -136,6 +136,7 @@ impl Records {
             Ok::<_, StoreError>((out, versions_change(stored, by, now)))
         })?;
         self.tell_changes(&conn);
+        let change_no = store::max_change_no(&conn)?;
         Ok(PushResponse {
             acked_seq: out.acked_seq,
             stored: out.stored,
@@ -143,6 +144,7 @@ impl Records {
             future: out.future,
             server_time_ms: now,
             db_id,
+            change_no,
         })
     }
 
@@ -639,6 +641,58 @@ mod tests {
             other => panic!("expected a refusal, got {other:?}"),
         }
         assert_eq!(r.max_change_no().unwrap(), before);
+    }
+
+    fn rest_change_data(add_ms: i64) -> Value {
+        json!({"session_id": id(5), "set_id": id(6), "add_ms": add_ms})
+    }
+
+    fn hide(n: u32, kind: &str, base: i64, data: Value) -> WebWrite {
+        WebWrite {
+            hidden: true,
+            ..web(kind, n, base, data)
+        }
+    }
+
+    #[test]
+    fn a_stored_rest_change_keeps_its_data() {
+        let r = records();
+        let stored = r
+            .edit(&live(), |_| {
+                Ok(vec![web("rest_change", 1, 0, rest_change_data(60000))])
+            })
+            .unwrap();
+        let base = stored.records[0].change_no;
+        let out = r.edit(&live(), |_| {
+            Ok(vec![web("rest_change", 1, base, rest_change_data(120000))])
+        });
+        assert!(matches!(out, Err(WriteError::LoggedRecord { index: 0 })));
+        let hidden = r
+            .edit(&live(), |_| {
+                Ok(vec![hide(1, "rest_change", base, rest_change_data(60000))])
+            })
+            .unwrap();
+        assert!(hidden.records[0].record.hidden);
+    }
+
+    #[test]
+    fn a_pushed_rest_change_is_never_checked_and_stays_hideable() {
+        let r = records();
+        r.push(&pushed("rest_change", 2, 1, rest_change_data(5)))
+            .unwrap();
+        let stored = r.get(&id(2)).unwrap().unwrap();
+        assert_eq!(stored.record.data["add_ms"], 5);
+        let hidden = r
+            .edit(&live(), |_| {
+                Ok(vec![hide(
+                    2,
+                    "rest_change",
+                    stored.change_no,
+                    rest_change_data(5),
+                )])
+            })
+            .unwrap();
+        assert!(hidden.records[0].record.hidden);
     }
 
     #[test]

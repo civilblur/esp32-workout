@@ -46,9 +46,9 @@ class TrainingStore {
   void hide_set(const journal::RecordId& set_id, journal::RecordTime now, Done on_done);  // undo
   void set_session_variant(const journal::RecordId& session_id, int32_t variant_index, journal::RecordTime now,
                            Done on_done);
-  // The rest end `+1 MIN` moved: one new version of the session's record.
-  void set_session_rest(const journal::RecordId& session_id, const session::RestEnd& rest, journal::RecordTime now,
-                        Done on_done);
+  // `+1 MIN` (GLOSSARY "Rest change"): one new rest_change record of this device's, for the rest after `set_id`.
+  void add_rest_change(const journal::RecordId& session_id, const journal::RecordId& set_id, int32_t add_ms,
+                       journal::RecordTime now, Done on_done);
   // Edits. Each record's changed_at_ms and is_approx are its "now"; the store raises the time past the kept version's.
   void save(std::vector<journal::Record> records, Done on_done);
 
@@ -63,6 +63,9 @@ class TrainingStore {
   std::function<void()> on_changed;  // after a write is applied, before its on_done
   // After a write of the device's own records is applied (never a pulled one): there is something to send.
   std::function<void()> on_own_write;
+  // The same write's records, as written (with their seq), just before on_own_write: the shown live state's pending
+  // writes (app::ShownLiveState).
+  std::function<void(const std::vector<journal::Record>&)> on_own_records;
 
  private:
   struct Version {

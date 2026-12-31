@@ -2,6 +2,7 @@
 #include "sync/service/sync_service.h"
 
 #include <algorithm>
+#include <cstddef>
 #include <span>
 #include <utility>
 
@@ -285,6 +286,7 @@ void SyncService::begin_cycle() {
 void SyncService::stop_cycle() {
   is_cycle_running_ = false;
   is_pulling_ = false;
+  if (std::exchange(is_pushing_, false) && on_push_ended) on_push_ended();
   ++cycle_number_;
   end_attempt(cycle_attempt_);
   batch_.clear();
@@ -346,8 +348,14 @@ void SyncService::post_batch(size_t count) {
   request.bearer_token = token_;
   request.body = encode_push_body(ports_.journal.get_writer(), ports_.record_time().unix_ms,
                                   std::span<const journal::Record>(batch_.data(), count));
+  is_pushing_ = true;
   send(cycle_attempt_, std::move(request),
-       in_cycle([this, count](const shared::Result<shared::HttpResponse>& reply) { on_push_reply(reply, count); }));
+       in_cycle([this, count](const shared::Result<shared::HttpResponse>& reply) {
+         is_pushing_ = false;
+         on_push_reply(reply, count);
+         // Also when the next batch went out meanwhile: a live message that came before it cannot hold its records.
+         if (on_push_ended) on_push_ended();
+       }));
 }
 
 void SyncService::on_push_reply(const shared::Result<shared::HttpResponse>& reply, size_t count) {
@@ -355,7 +363,8 @@ void SyncService::on_push_reply(const shared::Result<shared::HttpResponse>& repl
   switch (judgement.verdict) {
     case PushVerdict::acked: {
       is_just_paired_ = false;
-      if (const auto counts = parse_push_reply(reply->body)) {
+      const auto counts = parse_push_reply(reply->body);
+      if (counts) {
         hand_on_server_time(*reply, counts->db_id);
         log("sync: pushed " + std::to_string(count) + ", acked " + std::to_string(judgement.acked_seq) + ", stored " +
             std::to_string(counts->stored) + ", kept " + std::to_string(counts->kept));
@@ -365,6 +374,10 @@ void SyncService::on_push_reply(const shared::Result<shared::HttpResponse>& repl
       marks_.db_id = judgement.db_id;
       db_change_count_ = 0;
       refresh_waiting();
+      if (counts && counts->change_no) {
+        confirmed_change_no_ = *counts->change_no;
+        if (on_confirmed) on_confirmed(confirmed_change_no_, status_.waiting_count == 0);
+      }
       write_marks([this] { push(); });
       return;
     }
@@ -530,7 +543,9 @@ void SyncService::finish_page() {
 
 void SyncService::hand_on_server_time(const shared::HttpResponse& reply, std::string_view reply_db_id) {
   if (!marks_.db_id.empty() && reply_db_id != marks_.db_id) return;
-  if (reply.server_time_ms && on_server_time) on_server_time(*reply.server_time_ms, reply.round_trip_ms);
+  if (reply.server_time_ms && on_server_time) {
+    on_server_time(*reply.server_time_ms, reply.round_trip_ms, reply.received_uptime_ms);
+  }
 }
 
 void SyncService::change_db(const std::string& db_id, std::function<void()> then) {
@@ -545,6 +560,8 @@ void SyncService::change_db(const std::string& db_id, std::function<void()> then
   log("sync: server database changed: sending everything again");
   marks_ = {.acked_seq = 0, .db_id = db_id, .pull_cursor = 0};
   refresh_waiting();
+  confirmed_change_no_ = 0;
+  if (on_confirmed) on_confirmed(0, false);
   const uint32_t delay_ms = get_db_change_delay_ms(db_change_count_);
   write_marks([this, delay_ms, then = std::move(then)] { post_in_cycle(delay_ms, then); });
 }
@@ -553,6 +570,7 @@ void SyncService::change_db(const std::string& db_id, std::function<void()> then
 // read-only journal writes nothing.
 void SyncService::write_marks(std::function<void()> then) {
   if (ports_.journal.get_status().state != journal::JournalState::ok) {
+    if (on_marks_written) on_marks_written();
     then();
     return;
   }
@@ -565,6 +583,7 @@ void SyncService::write_marks(std::function<void()> then) {
         } else {
           log("sync: marks not saved: " + to_text(written.error()));
         }
+        if (on_marks_written) on_marks_written();
         if (number == cycle_number_ && is_cycle_running_) then();
       });
 }

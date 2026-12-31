@@ -10,6 +10,7 @@
 // dropped. on_status_changed and pair's on_done always run from a posted job, never inside the call that caused them.
 
 #include <atomic>
+#include <cstddef>
 #include <cstdint>
 #include <functional>
 #include <memory>
@@ -67,6 +68,7 @@ class SyncService {
   SyncStatus get_status() const { return status_; }
   // The server's pages are coming in: the store changes once per appended chunk until this is false again.
   bool is_pulling() const { return is_pulling_; }
+  bool is_pushing() const { return is_pushing_; }  // a push's reply is not handled yet
   std::optional<ServerAddress> get_server_address() const { return address_; }
   // A different address forgets the token (a token is one server's); the same one changes nothing.
   shared::Result<void> set_server_address(const ServerAddress& address);
@@ -81,7 +83,19 @@ class SyncService {
   std::function<void(bool is_needed)> on_server_proof_needed;
   // The server's time (X-Server-Time-Ms) of a genuine reply only, for the clock: an acked push or a pulled page of the
   // known database, or a pairing while none is known. Never an error, a refusal or a reply that doesn't parse.
-  std::function<void(int64_t unix_ms, int64_t round_trip_ms)> on_server_time;
+  // received_uptime_ms: when the reply's headers were read (nullopt: now).
+  std::function<void(int64_t unix_ms, int64_t round_trip_ms, std::optional<int64_t> received_uptime_ms)> on_server_time;
+  // The confirmed change number (shared live state): after an acked push whose reply names the server's newest change
+  // number, that number and whether the outbox is now empty; 0 and false when the server's database changed. A `live`
+  // message stamped at or above it holds every write of this device's the server has.
+  std::function<void(int64_t change_no, bool is_outbox_empty)> on_confirmed;
+  // A push batch's reply handled (after on_confirmed; the next batch may be in flight already), or the cycle ended
+  // under it.
+  std::function<void()> on_push_ended;
+  // The sync marks were written, or kept in memory when the journal can't take them: get_marks() may name a new db_id.
+  std::function<void()> on_marks_written;
+  int64_t get_confirmed_change_no() const { return confirmed_change_no_; }
+  const journal::SyncMarks& get_marks() const { return marks_; }  // this run's: the ack and the database id
 
  private:
   // One kind of request in flight at a time: its attempt number, shared with the HTTP worker's is_wanted. 0: none.
@@ -150,7 +164,8 @@ class SyncService {
   bool is_backing_off_ = false;   // the scheduled cycle is a retry after a failure: the outbox check waits for it
   int32_t failure_count_ = 0;     // cycles in a row that couldn't reach the server
   bool is_past_deadline_ = false;  // the reply being handled is the deadline's, not the client's
-  bool has_unsent_write_ = false;  // an own write the running cycle's outbox reads may have missed
+  bool has_unsent_write_ = false;    // an own write the running cycle's outbox reads may have missed
+  int64_t confirmed_change_no_ = 0;  // 0: none since the start or since the database changed
   int32_t db_change_count_ = 0;   // database changes in a row, with no acked push or pulled page between them
   bool is_just_paired_ = false;   // no push acked and no page pulled since the pairing: its database is the owner's
 
@@ -158,6 +173,7 @@ class SyncService {
   bool is_cycle_running_ = false;
   uint32_t cycle_number_ = 0;  // a job of an older cycle does nothing
   bool is_pulling_ = false;
+  bool is_pushing_ = false;
   // Asked for during the running cycle, for one more after it.
   int64_t noted_change_no_ = 0;
   bool is_check_wanted_ = false;

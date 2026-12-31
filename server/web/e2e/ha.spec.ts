@@ -168,7 +168,8 @@ class FakeHa {
         }
       },
     );
-    await page.routeWebSocket(/\/api\/v1\/stream$/, (ws) => {
+    // The app opens the stream with `?live=1` (the shared live state): the query must match too.
+    await page.routeWebSocket(/\/api\/v1\/stream(\?.*)?$/, (ws) => {
       this.socket = ws;
       const server = ws.connectToServer();
       // The record sync stays the server's; its Home Assistant frames (it has no login) are left out.

@@ -63,9 +63,10 @@ goes from under a finger. STATS and ROUTINES are built again only when what they
 - A check asked for during a cycle (the channel's after a 401) runs right after it, also when the cycle ended refused,
   journal full or paired.
 - After a write of the device's own records (`TrainingStore::on_own_write`) the waiting count (`last_seq − acked_seq`,
-  from the writer's cached values) is computed at once, and 1 s later (`kOwnWritePushMs`) a cycle starts, unless one
-  runs or a backoff is waited out. So a logged set reads `1 WAITING` at once and goes within seconds. A write during a
-  cycle's pull starts the next cycle 1 s after it ends.
+  from the writer's cached values) is computed at once, and a cycle starts at once (`kOwnWritePushMs` 0; shared live
+  state, SL6), unless one runs or a backoff is waited out. So a logged set or a `+1 MIN` reaches the server, and from it
+  every other screen, without a wait. A write during a running cycle (its outbox read was before it) starts one more
+  cycle right after that one ends.
 - Every 30 s (`kOutboxCheckMs`) the count is computed again; records waiting and no cycle or backoff → a cycle.
 - Offline: the next cycle after 30 s, 60 s, 120 s, 300 s, then 900 s (`get_retry_delay_ms`). Refused: after 15 min
   (`kRefusedRetryMs`). Journal full: the pull stops; the next cycle in 15 min, and a logged set still goes at the next
@@ -86,8 +87,32 @@ in a `watch` channel, so a slow client gets only the latest and nothing queues. 
 connection silent for 75 s, and holds at most 64 streams. Revoking a device or ending a web session closes its streams
 with 4401.
 
-**Device** (`ChangesChannel` over a second `shared::EspWsClient`): `ws://<server address>/api/v1/stream` with the device
-token as bearer, on its own task. It runs while the device is paired and the link is up; never in a safe start.
+**Device** (`ChangesChannel` over a second `shared::EspWsClient`): `ws://<server address>/api/v1/stream?live=1` with
+the device token as bearer, on its own task. It runs while the device is paired and the link is up; never in a safe
+start.
+
+- `?live=1`: the stream also carries `live` messages, the server's live session state (GLOSSARY "Live session state").
+  `parse_live_message` reads one of at most 1 KiB (`kLiveMessageMaxBytes`) into a `session::LiveState` and hands it to
+  `ChangesChannel::on_live`; it pulls nothing. `on_open_changed` says when the stream opens and ends.
+- The confirmed change number: an acked push's reply carries the server's newest `change_no`; `SyncService` keeps it
+  (`get_confirmed_change_no`) and tells `on_confirmed(change_no, is_outbox_empty)`. A `live` message stamped at or above
+  it holds every write of the board's the server has. A database change resets it to 0.
+- What the screens show (`app::ShownLiveState`, spec "Devices"): online (the stream open and a `live` message of the
+  paired database in), the `live` state with the board's pending own writes on top (GLOSSARY "Pending own write"): its
+  own records not acked yet, and those of acked pushes whose reply `change_no` is above the last `live` one, dropped
+  when a `live` message reaches it (only while the stream is open: a reconnect keeps them until its first message).
+  Each record counts in its newest version. A `live` message that comes while a push is in flight
+  (`SyncService::is_pushing`) waits for that batch's reply (`on_push_ended`), so a write it already holds is not laid
+  on top again, but 2 s at most from the hold's first message (`kMaxHoldMs`: a slow POST does not freeze the screen);
+  one of a database the sync marks don't name yet (just paired, or the database changed) waits until they do
+  (`SyncService::on_marks_written`). The form's set number counts the server's next set too, and LOG SET writes the
+  number the form shows, so a set logged before the pull is not a second set 2.
+  A pending `+1 MIN` adds to the shown rest; a pending own set later than the last set takes over last set, rest and
+  next; an earlier one, an undo of another set or a variant write work `next` out again; an undo of the shown last set
+  shows the board's own decision until confirmed. Offline (the stream down, or no `live` message yet): the board's own
+  decision. The rest alarm, HOME (the pill, IN PROGRESS and the pill's tap) and the session screen (its readout is the
+  shown rest) read it; `+1 MIN` names the shown rest's set and LOG SET joins the shown session when the routine matches
+  (`app::find_join_session`). Every change of it redraws those three in a job of its own, also during a pull.
 
 - Link up: a try after 1 s; a drop or a refusal: again after 1, 2, 4, 8, 16, then 30 s. Only a connection that stayed
   open 30 s starts these waits over, so a socket that opens and drops cannot hammer the server.
@@ -113,6 +138,11 @@ against from it (`web-session.md`).
 
 The device sets its clock from it. The order of sources is the workout server, SNTP, Home Assistant's `Date` header: a
 source sets the clock when it is unknown, or at least 1 s off and no source above it set it in the last 3 hours. The
+workout server's time is filtered (shared live state, SL4): of its last 5 samples, each carried on by the uptime, the
+one with the lowest round trip is used, and it sets the clock when that round trip is at most 300 ms and the clock is at
+least 50 ms off (`kServerSamplesKept`, `kMaxServerRoundTripMs`, `kMinServerOffsetMs` in `clock_service.cpp`); only slow
+replies set nothing, and a new server database clears the samples. The session screen redraws the rest readout 15 ms
+after its turn of the second (`session::get_rest_tick_ms`), as the web app does. The
 sync hands the header on (`on_server_time` → `ClockService::apply_workout_server_time`, half the round trip added) from
 a genuine reply only: an acked push or a pulled page of the known database, or a pairing while none is known. A reply
 without the header changes nothing: SNTP carries on (D3).

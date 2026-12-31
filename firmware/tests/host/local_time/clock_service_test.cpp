@@ -1,5 +1,6 @@
 #include <doctest/doctest.h>
 
+#include <cstdlib>
 #include <string>
 #include <vector>
 
@@ -226,18 +227,18 @@ TEST_CASE("server time sets an unknown clock") {
   CHECK(rig.set_by == std::vector<ClockSetBy>{ClockSetBy::workout_server});
 }
 
-TEST_CASE("server time moves a known clock only when 1 s off, and is noted once while trusted") {
+TEST_CASE("server time moves a known clock only when 50 ms off, and is noted once while trusted") {
   Rig rig;
   rig.clock.unix_s = utc(2026, 12, 5, 16, 0);
   rig.service.start();
   rig.set_by.clear();
   const int64_t read_ms = rig.get_read_ms();
-  rig.service.apply_workout_server_time(read_ms + 999, 0);
-  rig.service.apply_workout_server_time(read_ms - 999, 0);
+  rig.service.apply_workout_server_time(read_ms + 49, 0);
+  rig.service.apply_workout_server_time(read_ms - 49, 0);
   CHECK(rig.system_time.set_unix_ms_calls.empty());
   CHECK(rig.set_by == std::vector<ClockSetBy>{ClockSetBy::workout_server});  // the first confirms it
-  rig.service.apply_workout_server_time(read_ms + 1000, 0);
-  CHECK(rig.system_time.set_unix_ms_calls == std::vector<int64_t>{read_ms + 1000});
+  rig.service.apply_workout_server_time(read_ms + 50, 0);
+  CHECK(rig.system_time.set_unix_ms_calls == std::vector<int64_t>{read_ms + 50});
   CHECK(rig.set_by.size() == 2);
 }
 
@@ -449,4 +450,151 @@ TEST_CASE("a database change ends the server's priority over SNTP") {
   rig.service.require_server_proof(true);
   rig.sync_sntp(rig.get_read_ms() + 5'000);
   CHECK(rig.system_time.set_unix_ms_calls.size() == 2);
+}
+
+// SL4: the board's clock within ~50 ms of the server's, from the best of the last five server samples.
+namespace {
+
+// A known clock that reads ms; the server is `offset_ms` ahead of it.
+struct ExactRig : Rig {
+  ExactRig() {
+    clock.exact_unix_ms = utc(2026, 12, 5, 16, 0) * 1000 + 123;
+    clock.unix_s = *clock.exact_unix_ms / 1000;
+    service.start();
+    set_by.clear();
+  }
+  // A server reply `round_trip_ms` long whose estimate (its time + half the round trip) is `off_ms` from the clock.
+  void sample(int64_t off_ms, int64_t round_trip_ms) {
+    service.apply_workout_server_time(clock.get_unix_ms() + off_ms - round_trip_ms / 2, round_trip_ms);
+  }
+};
+
+}  // namespace
+
+TEST_CASE("clock: the server's best sample sets a clock 120 ms off") {
+  ExactRig rig;
+  const int64_t base = rig.clock.get_unix_ms();
+  rig.sample(180, 200);  // a slow reply's estimate: 180 ms off, stepped (the best so far)
+  REQUIRE(rig.system_time.set_unix_ms_calls == std::vector<int64_t>{base + 180});
+  rig.clock.advance_ms(2'000);
+  rig.sample(120 - 180, 40);  // the server is 120 ms ahead of the first clock: 60 ms off the stepped one
+  REQUIRE(rig.system_time.set_unix_ms_calls.size() == 2);
+  CHECK(rig.system_time.set_unix_ms_calls[1] == base + 2'000 + 120);
+  rig.clock.advance_ms(3'000);
+  rig.sample(-50, 150);  // 50 ms off alone, but the 40 ms sample carried by uptime is the best: left alone
+  CHECK(rig.system_time.set_unix_ms_calls.size() == 2);
+  CHECK(rig.clock.get_unix_ms() == base + 5'000 + 120);
+}
+
+TEST_CASE("clock: a clock 40 ms off the best sample is left alone") {
+  ExactRig rig;
+  rig.sample(40, 20);
+  rig.sample(-40, 20);
+  rig.sample(49, 10);
+  CHECK(rig.system_time.set_unix_ms_calls.empty());
+  CHECK(rig.set_by == std::vector<ClockSetBy>{ClockSetBy::workout_server});  // the first confirms it
+  rig.sample(50, 5);
+  CHECK(rig.system_time.set_unix_ms_calls.size() == 1);
+}
+
+TEST_CASE("clock: only slow server samples set nothing") {
+  ExactRig rig;
+  for (const int64_t round_trip_ms : {301, 400, 2'000, 350, 301, 900}) rig.sample(2'000, round_trip_ms);
+  CHECK(rig.system_time.set_unix_ms_calls.empty());
+  CHECK(rig.set_by.empty());
+  // An unknown clock is not set by them either: SNTP or a faster reply sets it.
+  Rig unknown;
+  unknown.service.start();
+  unknown.service.apply_workout_server_time(utc(2026, 12, 5, 16, 0) * 1000, 301);
+  CHECK_FALSE(unknown.service.is_known());
+  unknown.service.apply_workout_server_time(utc(2026, 12, 5, 16, 0) * 1000, 300);
+  CHECK(unknown.service.is_known());
+}
+
+TEST_CASE("clock: the best of the last five, not of all") {
+  ExactRig rig;
+  rig.sample(0, 10);  // the best, until five newer ones push it out
+  for (int i = 0; i < 4; ++i) {
+    rig.clock.advance_ms(1'000);
+    rig.sample(200, 100);
+  }
+  CHECK(rig.system_time.set_unix_ms_calls.empty());  // the 10 ms one still holds
+  rig.clock.advance_ms(1'000);
+  rig.sample(200, 100);  // the fifth newer one: the 10 ms sample is out, the newest of the ties is the best
+  REQUIRE(rig.system_time.set_unix_ms_calls.size() == 1);
+  // A new server database clears them: the next sample is judged alone.
+  rig.service.require_server_proof(false);
+}
+
+TEST_CASE("clock: SNTP and the date header still move the clock only when 1 s off") {
+  ExactRig rig;
+  rig.service.set_link_up(true);
+  const int64_t read = rig.clock.get_unix_ms();
+  rig.sync_sntp(read + 999);
+  CHECK(rig.system_time.set_unix_ms_calls.empty());
+  rig.sync_sntp(read + 1'000);
+  CHECK(rig.system_time.set_unix_ms_calls.size() == 1);
+}
+
+TEST_CASE("clock: a new server database clears the samples") {
+  ExactRig rig;
+  rig.service.set_link_up(true);
+  rig.sample(0, 10);
+  rig.service.require_server_proof(true);  // waits for SNTP to agree
+  rig.sync_sntp(rig.clock.get_unix_ms());  // agrees on the next sample
+  rig.clock.advance_ms(1'000);
+  rig.sample(200, 100);  // judged without the old database's 10 ms sample
+  CHECK(rig.system_time.set_unix_ms_calls.size() == 1);
+}
+
+// Security review: the SNTP bound holds for the sample that is offered, not only for the newest one.
+TEST_CASE("clock: a bad fast sample from before SNTP is not chosen after SNTP answers") {
+  ExactRig rig;
+  rig.service.set_link_up(true);
+  const int64_t truth = rig.clock.get_unix_ms();
+  rig.sample(10 * 60'000, 10);  // 10 min off, fast: no SNTP yet to bound it, so it sets the clock
+  REQUIRE(rig.system_time.set_unix_ms_calls.size() == 1);
+  rig.sync_sntp(truth);  // SNTP far off the server-set clock: wins, the server's samples are gone
+  REQUIRE(rig.clock.get_unix_ms() == truth);
+  rig.clock.advance_ms(1'000);
+  rig.sample(200, 100);  // a good, slower sample
+  CHECK(rig.clock.get_unix_ms() == truth + 1'000 + 200);
+}
+
+TEST_CASE("clock: a stored sample over 5 min off a recent SNTP answer is dropped before the best is chosen") {
+  ExactRig rig;
+  rig.service.set_link_up(true);
+  const int64_t truth = rig.clock.get_unix_ms();
+  rig.sample(0, 10);           // the best
+  rig.sample(10 * 60'000, 20);  // 10 min off, the second best: kept, not chosen, no SNTP yet to bound it
+  CHECK(rig.system_time.set_unix_ms_calls.empty());
+  rig.sync_sntp(truth);  // agrees with the clock
+  for (int i = 0; i < 5; ++i) {  // the 10 min sample is dropped at once; the 10 ms one goes out with the fifth
+    rig.clock.advance_ms(1'000);
+    rig.sample(200, 100);
+  }
+  // Never set from the 10 min sample: from the good ones only.
+  for (const int64_t set : rig.system_time.set_unix_ms_calls) CHECK(std::llabs(set - rig.clock.get_unix_ms()) < 60'000);
+  CHECK(rig.clock.get_unix_ms() == truth + 5'000 + 200);
+}
+
+TEST_CASE("clock: pairing again drops the old server's samples") {
+  ExactRig rig;
+  rig.sample(0, 10);
+  rig.service.require_server_proof(false);  // the owner paired (again)
+  rig.clock.advance_ms(1'000);
+  rig.sample(200, 100);  // judged alone
+  CHECK(rig.system_time.set_unix_ms_calls.size() == 1);
+}
+
+TEST_CASE("clock: a server sample handed on 80 ms after it arrived sets the same clock as one handed on at once") {
+  ExactRig rig;
+  const int64_t arrived_uptime = rig.clock.get_uptime_ms();
+  const int64_t read_at_arrival = rig.clock.get_unix_ms();
+  // The server is 100 ms ahead; its reply (a 20 ms round trip) is read on the main loop 80 ms later.
+  const int64_t server_ms = read_at_arrival + 100 - 10;
+  rig.clock.advance_ms(80);
+  rig.service.apply_workout_server_time(server_ms, 20, arrived_uptime);
+  REQUIRE(rig.system_time.set_unix_ms_calls.size() == 1);
+  CHECK(rig.system_time.set_unix_ms_calls[0] == read_at_arrival + 80 + 100);
 }

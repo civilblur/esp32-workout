@@ -44,10 +44,16 @@ LogSetPlan plan_log_set(std::span<const Session> sessions, std::span<const Logge
                         const LogSetRequest& request, journal::RecordTime now, int64_t gap_ms,
                         const std::function<journal::RecordId()>& make_id) {
   LogSetPlan plan;
-  const auto running = find_running_session(sessions, sets, now.unix_ms, gap_ms);
-  const Session* joined = running ? find_session(sessions, *running) : nullptr;
-  if (joined != nullptr && joined->routine_id != request.routine_id) joined = nullptr;
-  if (joined == nullptr) {
+  std::optional<journal::RecordId> joined;
+  if (request.is_join_decided) {
+    // The shown state's session: it may be another device's canonical session not pulled here yet.
+    joined = request.join_session_id;
+  } else {
+    const auto running = find_running_session(sessions, sets, now.unix_ms, gap_ms);
+    const Session* found = running ? find_session(sessions, *running) : nullptr;
+    if (found != nullptr && found->routine_id == request.routine_id) joined = found->id;
+  }
+  if (!joined) {
     plan.new_session = Session{.id = make_id(),
                                .routine_id = request.routine_id,
                                .variant_index = request.variant_index,
@@ -55,11 +61,13 @@ LogSetPlan plan_log_set(std::span<const Session> sessions, std::span<const Logge
                                .day = local_time::to_stockholm(now.unix_ms / 1000).date,
                                .is_approximate = now.is_approximate};
   }
-  const journal::RecordId session_id = joined != nullptr ? joined->id : plan.new_session->id;
+  const journal::RecordId session_id = joined ? *joined : plan.new_session->id;
   plan.set = {.id = make_id(),
               .session_id = session_id,
               .exercise_id = request.exercise_id,
-              .set_number = count_sets_done(sets, session_id, request.exercise_id) + 1,
+              .set_number = joined && request.set_number && *request.set_number >= 1
+                                ? *request.set_number
+                                : count_sets_done(sets, session_id, request.exercise_id) + 1,
               .weight_g = request.weight_g,
               .reps = request.reps,
               .logged_at_ms = now.unix_ms,
@@ -118,5 +126,23 @@ SetPrefill get_prefill(std::span<const Session> sessions, std::span<const Logged
 }
 
 calendar::Date get_session_day(const Session& session) { return session.day; }
+
+std::optional<journal::RecordId> find_next_exercise(std::span<const NextRow> rows,
+                                                    const journal::RecordId& last_exercise_id) {
+  const auto is_open = [](const NextRow& row) { return !row.is_hidden && row.done < row.sets; };
+  const auto same = std::ranges::find_if(
+      rows, [&](const NextRow& row) { return row.exercise_id == last_exercise_id && is_open(row); });
+  if (same != rows.end()) return same->exercise_id;
+  const auto first = std::ranges::find_if(rows, is_open);
+  if (first != rows.end()) return first->exercise_id;
+  return std::nullopt;
+}
+
+std::optional<journal::RecordId> find_session_to_join(const std::optional<LiveState::Session>& live,
+                                                      const std::optional<journal::RecordId>& running_of_routine,
+                                                      const std::optional<journal::RecordId>& routine_id) {
+  if (live && live->routine_id == routine_id) return live->id;
+  return running_of_routine;
+}
 
 }  // namespace session

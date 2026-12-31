@@ -692,3 +692,25 @@ test('a stale reply after a log-out pulls and caches nothing', async () => {
   expect(await store.loadReplica()).toEqual({ records: [], meta: null });
   expect(await store.outbox()).toHaveLength(1);
 });
+
+test('the confirmed change number is shared by two tabs', async () => {
+  const server = new FakeServer();
+  const store = memoryStore();
+  const [one, two] = channels(2);
+  const a = await open(server, { store, channel: one! });
+  const b = await open(server, { store, channel: two! });
+  expect(await a.outbox.confirmedChangeNo()).toBe(0);
+  server.down = true;
+  await b.outbox.enqueue([set('s1')]);
+  await settle();
+  server.down = false;
+  // Tab a sends tab b's write.
+  await a.outbox.flush();
+  await settle();
+  expect(await a.outbox.confirmedChangeNo()).toBe(1);
+  expect(await b.outbox.confirmedChangeNo()).toBe(1);
+  expect(b.outbox.confirmedSeen()).toBe(1);
+  // Reset on another database: a number of the old one says nothing of the new.
+  await store.removePending('none', 1, { dbId: 'f'.repeat(32), changeNo: 40 });
+  expect(await b.outbox.confirmedChangeNo()).toBe(0);
+});

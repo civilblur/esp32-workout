@@ -5,24 +5,24 @@
  */
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 
+import { newId } from '../../../model/ids';
 import type { NewPendingWrite } from '../../../model/localStore';
 import type { LoggedSet, RestAlarm, RestAlarmStop, Routine } from '../../../model/records';
-import { useOutbox, useOutboxState, useSnapshot } from '../../../model/ReplicaProvider';
+import { useOutbox, useOutboxState, useShownLiveState, useSnapshot } from '../../../model/ReplicaProvider';
 import { serverNow } from '../../../model/serverClock';
 import {
   findSelected,
-  lastCountedSetOf,
   lastSetOf,
   LOG_HOLD_MS,
   planLogSet,
   prefill,
   REST_STEP_MS,
-  restEndMs,
-  restOf,
   sessionRows,
+  sessionToJoin,
   type SessionRow,
 } from '../../../model/session';
 import { nextVariant, variantName } from '../../../model/suggestion';
+import { runningOf } from '../../../model/shownLive';
 import { runningSession, type RunningSession } from '../../../model/summary';
 import { hrefOf, redirect, type Route } from '../../router';
 import { useRedrawAt } from '../../useRunningSession';
@@ -92,7 +92,9 @@ export function useSessionModel(route: SessionRoute): SessionModel {
   const snapshot = useSnapshot();
   const outbox = useOutbox();
   const { ready } = useOutboxState();
-  const running = runningSession(snapshot, serverNow());
+  // The shown live state (spec "Devices"): the server's while the stream is open, with this page's taps on top.
+  const shown = useShownLiveState().session;
+  const running = runningOf(shown, snapshot);
   useRedrawAt(running?.endsAtMs);
 
   const [tappedId, setTappedId] = useState<string | null>(null);
@@ -107,6 +109,12 @@ export function useSessionModel(route: SessionRoute): SessionModel {
   const [busy, setBusy] = useState(false);
   const [held, setHeld] = useState(false);
   useEffect(() => () => clearTimeout(holdTimer.current), []);
+  /** The ids this page enqueued: its own sets keep its own rule. */
+  const enqueued = useRef(new Set<string>());
+  /** The shown last set as last seen; `undefined` until the first render with `ready`, which seeds it. */
+  const lastSeen = useRef<{ atMs: number; id: string } | null | undefined>(undefined);
+  /** A layer holds the selected row (`pin`): a set logged elsewhere does not move it meanwhile. */
+  const pinned = useRef(false);
 
   const record = (id: string | null) => snapshot.routines.find((r) => r.id === id);
   const visible = (id: string | null) => {
@@ -119,7 +127,9 @@ export function useSessionModel(route: SessionRoute): SessionModel {
   const variantCount = routine?.variants.length ?? 0;
   const asked = route.variant !== null && route.variant <= variantCount ? route.variant - 1 : null;
   const variantIndex = session ? session.variantIndex : routine ? (asked ?? nextVariant(snapshot, routine)) : -1;
-  const rows = session || routine ? sessionRows(snapshot, routine, variantIndex, session?.sessionId ?? null) : [];
+  // The session with its twins (L1): their sets count as its own.
+  const group = session ? (shown?.id === session.sessionId ? [shown.id, ...shown.twins] : session.sessionId) : null;
+  const rows = session || routine ? sessionRows(snapshot, routine, variantIndex, group) : [];
   const gone = ready && rows.length === 0;
 
   useLayoutEffect(() => {
@@ -128,19 +138,38 @@ export function useSessionModel(route: SessionRoute): SessionModel {
 
   const at = rows.length === 0 ? -1 : findSelected(rows, tappedId);
   const row = rows[at];
-  const sessionId = session?.sessionId ?? null;
   const setNumber = row ? row.done + 1 : 1;
-  const form = row ? (typed.get(row.exercise.id) ?? prefill(snapshot, row, sessionId, setNumber)) : null;
-  const lastSet = row && sessionId !== null ? lastSetOf(snapshot, sessionId, row.exercise.id) : null;
+  const form = row ? (typed.get(row.exercise.id) ?? prefill(snapshot, row, group, setNumber)) : null;
+  const lastSet = row && group !== null ? lastSetOf(snapshot, group, row.exercise.id) : null;
   const title = (session ? record(session.routineId) : record(route.routineId))?.name ?? null;
 
-  const stored = session && snapshot.sessions.find((s) => s.id === session.sessionId);
-  const last = stored ? lastCountedSetOf(snapshot, stored.id) : null;
-  let rest: SessionRest | null = null;
-  if (stored && last) {
-    const endMs = restEndMs(stored, last, restOf(snapshot, routine, rows, last.exerciseId));
-    rest = { setId: last.id, endMs, totalMs: endMs - last.loggedAtMs };
-  }
+  // The shown session's rest, when the page shows that session.
+  const rest: SessionRest | null =
+    session && shown?.rest ? { setId: shown.rest.setId, endMs: shown.rest.endsAtMs, totalMs: shown.rest.totalMs } : null;
+
+  // Spec "Following what was done on another device": a later set logged elsewhere (the board, another browser, another
+  // tab) moves the selection to the shown next exercise. The first load, a reload, an undo and this page's own sets
+  // move nothing; what was typed stays with its exercise.
+  const shownLastId = shown?.lastSet.id ?? null;
+  const shownLastAtMs = shown?.lastSet.loggedAtMs ?? 0;
+  const shownNext = shown?.next?.exerciseId ?? null;
+  const followed = session !== null && shown?.id === session.sessionId;
+  useEffect(() => {
+    if (!ready) return;
+    const seen = lastSeen.current;
+    const last = shownLastId === null ? null : { atMs: shownLastAtMs, id: shownLastId };
+    if (seen === undefined) {
+      lastSeen.current = last;
+      return;
+    }
+    if (last === null || (seen !== null && (last.atMs < seen.atMs || (last.atMs === seen.atMs && last.id <= seen.id)))) {
+      return;
+    }
+    lastSeen.current = last;
+    if (enqueued.current.has(last.id) || !followed || shownNext === null || pinned.current) return;
+    setTappedId(shownNext);
+    setKeptByUndo(false);
+  }, [ready, shownLastId, shownLastAtMs, shownNext, followed]);
 
   const type = (change: Partial<SessionForm>) => {
     if (!row || !form) return;
@@ -149,6 +178,7 @@ export function useSessionModel(route: SessionRoute): SessionModel {
 
   // A write the store refuses shows nothing as logged and keeps the form as it was; the console says why.
   const write = (writes: NewPendingWrite[], then: () => void = () => {}) => {
+    for (const each of writes) enqueued.current.add(each.id);
     writing.current = true;
     setBusy(true);
     outbox
@@ -162,13 +192,21 @@ export function useSessionModel(route: SessionRoute): SessionModel {
 
   const logSet = () => {
     if (!ready || !row || !form || writing.current || holding.current) return;
+    // To join the running session the routine must be its own, a deleted one's included.
+    const routineId = session ? session.routineId : (routine?.id ?? null);
+    // L1: the shown session when it is this routine's (the canonical one, which the page may not have pulled), else
+    // this routine's own running session, else a new one.
+    const own = runningSession(snapshot, serverNow());
+    const joinSessionId = sessionToJoin(shown, own && own.routineId === routineId ? own.sessionId : null, routineId);
     const request = {
-      // To join the running session the routine must be its own, a deleted one's included.
-      routineId: session ? session.routineId : (routine?.id ?? null),
+      routineId,
       variantIndex,
       exerciseId: row.exercise.id,
       weightG: form.weightG,
       reps: form.reps,
+      joinSessionId,
+      // Only the shown session's twins count with it; a routine's own running session has none here.
+      twins: shown && joinSessionId === shown.id ? shown.twins : [],
     };
     const planned = planLogSet(snapshot, request, serverNow());
     // This set ends the row again after an UNDO: on to the next exercise with sets left, as after any last set. Let go
@@ -189,8 +227,9 @@ export function useSessionModel(route: SessionRoute): SessionModel {
 
   const addRestMinute = () => {
     if (!ready || !session || !rest || writing.current) return;
-    const patch = { rest: { set_id: rest.setId, ends_at_ms: rest.endMs + REST_STEP_MS } };
-    write([{ id: session.sessionId, kind: 'session', patch }]);
+    // GLOSSARY "Rest change": its own record, so every tap on every device counts, two at once too.
+    const patch = { session_id: session.sessionId, set_id: rest.setId, add_ms: REST_STEP_MS };
+    write([{ id: newId(), kind: 'rest_change', patch }]);
   };
 
   const undo = () => {
@@ -240,7 +279,11 @@ export function useSessionModel(route: SessionRoute): SessionModel {
     },
     pin: () => {
       setTappedId(row?.exercise.id ?? null);
-      return () => setTappedId(tappedId);
+      pinned.current = true;
+      return () => {
+        pinned.current = false;
+        setTappedId(tappedId);
+      };
     },
     setWeight: (weightG) => type({ weightG }),
     setReps: (reps) => type({ reps }),

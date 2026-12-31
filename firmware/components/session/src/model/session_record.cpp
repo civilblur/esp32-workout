@@ -1,6 +1,9 @@
 #include "session/model/session_record.h"
 
 #include <algorithm>
+#include <cstddef>
+#include <cstdint>
+#include <string_view>
 
 #include <limits>
 #include <optional>
@@ -98,6 +101,31 @@ shared::Result<Session> decode_session(const journal::Record& record) {
   if (session.rest) data->take("rest");
   session.other_keys = data->take_rest();
   return session;
+}
+
+std::string encode_rest_change_data(const RestChange& change) {
+  journal::DataWriter data;
+  if (change.session_id) data.add_string("session_id", change.session_id->to_hex());
+  data.add_string("set_id", change.set_id.to_hex());
+  data.add_int("add_ms", change.add_ms);
+  return data.finish(change.other_keys);
+}
+
+shared::Result<RestChange> decode_rest_change(const journal::Record& record) {
+  auto data = journal::DataReader::open(record, journal::RecordKind::rest_change);
+  if (!data) return std::unexpected(data.error());
+  const auto session_id = data->take_id("session_id");
+  const auto set_id = data->take_id("set_id");
+  const auto add_ms = data->take_int("add_ms");
+  // As on the server and the web: without a set or a whole `add_ms` it is none; a session is information only.
+  if (!set_id || !add_ms) return std::unexpected(shared::Error::protocol_invalid);
+  return RestChange{.id = record.id,
+                    .session_id = session_id,
+                    .set_id = *set_id,
+                    .add_ms = *add_ms,
+                    .is_hidden = record.is_hidden,
+                    .changed_at_ms = record.changed_at_ms,
+                    .other_keys = data->take_rest()};
 }
 
 std::string encode_set_data(const LoggedSet& set) {

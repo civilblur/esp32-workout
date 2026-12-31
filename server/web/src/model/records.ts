@@ -132,6 +132,14 @@ export interface LoggedSet extends Base {
   corrects: string | null;
 }
 
+/** GLOSSARY "Rest change": one `+1 MIN`, insert-only; `setId` alone decides which rest it moves. */
+export interface RestChange extends Base {
+  /** Information only; `null` on a record without one. */
+  sessionId: string | null;
+  setId: string;
+  addMs: number;
+}
+
 export interface WeightPlate extends Base {
   weightG: number;
   count: number;
@@ -197,7 +205,8 @@ export type Parsed =
   | { kind: 'weight_chip'; value: WeightPlate }
   | { kind: 'handle'; value: Handle }
   | { kind: 'ha_settings'; value: HaSettings }
-  | { kind: 'trigger'; value: TriggerButton };
+  | { kind: 'trigger'; value: TriggerButton }
+  | { kind: 'rest_change'; value: RestChange };
 
 export const SEED_SETTINGS_ID = 'e4e53ab7f7349569bc7546f9eccb9f85';
 export const SEED_ROTATION_ID = '74d6a05d3fc075f17322ad6a1afd22e9';
@@ -399,6 +408,14 @@ export function parseRecord(r: PulledRecord): Parsed | null {
       const loggedAtMs = take('logged_at_ms', whole, r.changed_at_ms);
       const corrects = take('corrects', text, null);
       return { kind: r.kind, value: { ...base, sessionId, exerciseId, setNo, weightG, reps, loggedAtMs, corrects } };
+    }
+    case 'rest_change': {
+      // `set_id` alone decides which rest it moves; without it or a whole `add_ms` it is none (as the server, the board).
+      const sessionId = take('session_id', text, null);
+      const setId = take('set_id', text, null);
+      const addMs = take('add_ms', whole, null);
+      if (setId === null || addMs === null) return null;
+      return { kind: r.kind, value: { ...base, sessionId, setId, addMs } };
     }
     case 'weight_chip':
       return {

@@ -360,6 +360,7 @@ test.describe('the IndexedDB store passes the local store suite in Chromium', ()
       'putPending',
       'mergePending',
       'removePending',
+      'confirmed',
       'refuse',
       'refused',
     ];
@@ -456,18 +457,35 @@ test('two sets logged, the rest counts down, +1 MIN adds a minute', async () => 
   await tabletShots('rest', () => expect(timer()).toBeInViewport({ ratio: 1 }));
 
   await button(words.addMinuteLabel(3)).click();
+  // GLOSSARY "Rest change": its own record; the session is not written.
   await expect
-    .poll(async () => (await storedSession()).session.data.rest)
-    .toEqual({ set_id: sets[1]!.id, ends_at_ms: before + 90_000 + 60_000 });
+    .poll(async () => (await records()).filter((r) => r.kind === 'rest_change').map((r) => r.data))
+    .toEqual([{ session_id: sessionId, set_id: sets[1]!.id, add_ms: 60_000 }]);
+  expect((await storedSession()).session.data.rest).toBeUndefined();
   await expect.poll(seconds).toBeGreaterThan(started);
+  expect(before).toBeGreaterThan(0);
 
-  // Over: the rest's end moved into the past, as another browser's write would.
-  const stored = (await storedSession()).session;
-  const past = { set_id: sets[1]!.id, ends_at_ms: Date.now() - 20_000 };
-  await write([again(stored, { data: { ...stored.data, rest: past } })]);
-  await page.reload();
-  await expect(timer()).toContainText('+0:');
-  await shot('over');
+  // Over, as another browser's writes would make it: the rest change hidden and the exercise's rest in the routine
+  // set to 1 s, so the rest ended a second after set 2 (a rest of 0 is none: no countdown). The routine is put back
+  // after.
+  const change = (await records()).find((r) => r.kind === 'rest_change')!;
+  const routine = await byId(routineB.id);
+  type Item = Record<string, unknown>;
+  const noRest = (items: unknown) =>
+    (items as Item[]).map((item) => (item.exercise_id === sets[1]!.data.exercise_id ? { ...item, rest_s: 1 } : item));
+  const data = routine.data as { items: Item[]; variants?: Item[][] };
+  await write([
+    again(change, { hidden: true }),
+    again(routine, { data: { ...data, items: noRest(data.items), variants: (data.variants ?? []).map(noRest) } }),
+  ]);
+  try {
+    await page.reload();
+    await expect(timer()).toContainText('+0:');
+    await shot('over');
+  } finally {
+    // Put back even when a step above fails: the later tests read routine B.
+    await write([again(await byId(routineB.id), { data: routine.data })]);
+  }
 });
 
 test('UNDO SET 2 hides it', async () => {
@@ -889,5 +907,52 @@ test('over plain HTTP: a typed REPS is logged, a reload asks first while a set w
     await own.close();
   } finally {
     await insecure.close();
+  }
+});
+
+// The owner's case (spec "Devices"): two pages on one account follow each other through the server's `live` messages,
+// with no reload and no pull of their own.
+test('two pages follow each other: a set in one moves the other, and +1 MIN in both adds two minutes', async ({
+  browser,
+}, info) => {
+  await seed();
+  const href = `/session?routine=${routineB.id}&variant=1`;
+  const open = async () => {
+    const own = await browser.newContext(info.project.use);
+    const login = await own.request.post('/api/v1/login', { data: { username: USERNAME, password: PASSWORD } });
+    expect(login.status()).toBe(200);
+    const shown = await own.newPage();
+    await shown.goto(href);
+    await expect(shown.getByRole('heading', { level: 1, name: 'Routine B', exact: true })).toBeVisible();
+    return { own, shown };
+  };
+  const a = await open();
+  const b = await open();
+  try {
+    const second = (await byId((routineB.data.items as Item[])[1]!.exercise_id!)).data.name as string;
+    const selected = (p: Page) => p.getByRole('button', { name: /, shown$/ });
+    const left = async (p: Page) => {
+      const [minutes, seconds] = (await p.getByRole('timer').innerText()).match(/\d+:\d{2}/)![0].split(':').map(Number);
+      return minutes! * 60 + seconds!;
+    };
+    const quick = { timeout: 2_000 };
+
+    // A logs a set of the second exercise; B shows its rest and moves to it, without a tap.
+    await a.shown.getByRole('button', { name: new RegExp(`^${second},`) }).click();
+    await a.shown.getByRole('button', { name: words.logSet(1), exact: true }).click();
+    await expect(b.shown.getByRole('timer')).toBeVisible(quick);
+    await expect(selected(b.shown)).toHaveAccessibleName(new RegExp(`^${second},`), quick);
+    await expect.poll(async () => Math.abs((await left(a.shown)) - (await left(b.shown))), quick).toBeLessThanOrEqual(1);
+
+    // +1 MIN in both: both count, on both pages.
+    const before = await left(a.shown);
+    await a.shown.getByRole('button', { name: words.addMinuteLabel(2), exact: true }).click();
+    await b.shown.getByRole('button', { name: words.addMinuteLabel(2), exact: true }).click();
+    for (const p of [a.shown, b.shown]) {
+      await expect.poll(() => left(p), quick).toBeGreaterThanOrEqual(before + 120 - 5);
+    }
+  } finally {
+    await a.own.close();
+    await b.own.close();
   }
 });

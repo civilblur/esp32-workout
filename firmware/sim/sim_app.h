@@ -16,6 +16,7 @@
 namespace demo {
 class DemoHomeAssistant;
 class DemoSyncServer;
+class DemoWsClient;
 class DemoWifiRadio;
 class MemoryJournalFiles;
 }
@@ -123,6 +124,8 @@ shared::KvStore* get_sim_reminder_store();  // NVS `reminder` (the reminder take
 history::TrainingStore* get_sim_training();
 media::MediaSource* get_sim_media();  // AppPorts::media
 demo::DemoSyncServer* get_sim_sync_server();  // the server behind AppPorts::sync
+demo::DemoWsClient* get_sim_changes_socket();  // the changes channel's socket (AppPorts::changes)
+int64_t get_sim_unix_ms();                      // the app's wall clock
 demo::DemoHomeAssistant* get_sim_home_assistant();  // Home Assistant behind AppPorts::home_assistant
 home_assistant::HaService* get_sim_ha_service();      // AppPorts::home_assistant
 display::ScreenService* get_sim_screen();     // AppPorts::screen

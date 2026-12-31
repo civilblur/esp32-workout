@@ -8,6 +8,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 
 #include "app/app.h"
 #include "app/model/boot_sequence.h"
@@ -16,6 +17,7 @@
 #include "app/service/ha_start.h"
 #include "app/service/reminder_takeover.h"
 #include "app/service/rest_alarm_watch.h"
+#include "app/service/shown_live_state.h"
 #include "app_shell/frame.h"
 #include "display/ui/screen_views.h"
 #include "lvgl.h"
@@ -83,6 +85,7 @@ class AppController {
   // The store changed: one job at a time reads it again, after the pull when one is coming in.
   void post_training_change(uint32_t delay_ms);
   void apply_training_change();  // SETTINGS, HOME, ROUTINES and STATS read the store again
+  void apply_live_change();      // the rest alarm, HOME and the session screen read the shown live state again
   app_shell::FrameView make_frame_view();
   void refresh_clock();
   void refresh_frame();  // the status bar, in place
@@ -103,11 +106,15 @@ class AppController {
   std::unique_ptr<ReminderTakeover> reminder_takeover_;
   std::unique_ptr<ReminderTakeoverLayer> takeover_layer_;
   std::unique_ptr<RestAlarmWatch> rest_alarm_watch_;
+  // What the screens show of the live session state (spec "Devices"); from the start, fed by the changes channel, the
+  // sync's confirmations and the store's own writes.
+  std::unique_ptr<ShownLiveState> shown_live_;
   std::unique_ptr<BootController> boot_;  // while the boot screen runs its sequence
   std::unique_ptr<SetupController> setup_;
   std::unique_ptr<HomeController> home_;  // once the frame is up
   std::unique_ptr<SessionController> session_;  // while its screen is up
   bool is_training_change_posted_ = false;
+  bool is_live_change_posted_ = false;
   int64_t hold_off_until_ms_ = 0;  // uptime; LOG's hold-off outlives the session screen
   std::unique_ptr<RoutinesController> routines_;  // once the frame is up
   std::unique_ptr<RoutineEditController> editor_;  // while the routine editor is up

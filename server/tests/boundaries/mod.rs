@@ -35,6 +35,7 @@ pub const ALLOWED: &[(&str, &[&str])] = &[
             "mcp_access",
             "training",
             "restore",
+            "live_session",
         ],
     ),
     ("mcp", &["mcp_access", "training", "stats"]),
@@ -57,6 +58,8 @@ pub const ALLOWED: &[(&str, &[&str])] = &[
     ("training", &["records", "stats", "db"]),
     // `db` beside `records`: the stats entry points answer `StoreError` (plan 1 Task 8).
     ("stats", &["records", "db"]),
+    // A projection: reads `records`' entry points; `db` for `StoreError`.
+    ("live_session", &["records", "db"]),
     // `sounds`: a SEND TEST checks the sound's name with `sounds::sound_name`.
     ("home_assistant", &["records", "accounts", "db", "sounds"]),
     ("devices", &["accounts", "streams", "db"]),
@@ -422,6 +425,7 @@ fn check_file(f: &SourceFile, test_only: bool, out: &mut Vec<String>) {
     if !test_only {
         rule11(path, &code, out);
         rule12(path, &code, out);
+        rule13(path, &code, out);
     }
 }
 
@@ -1216,5 +1220,40 @@ fn rule12(path: &str, code: &str, out: &mut Vec<String>) {
         out.push(format!(
             "{path}: .replay( outside src/slices/restore/ (rule 12)"
         ));
+    }
+}
+
+/// Rule 13: `live_session` is a projection and writes nothing. Its code calls only `changes`, `subscribe_changes` and
+/// `clone` on `records`, and names no write path (`Writable`, `.write(`, a store's `db.lock(`).
+fn rule13(path: &str, code: &str, out: &mut Vec<String>) {
+    if !path.starts_with("src/slices/live_session/") {
+        return;
+    }
+    let code = without_test_modules(code);
+    const READS: [&str; 3] = ["changes", "subscribe_changes", "clone"];
+    let mut rest = code.as_str();
+    while let Some(at) = rest.find("records.") {
+        let before = rest[..at].chars().next_back();
+        let after = &rest[at + "records.".len()..];
+        rest = after;
+        if before.is_some_and(|c| c.is_alphanumeric() || c == '_') {
+            continue;
+        }
+        let method: String = after
+            .chars()
+            .take_while(|c| c.is_alphanumeric() || *c == '_')
+            .collect();
+        if !READS.contains(&method.as_str()) {
+            out.push(format!(
+                "{path}: records.{method} in live_session, which only reads (rule 13)"
+            ));
+        }
+    }
+    for write in ["Writable", ".write(", "db.lock("] {
+        if code.contains(write) {
+            out.push(format!(
+                "{path}: {write} in live_session, which writes nothing (rule 13)"
+            ));
+        }
     }
 }

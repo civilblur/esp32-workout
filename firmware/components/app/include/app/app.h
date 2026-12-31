@@ -86,8 +86,7 @@ struct AppPorts {
   // when a rest runs out, the Rest alarm on Home Assistant page's SEND TEST sends through it. nullptr: none (a safe
   // start).
   ::home_assistant::RestAlarmSender* rest_alarm = nullptr;
-  // The changes channel: start_app starts it with sync and tells it the link; a safe start never does. None: nullptr
-  // (the simulator).
+  // The changes channel: start_app starts it with sync and tells it the link; a safe start never does. None: nullptr.
   server_sync::ChangesChannel* changes = nullptr;
 };
 

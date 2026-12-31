@@ -24,6 +24,9 @@ class HomeController {
     // HOME, the pill or OTHER ROUTINE asks for the session screen: a routine's, or the running session's (its routine
     // may be gone: SessionController).
     std::function<void(const std::optional<journal::RecordId>& routine_id, int32_t variant_index)> open_session;
+    // The shown live state (app::ShownLiveState): the pill, the card, the tick and the pill's tap follow it. None: the
+    // board's own decision.
+    std::function<session::LiveState(const history::TrainingState& state, int64_t now_ms)> get_live;
   };
 
   // The clock service must be started (record_time). The app calls refresh when the training store changes.
@@ -46,6 +49,7 @@ class HomeController {
   void post_tick(const history::HomeSummary& summary, int64_t now_ms);
   void open_other();
   void open_session(const std::optional<journal::RecordId>& routine_id, int32_t variant_index);
+  history::HomeSummary make_summary(journal::RecordTime now) const;
 
   AppPorts ports_;
   Hooks hooks_;

@@ -168,7 +168,8 @@ pub(super) enum WebWriteOutcome {
     /// The record at `index` is stored with another kind; nothing stored.
     KindMismatch { index: usize },
     /// The record at `index` is a stored `set` whose `data` would change, or a stored `session` whose `data`
-    /// would change outside `SESSION_CHANGEABLE`; nothing stored (P1, W41).
+    /// would change outside `SESSION_CHANGEABLE`, or a stored `rest_change` whose `data` would change; nothing stored (P1,
+    /// W41).
     LoggedRecord { index: usize },
 }
 
@@ -188,7 +189,7 @@ fn logged_record_kept(stored: &Record, w: &WebWrite) -> bool {
         data
     };
     match stored.kind.as_str() {
-        "set" => stored.data == w.data,
+        "set" | "rest_change" => stored.data == w.data,
         "session" => kept(&stored.data) == kept(&w.data),
         _ => true,
     }

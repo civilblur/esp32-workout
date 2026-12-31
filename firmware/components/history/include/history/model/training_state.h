@@ -1,6 +1,8 @@
 #pragma once
 // Everything the journal and the seeds say, typed.
+#include <map>
 #include <optional>
+#include <span>
 #include <vector>
 
 #include "exercises/model/exercise.h"
@@ -24,11 +26,16 @@ struct TrainingState {
   // Kept as records: the home_assistant and trigger slices decode them.
   std::optional<journal::Record> ha_settings;  // the newest `ha_settings` record
   std::vector<journal::Record> triggers;       // the newest version of every `trigger`, hidden ones too
+  // The newest version of every rest change, hidden ones too, by the set it is for (L3).
+  std::map<journal::RecordId, std::vector<session::RestChange>> rest_changes;
+  std::map<journal::RecordId, journal::RecordId> rest_change_sets;  // each rest change's id: the set it is listed under
 
   // nullptr when there is none; hidden ones are found too.
   const exercises::Exercise* find_exercise(const journal::RecordId& id) const;
   const routines::Routine* find_routine(const journal::RecordId& id) const;
   const session::Session* find_session(const journal::RecordId& id) const;
+  // The rest changes for the set (hidden ones too); empty when there is none.
+  std::span<const session::RestChange> find_rest_changes(const journal::RecordId& set_id) const;
 };
 
 // GLOSSARY "Counted" (session/model/session_rules.h), and as the server's stats: the set's exercise has a record.

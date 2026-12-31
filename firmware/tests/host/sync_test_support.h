@@ -231,6 +231,23 @@ struct SyncRig {
     return **answer;
   }
 
+  // A set logged and on flash, its push not yet run: the job that starts it waits for the next settle (a test sets up a
+  // fault first). The push itself goes at once (kOwnWritePushMs).
+  session::LoggedSet log_set_unsent(int32_t weight_g = 8000) {
+    const auto& routine = training->get_state().routines.front();
+    const size_t set_count = training->get_state().sets.size();
+    training->log_set({.routine_id = routine.id,
+                       .variant_index = 0,
+                       .exercise_id = routine.entries.front().exercise_id,
+                       .weight_g = weight_g,
+                       .reps = 10},
+                      get_record_time(), [](shared::Result<session::LoggedSet> result) { REQUIRE(result.has_value()); });
+    // Until the set is applied (on_own_write has posted the outbox check, which waits).
+    for (int turn = 0; turn < 100 && training->get_state().sets.size() == set_count; ++turn) scheduler.run_due();
+    REQUIRE(training->get_state().sets.size() == set_count + 1);
+    return training->get_state().sets.back();
+  }
+
   // `count` new exercises saved on the device in one write: own records. Their ids, in seq order.
   std::vector<journal::RecordId> add_own(int count) {
     std::vector<journal::Record> records;

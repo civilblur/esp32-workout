@@ -4,20 +4,7 @@ use serde::Serialize;
 use std::collections::BTreeMap;
 
 /// The Contract's muscle group keys; anything else in the data is ignored.
-pub const GROUPS: [&str; 12] = [
-    "chest",
-    "back",
-    "shoulders",
-    "biceps",
-    "triceps",
-    "forearms",
-    "core",
-    "quads",
-    "hamstrings",
-    "glutes",
-    "calves",
-    "traps",
-];
+pub use crate::rules::counted::GROUPS;
 
 #[derive(Debug, Default, Serialize)]
 pub struct Sets {

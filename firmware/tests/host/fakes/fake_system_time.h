@@ -20,6 +20,7 @@ struct FakeSystemTime final : local_time::SystemTime {
 
   void set_unix_ms(int64_t unix_ms) override {
     set_unix_ms_calls.push_back(unix_ms);
+    if (clock != nullptr && clock->exact_unix_ms) clock->exact_unix_ms = unix_ms;
     if (clock != nullptr) clock->unix_s = unix_ms / 1000;
   }
   void start_sntp(std::string_view server, std::function<void(int64_t)> callback) override {

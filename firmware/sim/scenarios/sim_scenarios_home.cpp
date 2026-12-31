@@ -8,6 +8,8 @@
 //   home.sync_stopped         the server refuses: SYNC STOPPED, a long pill making room for it
 //   home.running              a session 12 min old: the pill and the IN PROGRESS bar, both opening the session screen and
 //                             HOME coming back; 2 h after its last set both are gone
+//   home.follow               another device's session in the server's live message, before any pull: the pill and
+//                             IN PROGRESS follow it; the pill opens its routine and variant
 //   home.reminder             the heads-up, two days after the last session
 //   home.takeover_reminder    the reminder takeover (ReminderTakeover.dc.html `reminder`): 3 DAYS AGO in warn,
 //                             REMINDER / TRAIN TODAY, DISMISS, over HOME and its bars; a tap beside DISMISS does nothing
@@ -46,6 +48,7 @@
 #include "app_shell/frame.h"
 #include "copy/copy.h"
 #include "demo/demo_sync_server.h"
+#include "demo/demo_ws_client.h"
 #include "history/model/home_summary.h"
 #include "history/model/training_settings.h"
 #include "history/service/training_store.h"
@@ -237,6 +240,54 @@ void open_home() {
   expect(find_sim_tap_target("Routine B") == get_bar_main(), "the routine's name is not the bar's main part");
   check_status_word("NOT PAIRED");
   expect(get_sim_sync_server()->get_request_lines().empty(), "a device that isn't paired asked the server");
+}
+
+// Another device's session, in the server's live message before any pull: the pill and the bar follow it, and the
+// pill opens its routine and variant (review I5).
+void open_follow() {
+  start_sim_app({.sync = {.is_paired = true}});
+  advance_sim_app(kFirstSyncMs);
+  check_status_word("SYNCED");
+  expect_no_text("In progress");  // no session runs before the live message
+  demo::DemoWsClient& socket = *get_sim_changes_socket();
+  expect(socket.is_started, "the changes channel did not connect");
+  if (has_sim_failure()) return;
+  socket.open();
+  const history::TrainingState& state = get_sim_training()->get_state();
+  const routines::Routine* routine = nullptr;
+  for (const routines::Routine& candidate : state.routines) {
+    if (candidate.name == "Routine A") routine = &candidate;
+  }
+  expect(routine != nullptr && !routine->entries.empty(), "no Routine A");
+  if (has_sim_failure()) return;
+  const int64_t now_ms = get_sim_unix_ms();
+  const int64_t logged_ms = now_ms - 3 * 60'000;
+  const demo::DemoSyncServer& server = *get_sim_sync_server();
+  const std::string ipad_set = "5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e5e";
+  socket.deliver(R"({"type":"live","db_id":")" + server.get_db_id() + R"(","change_no":)" +
+                 std::to_string(server.get_last_change_no() + 2) + R"(,"server_time_ms":)" + std::to_string(now_ms) +
+                 R"(,"session":{"id":"55555555555555555555555555555555","twins":[],"routine_id":")" +
+                 routine->id.to_hex() + R"(","variant":2,"started_at_ms":)" + std::to_string(logged_ms - 60'000) +
+                 R"(,"ends_at_ms":)" + std::to_string(logged_ms + 7'200'000) + R"(,"last_set":{"id":")" + ipad_set +
+                 R"(","exercise_id":")" + routine->entries.front().exercise_id.to_hex() + R"(","logged_at_ms":)" +
+                 std::to_string(logged_ms) + R"(},"rest":null,"next":{"exercise_id":")" +
+                 routine->entries.front().exercise_id.to_hex() + R"(","set_no":2}}})");
+  advance_sim_app(100);
+  lv_obj_update_layout(lv_screen_active());
+  const std::string pill = "Routine A · " + routines::get_variant_tag(*routine, 1);
+  expect_text(pill);
+  expect_text("In progress");
+  check_tab_layout("home follow layout");
+  if (!tap_sim_text(pill)) return;
+  advance_sim_app(100);
+  // The session screen on the shown routine and variant: its tag is the selected one, HOME's tab gone.
+  expect_text(routines::get_variant_tag(*routine, 1));
+  expect_no_text("In progress");
+  // Back on HOME for the shot: still the shown session.
+  if (!tap_sim_text(copy::get_copy(copy::CopyId::tab_home, copy::Language::en))) return;
+  advance_sim_app(100);
+  expect_text(pill);
+  expect_text("In progress");
 }
 
 void open_running() {
@@ -761,6 +812,7 @@ void add_sim_scenarios_home(std::vector<SimScenario>& scenarios) {
   add_sim_scenario(scenarios, "home.sync_offline", open_sync_offline);
   add_sim_scenario(scenarios, "home.sync_stopped", open_sync_stopped);
   add_sim_scenario(scenarios, "home.running", open_running);
+  add_sim_scenario(scenarios, "home.follow", open_follow);
   add_sim_scenario(scenarios, "home.reminder", open_reminder);
   add_sim_scenario(scenarios, "home.takeover_reminder", open_takeover_reminder);
   add_sim_scenario(scenarios, "home.takeover_heads_up", open_takeover_heads_up);

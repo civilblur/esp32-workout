@@ -1,17 +1,11 @@
 // The running session's rest: see app/model/running_rest.h.
 #include "app/model/running_rest.h"
 
-#include <algorithm>
-#include <ranges>
-#include <vector>
-
-#include "session/model/rest_timer.h"
-#include "session/model/session_rules.h"
+#include <string>
 
 namespace app {
 namespace {
 
-constexpr int64_t kMinuteMs = 60'000;
 
 }  // namespace
 
@@ -31,50 +25,31 @@ int32_t get_rest_s(const history::TrainingState& state, const routines::Routine*
   return exercise != nullptr ? exercise->rest_s : 0;
 }
 
-std::optional<RunningRest> find_running_rest(const history::TrainingState& state, int64_t now_ms) {
-  const int64_t gap_ms = state.settings.session_gap_min * kMinuteMs;
-  const auto running = session::find_running_session(state.sessions, state.sets, now_ms, gap_ms);
-  const session::Session* session = running ? state.find_session(*running) : nullptr;
-  if (session == nullptr) return std::nullopt;
-  const session::LoggedSet* last = nullptr;
-  // The session screen's last set (SessionController::read): the newest counted one.
-  for (const session::LoggedSet& set : std::views::reverse(state.sets)) {
-    if (set.session_id == session->id && history::is_set_counted(state, set)) {
-      last = &set;
-      break;
-    }
-  }
-  if (last == nullptr) return std::nullopt;
-  const routines::Routine* routine = session->routine_id ? state.find_routine(*session->routine_id) : nullptr;
-  const int32_t rest_s = get_rest_s(state, routine, session->variant_index, last->exercise_id);
-  // The session screen's end: the record's rest while it names this set (+1 MIN here or on the web), else the rest.
-  const int64_t ends_at_ms = session::get_rest_end_ms(session->rest, *last, rest_s);
-  if (ends_at_ms <= last->logged_at_ms) return std::nullopt;
-  RunningRest rest{.set_id = last->id, .ends_at_ms = ends_at_ms};
+session::LiveState decide_live_state(const history::TrainingState& state, int64_t now_ms) {
+  const session::DecideInput input{
+      .sessions = state.sessions,
+      .sets = state.sets,
+      .exercises = state.exercises,
+      .routines = state.routines,
+      .find_rest_changes = [&state](const journal::RecordId& set_id) { return state.find_rest_changes(set_id); },
+      .gap_ms = history::get_session_gap_ms(state.settings)};
+  return session::decide_live_state(input, now_ms);
+}
 
-  // What comes next: the last set's exercise while it has planned sets left, else the next unfinished one.
-  const auto name_of = [&state](const journal::RecordId& id) {
-    const exercises::Exercise* exercise = state.find_exercise(id);
-    return exercise != nullptr ? exercise->name : std::string();
-  };
-  const auto done_of = [&state, session](const journal::RecordId& id) {
-    return session::count_sets_done(state.sets, session->id, id);
-  };
-  std::vector<routines::SessionItem> items;
-  if (routine != nullptr) items = routines::get_session_items(*routine, session->variant_index);
-  const auto is_open = [&state, &done_of](const routines::SessionItem& item) {
-    const exercises::Exercise* exercise = state.find_exercise(item.entry.exercise_id);
-    return exercise != nullptr && !exercise->is_hidden && done_of(item.entry.exercise_id) < item.entry.sets;
-  };
-  const auto same = std::ranges::find_if(items, [&](const routines::SessionItem& item) {
-    return item.entry.exercise_id == last->exercise_id && is_open(item);
-  });
-  const auto next = same != items.end() ? same : std::ranges::find_if(items, is_open);
-  rest.has_next = items.empty() || next != items.end();  // a session without a routine names the last exercise
-  const journal::RecordId& next_id = next != items.end() ? next->entry.exercise_id : last->exercise_id;
-  rest.exercise_name = name_of(next_id);
-  rest.set_number = done_of(next_id) + 1;
-  return rest;
+std::optional<RunningRest> find_running_rest(const history::TrainingState& state, int64_t now_ms) {
+  return find_running_rest(state, decide_live_state(state, now_ms));
+}
+
+std::optional<RunningRest> find_running_rest(const history::TrainingState& state, const session::LiveState& live) {
+  if (!live.session || !live.session->rest_set_id) return std::nullopt;
+  const session::LiveState::Session& decided = *live.session;
+  const exercises::Exercise* next = state.find_exercise(decided.next_exercise_id.value_or(decided.last_exercise_id));
+  // No open row: a routine session with no planned set left names no set.
+  return RunningRest{.set_id = *decided.rest_set_id,
+                     .ends_at_ms = decided.rest_ends_at_ms,
+                     .exercise_name = next != nullptr ? next->name : std::string(),
+                     .set_number = decided.next_exercise_id ? decided.next_set_no : 1,
+                     .has_next = decided.next_exercise_id.has_value()};
 }
 
 }  // namespace app

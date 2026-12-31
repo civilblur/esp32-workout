@@ -1,6 +1,9 @@
 #include "history/service/training_store.h"
 
 #include <algorithm>
+#include <cstddef>
+#include <iterator>
+#include <optional>
 #include <tuple>
 #include <utility>
 
@@ -12,10 +15,24 @@
 namespace history {
 namespace {
 
-constexpr int64_t kMinuteMs = 60'000;
 
+// L2: by logged_at_ms, then id, on every device alike (a seq is only the writer's own).
 bool is_logged_before(const session::LoggedSet& a, const session::LoggedSet& b) {
-  return std::tie(a.logged_at_ms, a.seq) < std::tie(b.logged_at_ms, b.seq);
+  return std::tie(a.logged_at_ms, a.id) < std::tie(b.logged_at_ms, b.id);
+}
+
+// Over the version with its id, found through the id index (boot replays every record: no scan of every list).
+bool put_rest_change(history::TrainingState& state, shared::Result<session::RestChange> change) {
+  if (!change) return false;
+  if (const auto listed = state.rest_change_sets.find(change->id); listed != state.rest_change_sets.end()) {
+    if (const auto old = state.rest_changes.find(listed->second); old != state.rest_changes.end()) {
+      std::erase_if(old->second, [&](const session::RestChange& kept) { return kept.id == change->id; });
+      if (old->second.empty()) state.rest_changes.erase(old);
+    }
+  }
+  state.rest_change_sets[change->id] = change->set_id;
+  state.rest_changes[change->set_id].push_back(std::move(*change));
+  return true;
 }
 
 // Puts a decoded value over the one with its id, or at the end.
@@ -68,6 +85,8 @@ bool can_decode(const journal::Record& record) {
       return session::decode_session(record).has_value();
     case journal::RecordKind::set:
       return session::decode_set(record).has_value();
+    case journal::RecordKind::rest_change:
+      return session::decode_rest_change(record).has_value();
     case journal::RecordKind::ha_settings:
     case journal::RecordKind::trigger:
       return true;
@@ -133,6 +152,8 @@ bool TrainingStore::apply_data(const journal::Record& record) {
       put_set(std::move(*set));
       return true;
     }
+    case journal::RecordKind::rest_change:
+      return put_rest_change(state_, session::decode_rest_change(record));
     case journal::RecordKind::ha_settings:
       return put_ha_settings(state_.ha_settings, record);
     case journal::RecordKind::trigger:
@@ -162,7 +183,7 @@ void TrainingStore::log_set(const session::LogSetRequest& request, journal::Reco
     return;
   }
   const auto plan = session::plan_log_set(state_.sessions, state_.sets, request, now,
-                                          state_.settings.session_gap_min * kMinuteMs,
+                                          get_session_gap_ms(state_.settings),
                                           [this] { return writer_.make_record_id(); });
   std::vector<journal::Record> records;
   if (plan.new_session) {
@@ -204,9 +225,20 @@ void TrainingStore::set_session_variant(const journal::RecordId& session_id, int
                   std::move(on_done));
 }
 
-void TrainingStore::set_session_rest(const journal::RecordId& session_id, const session::RestEnd& rest,
-                                     journal::RecordTime now, Done on_done) {
-  rewrite_session(session_id, [&](session::Session& session) { session.rest = rest; }, now, std::move(on_done));
+void TrainingStore::add_rest_change(const journal::RecordId& session_id, const journal::RecordId& set_id,
+                                    int32_t add_ms, journal::RecordTime now, Done on_done) {
+  if (is_writing()) {
+    on_done(std::unexpected(shared::Error::busy));
+    return;
+  }
+  const session::RestChange change{
+      .id = make_record_id(), .session_id = session_id, .set_id = set_id, .add_ms = add_ms};
+  // The set's reserve, not an edit's: `+1 MIN` goes with the logging, as the undo does.
+  write({journal::make_own_record(change.id, journal::RecordKind::rest_change, now, false,
+                                  session::encode_rest_change_data(change))},
+        journal::AppendKind::set, [on_done = std::move(on_done)](shared::Result<std::vector<journal::Record>> written) {
+          on_done(written.transform([](const auto&) {}));
+        });
 }
 
 void TrainingStore::rewrite_session(const journal::RecordId& session_id,
@@ -305,6 +337,7 @@ void TrainingStore::write(std::vector<journal::Record> records, journal::AppendK
                    if (written) {
                      for (const journal::Record& record : *written) apply(record);
                      if (on_changed) on_changed();
+                     if (on_own_records) on_own_records(*written);
                      if (on_own_write) on_own_write();
                    }
                    on_done(std::move(written));

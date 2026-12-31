@@ -169,3 +169,19 @@ TEST_CASE("sync_wire.changes_path") {
   CHECK(server_sync::make_changes_path(25, 100, get_fixture_writer()) ==
         std::string("/api/v1/changes?since=25&limit=100&exclude_writer=") + kWriterHex);
 }
+
+TEST_CASE("sync wire: the push reply's change_no") {
+  const auto reply = server_sync::parse_push_reply(
+      R"({"acked_seq":3,"stored":3,"kept":0,"future":0,"server_time_ms":1798106400000,"db_id":")" +
+      std::string(kDbId) + R"(","change_no":26})");
+  REQUIRE(reply.has_value());
+  CHECK(reply->change_no == 26);
+  // An older server: none.
+  const auto old_server = server_sync::parse_push_reply(
+      R"({"acked_seq":3,"stored":3,"kept":0,"future":0,"server_time_ms":1798106400000})");
+  REQUIRE(old_server.has_value());
+  CHECK_FALSE(old_server->change_no.has_value());
+  CHECK_FALSE(server_sync::parse_push_reply(
+                  R"({"acked_seq":3,"stored":3,"kept":0,"future":0,"server_time_ms":1,"change_no":-1})")
+                  .has_value());
+}

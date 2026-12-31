@@ -7,11 +7,16 @@
 // time more than 5 minutes off that answer (carried on by the uptime, so server times can't walk the bound) is refused
 // (logged once) and does not count as the server's time; and an SNTP answer more than 5 minutes off the clock ends the
 // server's priority. Proof after a database change: require_server_proof.
+// The workout server's time is filtered (shared live state, SL4): of its last 5 samples, each carried on by the uptime,
+// the one with the lowest round trip is the server's time; it sets the clock when that round trip is at most 300 ms and
+// the clock is at least 50 ms off it. Only slow samples set nothing.
 #include <array>
+#include <cstddef>
 #include <cstdint>
 #include <functional>
 #include <optional>
 #include <string_view>
+#include <vector>
 
 #include "calendar/date.h"
 #include "local_time/port/system_time.h"
@@ -35,9 +40,11 @@ class ClockService {
   // A date header: adds half the round trip and 500 ms (the header has whole seconds). Never after a recent SNTP answer:
   // a cached reply's date is old.
   void apply_server_time(int64_t server_unix_s, int64_t round_trip_ms);
-  // The workout server's time (X-Server-Time-Ms): adds half the round trip. Only from a reply known to be the server's:
-  // it outranks every other source.
-  void apply_workout_server_time(int64_t unix_ms, int64_t round_trip_ms);
+  // The workout server's time (X-Server-Time-Ms): adds half the round trip, and goes among the last samples (above).
+  // Only from a reply known to be the server's: it outranks every other source.
+  // received_uptime_ms: when the reply arrived (nullopt: now); the sample is dated by it.
+  void apply_workout_server_time(int64_t unix_ms, int64_t round_trip_ms,
+                                 std::optional<int64_t> received_uptime_ms = std::nullopt);
 
   // true: the server's database changed under the pairing, so its time is not taken until one agrees with a recent
   // SNTP answer. false: the owner paired, which vouches for the server. Kept in the clock's store over a restart.
@@ -80,6 +87,12 @@ class ClockService {
   bool is_server_time_refused_ = false;
   bool is_server_proof_needed_ = false;
   std::optional<calendar::Date> last_date_;
+  struct ServerSample {
+    int64_t estimate_unix_ms = 0;  // the server's time + half the round trip, at at_uptime_ms
+    int64_t round_trip_ms = 0;
+    int64_t at_uptime_ms = 0;
+  };
+  std::vector<ServerSample> server_samples_;  // the last kServerSamplesKept, oldest first
 };
 
 }  // namespace local_time

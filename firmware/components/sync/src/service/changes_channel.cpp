@@ -74,7 +74,7 @@ void ChangesChannel::connect() {
   if (!target) return;
   is_socket_started_ = true;
   ++socket_number_;
-  ws_.start_socket(std::move(target->url), std::move(target->token));
+  ws_.start_socket(std::move(target->url) + "?live=1", std::move(target->token));
 }
 
 void ChangesChannel::close_socket() {
@@ -83,6 +83,8 @@ void ChangesChannel::close_socket() {
   is_socket_started_ = false;
   ++socket_number_;
   ws_.stop_socket();
+  // A teardown here (link down, unpaired, a new token or address, stop) ends the stream as a drop does.
+  if (on_open_changed) on_open_changed(false);
 }
 
 // The try after link up is not a reconnect: the first drop still waits the first delay.
@@ -104,6 +106,7 @@ void ChangesChannel::schedule_connect() {
 // shows the server is back, so the sync need not wait out its own.
 void ChangesChannel::apply_opened() {
   write_log("changes channel: open");
+  if (on_open_changed) on_open_changed(true);
   scheduler_.post_delayed_job(kChannelStableOpenMs,
                               [this, alive = std::weak_ptr<bool>(alive_), number = socket_number_] {
                                 if (alive.expired() || number != socket_number_) return;
@@ -114,16 +117,20 @@ void ChangesChannel::apply_opened() {
 
 void ChangesChannel::apply_text(std::string_view text) {
   if (!get_target_()) return;  // no longer paired: whatever still arrives is nobody's
-  const std::optional<ChangesMessage> message = parse_changes_message(text);
-  if (!message) {
-    write_log("changes channel: bad message");
+  if (const std::optional<ChangesMessage> message = parse_changes_message(text)) {
+    sync_.note_server_changes(message->change_no);
     return;
   }
-  sync_.note_server_changes(message->change_no);
+  if (std::optional<session::LiveState> live = parse_live_message(text)) {
+    if (on_live) on_live(std::move(*live));
+    return;
+  }
+  write_log("changes channel: bad message");
 }
 
 void ChangesChannel::apply_finished(bool is_token_refused) {
   is_socket_started_ = false;
+  if (on_open_changed) on_open_changed(false);
   ++socket_number_;
   if (is_token_refused) {
     is_token_refused_ = true;

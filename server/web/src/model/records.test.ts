@@ -59,6 +59,7 @@ test('the protocol fixtures parse', () => {
     handle: true,
     ha_settings: true,
     trigger: true,
+    rest_change: true,
   };
   expect([...kinds].sort()).toEqual(Object.keys(every).sort());
   expect(parsed(fixture('exercise'), 'exercise')).toMatchObject({
@@ -363,4 +364,16 @@ test('an exercise and a routine are written with their texts cleaned (pasted tab
   const routine = parsed(fixture('routine'), 'routine');
   const r = routineWrite({ ...routine, name: 'Upper\nday', type: 'full\tbody', note: 'easy\r\nweek\uFEFF' }).data;
   expect(r).toMatchObject({ name: 'Upper day', type: 'full body', note: 'easy\nweek' });
+});
+
+test('parseRecord: a rest_change', () => {
+  expect(parsed(fixture('rest_change'), 'rest_change')).toMatchObject({
+    sessionId: '51000000000000000000000000000001',
+    setId: '5e000000000000000000000000000001',
+    addMs: 60000,
+    changeNo: 42,
+  });
+  const withoutAdd = { ...fixture('rest_change').data };
+  delete withoutAdd.add_ms;
+  expect(parseRecord({ ...fixture('rest_change'), data: withoutAdd })).toBeNull();
 });

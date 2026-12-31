@@ -31,6 +31,7 @@ fn every_fixture_parses_and_round_trips() {
         "session-rest",
         "set",
         "set-corrects",
+        "rest_change",
         "ha_settings",
         "trigger",
     ] {

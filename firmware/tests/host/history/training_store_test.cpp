@@ -13,6 +13,7 @@
 #include "journal/model/seed_records.h"
 #include "journal/service/inline_journal_writer.h"
 #include "journal/service/journal.h"
+#include "live_fixture_support.h"
 #include "session/model/session_record.h"
 
 using demo::MemoryJournalFiles;
@@ -634,4 +635,86 @@ TEST_CASE("training_store.an_own_edit_at_the_build_floor_beats_seed_revision_1")
   REQUIRE(exercise != nullptr);
   CHECK(exercise->name == "Mine");
   CHECK(exercise->how.empty());  // the edit stays the owner's; the seed's steps do not overwrite it
+}
+
+// L2: sets in order of logged_at_ms, then id; replayed before the load and pulled after it alike.
+TEST_CASE("training_store.fixture_order_cases") {
+  using namespace live_fixture;
+  const cJSON* item = nullptr;
+  cJSON_ArrayForEach(item, get(get_fixture(), "order_cases")) {
+    CAPTURE(get_text(item, "name"));
+    for (const bool is_loaded_first : {false, true}) {
+      CAPTURE(is_loaded_first);
+      World world;
+      if (is_loaded_first) world.finish();
+      const cJSON* set = nullptr;
+      cJSON_ArrayForEach(set, get(item, "sets")) {
+        const std::string at = std::to_string(get_ms(set, "logged_at_ms"));
+        world.store.apply(make_record(R"({"id":")" + get_text(set, "id") + R"(","kind":"set","changed_at_ms":)" + at +
+                                      R"(,"data":{"session_id":")" + hex("5", 1) + R"(","exercise_id":")" + hex("e", 1) +
+                                      R"(","set_no":1,"weight_g":0,"reps":1,"logged_at_ms":)" + at + "}}"));
+      }
+      const auto& state = is_loaded_first ? world.store.get_state() : world.finish();
+      REQUIRE_FALSE(state.sets.empty());
+      CHECK(state.sets.back().id.to_hex() == get_text(item, "last_id"));
+    }
+  }
+}
+
+TEST_CASE("training_store.newer_hidden_rest_change_replaces_it") {
+  using namespace live_fixture;
+  World world;
+  world.finish();
+  const std::string set_id = hex("5e", 1);
+  const auto change = [&](int64_t changed_at_ms, bool hidden, const std::string& for_set) {
+    return make_record(R"({"id":")" + hex("c", 1) + R"(","kind":"rest_change","changed_at_ms":)" +
+                       std::to_string(changed_at_ms) + R"(,"hidden":)" + (hidden ? "true" : "false") +
+                       R"(,"data":{"session_id":")" + hex("5", 1) + R"(","set_id":")" + for_set +
+                       R"(","add_ms":60000}})");
+  };
+  world.store.apply(change(10, false, set_id));
+  const auto& state = world.store.get_state();
+  REQUIRE(state.find_rest_changes(make_record_id(set_id)).size() == 1);
+  CHECK_FALSE(state.find_rest_changes(make_record_id(set_id)).front().is_hidden);
+  world.store.apply(change(20, true, set_id));
+  REQUIRE(state.find_rest_changes(make_record_id(set_id)).size() == 1);
+  CHECK(state.find_rest_changes(make_record_id(set_id)).front().is_hidden);
+  world.store.apply(change(15, false, set_id));  // older: kept out
+  CHECK(state.find_rest_changes(make_record_id(set_id)).front().is_hidden);
+  // A newer version naming another set moves it.
+  world.store.apply(change(30, false, hex("5e", 2)));
+  CHECK(state.find_rest_changes(make_record_id(set_id)).empty());
+  CHECK(state.find_rest_changes(make_record_id(hex("5e", 2))).size() == 1);
+  CHECK(state.find_rest_changes(make_record_id(hex("5e", 3))).empty());
+}
+
+TEST_CASE("training store: add_rest_change writes one own rest change with a new id") {
+  MemoryJournalFiles files;
+  Device device{files};
+  REQUIRE(device.log({kNow, false}).has_value());
+  const LoggedSet set = device.store.get_state().sets.back();
+  std::optional<shared::Result<void>> answer;
+  device.store.add_rest_change(set.session_id, set.id, 60'000, {kNow + 5'000, false},
+                               [&](shared::Result<void> written) { answer = written; });
+  device.scheduler.run_due();
+  REQUIRE(answer.has_value());
+  REQUIRE(answer->has_value());
+  const auto changes = device.store.get_state().find_rest_changes(set.id);
+  REQUIRE(changes.size() == 1);
+  CHECK(changes.front().add_ms == 60'000);
+  CHECK(changes.front().session_id == set.session_id);
+  CHECK(changes.front().id != set.id);
+  CHECK(changes.front().id != set.session_id);
+  // Kept over a restart: replayed from the journal.
+  Device again{files};
+  CHECK(again.store.get_state().find_rest_changes(set.id).size() == 1);
+  // One write at a time.
+  again.store.add_rest_change(set.session_id, set.id, 60'000, {kNow + 6'000, false}, [](auto) {});
+  std::optional<shared::Result<void>> busy;
+  again.store.add_rest_change(set.session_id, set.id, 60'000, {kNow + 6'000, false},
+                              [&](shared::Result<void> written) { busy = written; });
+  REQUIRE(busy.has_value());
+  CHECK(busy->error() == shared::Error::busy);
+  again.scheduler.run_due();
+  CHECK(again.store.get_state().find_rest_changes(set.id).size() == 2);
 }

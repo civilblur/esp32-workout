@@ -1,6 +1,7 @@
 #include "history/model/training_state.h"
 
 #include <algorithm>
+#include <cstddef>
 
 namespace history {
 namespace {
@@ -29,6 +30,12 @@ const routines::Routine* TrainingState::find_routine(const journal::RecordId& id
 
 const session::Session* TrainingState::find_session(const journal::RecordId& id) const {
   return find_by_id(sessions, id);
+}
+
+std::span<const session::RestChange> TrainingState::find_rest_changes(const journal::RecordId& set_id) const {
+  const auto found = rest_changes.find(set_id);
+  if (found == rest_changes.end()) return {};
+  return found->second;
 }
 
 bool is_set_counted(const TrainingState& state, const session::LoggedSet& set) {

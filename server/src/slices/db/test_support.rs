@@ -28,6 +28,17 @@ impl Credential for TestWho {
     }
 }
 
+/// As if the server had opened a restored copy: the database takes a new id (written as `db` writes, under
+/// `Writable`). Returns it.
+pub fn new_db_id(store: &super::Store) -> String {
+    let id = crate::ids::random_hex(16);
+    let l = store.lock();
+    let _w = super::Writable::on(&l).unwrap();
+    l.execute("UPDATE meta SET value = ?1 WHERE key = 'db_id'", [&id])
+        .expect("a new db_id");
+    id
+}
+
 /// A file store with a new change log and `query_only` enforced, for the owners' change log tests.
 pub fn logged_store(name: &str) -> std::sync::Arc<super::Store> {
     let dir = std::env::temp_dir().join(format!(

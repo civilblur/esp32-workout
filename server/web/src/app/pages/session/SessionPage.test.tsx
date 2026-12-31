@@ -1,5 +1,6 @@
 import { act, screen, within } from '@testing-library/react';
 
+import { FakeSocket } from '../../../../test/fakeSocket';
 import { seedRecords } from '../../../../test/snapshot';
 import { memoryStore } from '../../../model/localStore';
 import { restoreServerOffset, serverNow } from '../../../model/serverClock';
@@ -12,6 +13,7 @@ import {
   MINUTE,
   NOON_23_DEC,
   open,
+  outbox,
   pending,
   ROUTINE_B,
   row,
@@ -388,4 +390,161 @@ test('without IndexedDB the session page says "This browser can\'t keep sets whi
 test('with IndexedDB it says nothing of it', async () => {
   await open({ store: { ...memoryStore(), durable: true } });
   expect(screen.queryByText("This browser can't keep sets while offline.")).not.toBeInTheDocument();
+});
+
+describe('the shown live state', () => {
+  const ROUTINE_A = '1a09f4c29bea4781fd72169b600ea0cd';
+  /** The server's `live` message; its change number is past the page's cursor (9999), as before a pull. */
+  const live = (session: Record<string, unknown> | null, changeNo = 10_001) => ({
+    type: 'live',
+    db_id: 'd',
+    change_no: changeNo,
+    server_time_ms: NOON_23_DEC,
+    session,
+  });
+  const liveSession = (over: Record<string, unknown> = {}) => ({
+    id: id(500),
+    twins: [],
+    routine_id: ROUTINE_B,
+    variant: 1,
+    started_at_ms: NOON_23_DEC - 2 * MINUTE,
+    ends_at_ms: NOON_23_DEC + 120 * MINUTE,
+    last_set: { id: id(777), exercise_id: DEADLIFTS, logged_at_ms: NOON_23_DEC - 10_000 },
+    rest: { set_id: id(777), ends_at_ms: NOON_23_DEC + 80_000, total_ms: 90_000 },
+    next: { exercise_id: DEADLIFTS, set_no: 3 },
+    ...over,
+  });
+  const say = (message: unknown) =>
+    act(async () => {
+      FakeSocket.last().open();
+      FakeSocket.last().send(message);
+    });
+  const timer = () => screen.getByRole('timer');
+  const resting = () => sessionOf(500, NOON_23_DEC - 38_000, [{ exercise: DEADLIFTS }]);
+
+  test('the countdown follows a live message from the board without a pull', async () => {
+    // The page holds set 1 of Deadlifts, 38 s ago: 0:52 left of its rest.
+    await open({ records: resting(), href: '/session' });
+    expect(timer()).toHaveTextContent('0:52');
+    // The board logged set 2 ten seconds ago; the page has not pulled it.
+    await say(live(liveSession()));
+    expect(timer()).toHaveTextContent('1:20');
+    // The stream drops: the page's own decision again.
+    await act(async () => FakeSocket.last().drop());
+    expect(timer()).toHaveTextContent('0:52');
+  });
+
+  test("LOG SET right after a live message, before its pull, shows the new set's rest", async () => {
+    const { user } = await open({ records: resting(), href: '/session' });
+    await say(live(liveSession()));
+    await user.click(logButton(2));
+    expect(timer()).toHaveTextContent('1:30');
+    expect(pending().map((w) => w.kind)).toEqual(['set']);
+  });
+
+  test("a set of the live session's routine joins the canonical session; another routine starts its own", async () => {
+    // The page holds a session of Routine B; the server says the canonical one is an earlier twin it has not pulled.
+    const { user } = await open({ records: resting(), href: '/session' });
+    await say(live(liveSession({ id: id(400), twins: [id(500)] })));
+    await user.click(logButton(2));
+    expect(pending()).toEqual([
+      expect.objectContaining({ kind: 'set', patch: expect.objectContaining({ session_id: id(400), set_no: 2 }) }),
+    ]);
+  });
+
+  test('another routine starts its own session beside the live one', async () => {
+    const { user } = await open({
+      records: resting(),
+      href: hrefOf({ name: 'session', routineId: ROUTINE_A, variant: 1 }),
+    });
+    await say(live(liveSession()));
+    await user.click(logButton(1));
+    expect(pending().map((w) => w.kind)).toEqual(['session', 'set']);
+    expect(pending()[0]!.patch).toMatchObject({ routine_id: ROUTINE_A });
+  });
+});
+
+describe('following a later set logged elsewhere', () => {
+  const live = (session: Record<string, unknown>) => ({
+    type: 'live',
+    db_id: 'd',
+    change_no: 10_001,
+    server_time_ms: NOON_23_DEC,
+    session,
+  });
+  /** The board's set of `exercise`, ten seconds ago, in session 500 of Routine B; the server's next is `next`. */
+  const boardSet = (exercise: string, next: string) => ({
+    id: id(500),
+    twins: [],
+    routine_id: ROUTINE_B,
+    variant: 1,
+    started_at_ms: NOON_23_DEC - 2 * MINUTE,
+    ends_at_ms: NOON_23_DEC + 120 * MINUTE,
+    last_set: { id: id(777), exercise_id: exercise, logged_at_ms: NOON_23_DEC - 10_000 },
+    rest: { set_id: id(777), ends_at_ms: NOON_23_DEC + 80_000, total_ms: 90_000 },
+    next: { exercise_id: next, set_no: 1 },
+  });
+  const say = (message: unknown) =>
+    act(async () => {
+      FakeSocket.last().open();
+      FakeSocket.last().send(message);
+    });
+  /** The row whose form is shown. */
+  const shownRow = () => screen.getByRole('button', { name: /, shown$/ });
+  const resting = () => sessionOf(500, NOON_23_DEC - 38_000, [{ exercise: DEADLIFTS }]);
+
+  test('a later set logged on the board moves the selection to next (typed weight of A kept)', async () => {
+    const { user } = await open({ records: resting(), href: '/session' });
+    expect(shownRow()).toHaveAccessibleName(/^Deadlifts,/);
+    await user.click(screen.getByRole('button', { name: words.raiseWeight }));
+    const typed = weight().getAttribute('aria-valuenow');
+    await say(live(boardSet(DEADLIFTS, SHOULDER_PRESS)));
+    expect(shownRow()).toHaveAccessibleName(/^Shoulder press,/);
+    await user.click(row(/^Deadlifts/));
+    expect(weight()).toHaveAttribute('aria-valuenow', typed);
+  });
+
+  test('a set logged in another tab of this browser moves it too', async () => {
+    await open({ records: resting(), href: '/session' });
+    expect(shownRow()).toHaveAccessibleName(/^Deadlifts,/);
+    // The other tab's set reaches this tab's outbox as a waiting write this page did not make.
+    const data = {
+      session_id: id(500),
+      exercise_id: SHOULDER_PRESS,
+      set_no: 1,
+      weight_g: 10_000,
+      reps: 8,
+      logged_at_ms: NOON_23_DEC - 5_000,
+    };
+    await act(async () => outbox.enqueue([{ id: id(888), kind: 'set', patch: data }]));
+    expect(shownRow()).toHaveAccessibleName(/^Shoulder press,/);
+  });
+
+  test('an undo here does not move it', async () => {
+    const records = runningNow([{ exercise: DEADLIFTS }, { exercise: SHOULDER_PRESS }]);
+    const { user } = await open({ records, href: '/session' });
+    await user.click(row(/^Shoulder press/));
+    await user.click(trigger());
+    await user.click(screen.getByRole('menuitem', { name: 'Undo set 1, 10 kg × 8' }));
+    expect(shownRow()).toHaveAccessibleName(/^Shoulder press,/);
+  });
+
+  test('the first load does not move it, nor does a reload', async () => {
+    // The server's next would be Shoulder press (its row is open); the page opens on its own rule's row.
+    const records = sessionOf(500, NOON_23_DEC - 38_000, [{ exercise: SHOULDER_PRESS }]);
+    const first = await open({ records, href: '/session' });
+    expect(shownRow()).toHaveAccessibleName(/^Deadlifts,/);
+    first.unmount();
+    await open({ records, href: '/session' });
+    expect(shownRow()).toHaveAccessibleName(/^Deadlifts,/);
+  });
+
+  test("a set logged here keeps the page's own rule", async () => {
+    const records = runningNow([{ exercise: DEADLIFTS }, { exercise: DEADLIFTS }]);
+    const { user } = await open({ records, href: '/session' });
+    await user.click(row(/^Deadlifts/));
+    await user.click(logButton(3));
+    // The tapped row stays, done: the server's next (Shoulder press) does not take it away.
+    expect(shownRow()).toHaveAccessibleName(/^Deadlifts,/);
+  });
 });

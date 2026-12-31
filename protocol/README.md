@@ -35,8 +35,9 @@ Fields the server reads are in bold; others pass through untouched.
 | `routine` | `name`, `short`, `type`, `note`, `items` (`{"exercise_id","sets","reps","rest_s"}` or `{"variant_block":true}`), `variants` (list of item lists; names are `short` + 1-based number) |
 | `rotation` | `routine_ids` (in order) |
 | `settings` | **`weekly_target`**, `remind_after_days`, `heads_up_days`, `session_gap_min`, `rest_alarm_stop_s` (how long a rest alarm runs before it stops on its own: 5, 10 or 30; another value, 0 included (the old Never, owner 2026-12-28), reads 10) |
-| `session` | `routine_id` (or null), `variant` (1-based or null), `started_at_ms`, **`day`** (`YYYY-MM-DD`, the writer's local date when it started), `rest` (optional: `{"set_id","ends_at_ms"}`, when the rest after that set ends, written by the web app and the device) |
+| `session` | `routine_id` (or null), `variant` (1-based or null), `started_at_ms`, **`day`** (`YYYY-MM-DD`, the writer's local date when it started), `rest` (optional: `{"set_id","ends_at_ms"}`, when the rest after that set ends; written by boards from before `rest_change` and still read as `legacy` by the rest end rule, written by nothing now) |
 | `set` | **`session_id`**, **`exercise_id`**, `set_no` (1-based), **`weight_g`**, **`reps`**, **`logged_at_ms`**, `corrects` (optional: the id of the set this one corrects) |
+| `rest_change` | `session_id`, `set_id`, `add_ms` (one `+1 MIN`: 60000 from the screens; GLOSSARY "Rest change"). Insert-only: never changed after it is written, `hidden` aside. `set_id` alone decides which rest it moves. Since the shared live state release (spec `docs/superpowers/specs/2026-12-30-shared-live-state-design.md`) |
 | `weight_chip` | `weight_g`, `count` (how many the owner has) |
 | `handle` | `name`, `weight_g`, `count`, `is_default` |
 | `ha_settings` | `media_player`, `presence_sensor`, `reference_light` (each `{"entity_id","name"}` or null); `media_control`, `media_volume` (the Playback control and Volume control: where play/pause, next and previous go, and where the volume bar sets the volume) each `{"entity_id","name"}` or null, null or absent (an older record) meaning the `media_player` (GLOSSARY "Media entities"; written after the seed's keys); `media_volume_level` (the Volume level, owner 2026-12-29: whose level the volume shows) `{"entity_id","name"}` or null, null or absent meaning the `media_volume`, and that empty too the `media_player` (what showed before it existed); `rest_alarm_speakers` (the Alarm speakers, where Speaker plays, every one at once; owner 2026-12-29): a list of `{"entity_id","name"}`, at most 8, none twice (entries without an id, an id again and those past 8 are left out on reading), empty meaning the `media_player`; absent or not a list (an older record): its single `rest_alarm_speaker` (`{"entity_id","name"}` or null) as a list of one (null: empty). Both are written, `rest_alarm_speaker` as the list's first entry (or null), so a board or web from before still plays on one of them; the list wins when both are there (an older writer that changes only `rest_alarm_speaker` is not supported: the board is flashed in the same deploy as the server, code review 2026-12-29); `reference_max_pct` (1–100; else read as 70), `notify_action` (`"notify.<service>"` or null), `auto_workout_music`, `ha_rest_alarm` (`"off"`, `"notify"`, `"speaker"`; else read as off; Speaker plays the `settings` record's `rest_alarm`, see "Rest alarm sounds"). An older record's `ha_rest_alarm_voice` (the Speaker spoke with a `tts` entity until 2026-12-28) is ignored and written back as it was |
@@ -108,7 +109,8 @@ match on `error` = `invalid_record`, and read the code from `detail`.
 A device meeting a record fault: at index 0 it skips that record, keeps it in its journal and counts it as refused;
 at index i > 0 it sends records `[0, i)` alone first.
 
-Reply: `{"acked_seq","stored","kept","future","server_time_ms","db_id"}`. `acked_seq` is the batch's highest `seq`
+Reply: `{"acked_seq","stored","kept","future","server_time_ms","db_id","change_no"}` (`change_no`: the server's newest change
+number after the commit, since the shared live state release; the board's confirmed change number). `acked_seq` is the batch's highest `seq`
 (every record is handled: stored, or lost the comparison and counted in `kept`). It is sent only after the commit.
 `future` counts records with `changed_at_ms` > server now + 300000 (5 min); the server never rewrites a time, so the device
 can warn about its clock. A batch may carry several versions of one record id; they apply in batch order (R50).
@@ -163,6 +165,8 @@ transaction.
   `{"error":"invalid_record","detail":"bad_text","index":0,"field":"name"}`. A key whose value equals the stored
   version's is not checked (a record stored before these rules, or by the board, stays editable), a rule between
   two keys (`primary`/`secondary`, `items`/`variants`) runs when either changed, and an absent key is not checked.
+  A new `rest_change` needs `session_id` and `set_id` as 32 lowercase hex and `add_ms` a whole number 1000–600000,
+  each present, else `bad_value` with that `field`; on a stored one only changed keys are checked, as for every kind.
 - Web writes reach the devices through the normal pull: a device's `exclude_writer` is its own writer, never the
   server's.
 
@@ -197,7 +201,7 @@ Checks run in this order and the first fault is returned:
 | `bad_base` | `base_change_no` < 0 |
 | `duplicate_id` | the id is earlier in the batch |
 | `kind_mismatch` | the id is stored with another kind |
-| `logged_record` | the id is a stored `set` whose `data` would change, or a stored `session` whose `data` would change outside `variant` and `rest` |
+| `logged_record` | the id is a stored `set` or `rest_change` whose `data` would change, or a stored `session` whose `data` would change outside `variant` and `rest` |
 | `bad_text` | a changed key's text holds a control character, or (exercise, routine) an invisible one (`field` names the key) |
 | `bad_value` | a changed key is outside its content rule (`field` names the key) |
 
@@ -229,6 +233,13 @@ immutable`, `X-Content-Type-Options: nosniff`; 404 `not_found` (also for an id t
 
 An exercise names its uploaded picture in `picture_upload`; `picture` stays the built-in slug, the only one the board
 reads.
+
+## Deploy order: rest changes and the live state
+
+Server and web first, then flash the board, in one sitting. Until the board is flashed it ignores `rest_change`
+(stored as an unknown kind) and asks for no `live` message, so it does not see `+1 MIN` from the web; its own
+`+1 MIN` writes the session's `rest`, which the rest end rule still reads. A web tab opened before the update sees
+neither until it is reloaded.
 
 ## Database id
 
@@ -467,6 +478,18 @@ Through the server's own login (above), for the web app's pickers and its media 
     the current `ha_status` and `ha_state`s again instead of what it missed, then only what comes after. A state
     names its `entity_id`: one of an entity no longer chosen is stale. These are sent as they come, outside the
     200 ms gap.
+- **Live session state, streams opened with `?live=1` only** (`GET /api/v1/stream?live=1`, web or device; GLOSSARY
+  "Live session state"): `{"type":"live","db_id","change_no":N,"server_time_ms":T,"session":null|{…}}`, where
+  `session` is `{"id","twins":[…],"routine_id","variant","started_at_ms","ends_at_ms","last_set":{"id","exercise_id",
+  "logged_at_ms"},"rest":null|{"set_id","ends_at_ms","total_ms"},"next":null|{"exercise_id","set_no"}}` (ids 32 hex,
+  times ms, `variant` 1-based or null; `twins` at most 8, the most recently started, ascending). `change_no` is the
+  newest change number of the records it was decided from; one is published for every new change number, even when
+  no field moved. Sent at open (once the server's first load has ended; nothing before it) and then for every newer
+  state, the latest only, at least 200 ms apart on one stream (the first after a quiet spell at once); at most 1 KiB.
+  The rules (L1–L7) and their cases: `fixtures/live-state.json`. Board pushes are never content-checked, so the
+  decision reads numbers within the records rules' ranges: `rest_s` 0–600, a rest change's `add_ms` 1000–600000, a
+  session's `variant` 1–9 (else none), its `routine_id` only as 32 hex (else none); every sum saturates. A state whose
+  message would pass 1 KiB drops its oldest twins, then its session. A stream without `?live=1` never gets one.
 - **Client → server:** nothing. A message over 1 KiB closes with 1009.
 - **Liveness:** the server pings every 30 s and closes a connection silent for 75 s.
 - **Ends:** code 4401 when the device is revoked, or the web session ends (logout, a new login over its cookie, a

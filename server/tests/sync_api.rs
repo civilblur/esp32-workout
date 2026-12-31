@@ -405,3 +405,15 @@ async fn unparsable_ha_options_is_a_500() {
         (500, Some("internal"))
     );
 }
+
+#[tokio::test]
+async fn push_reply_carries_the_newest_change_no() {
+    let app = TestApp::new();
+    let token = app.device_token("dev").await;
+    let r = push(&app, &token, &fixture_push()).await;
+    assert_eq!(r.status, 200, "{}", r.text);
+    assert_eq!(r.json["change_no"], max_no(&app));
+    // Sent again: nothing stored, the newest number all the same.
+    let r = push(&app, &token, &fixture_push()).await;
+    assert_eq!(r.json["change_no"], max_no(&app));
+}

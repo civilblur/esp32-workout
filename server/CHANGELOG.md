@@ -13,6 +13,15 @@
 
 ### Added
 
+- Shared live state: the `live_session` slice, an in-memory projection over `records.changes` that decides the live
+  session state by rules L1–L7 (canonical session and twins, rest end, next exercise; GLOSSARY "Live session state"). It
+  writes nothing.
+- `GET /api/v1/stream?live=1` sends `{"type":"live",…}`: at most 1 KiB, at least 200 ms apart, one at open and one for
+  every new change number. A stream without `?live=1` never gets one.
+- The push reply carries `change_no` (the newest after the push).
+- The record kind `rest_change` (`{session_id, set_id, add_ms}`, insert-only, hideable; `add_ms` 1000–600000), checked
+  by the records owner; `+1 MIN` on every device writes one.
+- `rules::counted`: the "counted" rule shared by `stats`, `training` and `live_session`.
 - The change log: every committed change is first appended to `<data>/changes/<log id>/<day>.jsonl` (`fsync`ed), with
   a `GENERATION` file per log; pruned with the backups. Writes go through `Locked::write`; the connection is
   `query_only` elsewhere; boundary rules 9–12 keep it so.

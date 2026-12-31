@@ -24,6 +24,27 @@
 
 ### Added
 
+- Shared live state, web side: `rest_change` records (`RestChange`, `Snapshot.restChanges`) and `liveStateOf`, the
+  server's L1–L7 decision (canonical session and twins, rest end, next exercise), with `nextExerciseId` and
+  `sessionToJoin`. `restEndMs(last, ownSession, restS, changes)` adds every shown rest change; the session's legacy
+  `rest` only lengthens. `restOf` takes the variant index instead of the rows.
+- The session page and the session pill show the server's live state (`?live=1` on the changes stream; `live`
+  messages parsed into `LiveState`) with this browser's own writes on top: `useShownLiveState()`, `shownLiveState` and
+  `runningOf` (`model/shownLive.ts`). LOG SET joins the shown session (`LogSetRequest.joinSessionId`, `twins`); done
+  counts, UNDO and the prefill take a session with its twins (`SessionGroup`). `LocalStore.removePending` takes the
+  reply's `Confirmed` change number and `confirmed()` reads it; `Outbox.confirmedChangeNo()` / `confirmedSeen()`;
+  `Replica.getDbId()`.
+- The shown live state is the server's `live` state whenever no own write is uncovered, whatever the replica has
+  pulled (SL7); a `live` message that lands while an outbox batch is in flight waits for its reply, so a `+1 MIN`
+  never counts twice. It is worked out once per input change or second, not at every render (the sets are ordered once
+  per snapshot). A `rest_change` without `session_id` counts; one without a whole `add_ms` is none. A waiting write
+  the server already stored (another tab sent it, or its reply was lost) is covered once the replica holds that version
+  at or below the `live` message's `change_no` (`ShownInput.held`), so it is not laid on top twice.
+- The session page follows a later set logged on another device or tab: the selection moves to the shown live state's
+  next exercise; not on the first load, a reload, an UNDO, its own sets or while a layer holds the row.
+- `+1 MIN` writes one `rest_change` record (`{session_id, set_id, add_ms: 60000}`), never the session, so taps on two
+  devices both count. The countdown redraws 15 ms after each turn of the second, as the board does.
+
 - `model/text.ts` `cleanText`, `cleanLine`: an exercise's and a routine's texts are written cleaned to the server's
   content rules (`exerciseWrite`, `routineWrite`): a tab or line break in a one-line field is a space, `\r\n` is
   `\n` in a how-to or note, and the control and invisible characters the server refuses are dropped, so a pasted tab

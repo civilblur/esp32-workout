@@ -14,6 +14,14 @@ pictures (plan 5b). Terms: GLOSSARY "Session page", "Running session", "Session 
   variant, the chevron part OTHER ROUTINE (the other startable routines, each with its next variant). With a session
   running the bar reads IN PROGRESS with "Back to session", opens `/session` and has no chevron part. A running session
   with nothing to show takes no tap. Neither part takes a tap before the outbox's first read.
+- The running session, its rest and its end come from the shown live state (GLOSSARY): the server's decision while
+  the changes stream is open, so a set or a `+1 MIN` on the board shows here before the pull, with this page's own taps
+  on top until a `live` message covers them. LOG SET joins the shown session when it is this routine's (its canonical
+  session, L1, which may not be pulled yet), else this routine's running session, else starts one; done counts, UNDO
+  and the prefill count the session's twins with it.
+- A later set logged elsewhere (the board, another browser, another tab of this one) moves the selection to the shown
+  next exercise (spec "Following what was done on another device"). The first load, a reload, an UNDO, this page's own
+  sets and a set that arrives while a layer holds the row move nothing; what was typed stays with its exercise.
 - The **session pill** shows on every page while a session runs: the side menu's first item on a wide page, the top
   bar's end below 900 px. A phone's top bar that also holds a back link or an action shows the short form "● B1"; it is
   read out in full. The phone's session page for the running session has no pill (its header names it).
@@ -44,8 +52,9 @@ routine not started yet (NOT STARTED), unless it is the running one. Opening it 
 
 ### Rest, alarm, screen
 
-- The countdown over a progress line with `+1 MIN` (writes the session's `rest`), then counting up past the end; gone
-  past 9:59 over. Times are server time.
+- The countdown over a progress line with `+1 MIN` (writes a `rest_change` record: GLOSSARY "Rest change"), then
+  counting up past the end; gone past 9:59 over. It redraws 15 ms after each turn of the second. Times are server
+  time.
 - The rest alarm picked in Settings is set on the Web Audio clock when the rest starts, and never played more than 2 s
   late. A browser plays sound only after a tap: until then the page says "Tap anywhere to hear the rest alarm." There
   is no notification.
@@ -100,8 +109,8 @@ store suite on real IndexedDB.
 
 ## Known limits
 
-- The board reads `rest.ends_at_ms` only from plan 6d-6: until then a `+1 MIN` on one side does not move the other's
-  countdown.
+- Deploy order: a board or web app from before the shared live state still writes and reads the session's `rest`; it
+  does not see a `+1 MIN` written as a `rest_change`. Update the server first, then every board and browser tab.
 - Another open tab does not leave on LOG OUT until it is reloaded, and a pending logout is retried only at the next
   start or login.
 - A tab that stays open offline is not closed when the session's end passes.

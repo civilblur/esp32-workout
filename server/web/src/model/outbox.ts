@@ -5,7 +5,7 @@
  */
 import { ApiError, type ApiClient } from '../api/client';
 import type { PulledRecord, WebWrite } from '../api/types';
-import type { LocalStore, NewPendingWrite, PendingWrite } from './localStore';
+import type { Confirmed, LocalStore, NewPendingWrite, PendingWrite } from './localStore';
 import { isUnanswered, type Replica } from './replica';
 import { serverNow } from './serverClock';
 
@@ -78,6 +78,7 @@ export class Outbox {
   private readonly channel: BroadcastChannelLike | undefined;
   private readonly now: () => number;
   private waiting: PendingWrite[] = [];
+  private confirmed: Confirmed | null = null;
   private refusedCount = 0;
   private current: OutboxState;
   private readonly listeners = new Set<() => void>();
@@ -134,6 +135,22 @@ export class Outbox {
   /** In queue order, as last read from the store. */
   pending(): PendingWrite[] {
     return this.waiting;
+  }
+
+  /**
+   * The newest `change_no` a write of any tab was confirmed at, for the replica's database (0 for none, or one of
+   * another database). Read from the store.
+   */
+  async confirmedChangeNo(): Promise<number> {
+    const held = await this.store.confirmed().catch(() => null);
+    this.takeConfirmed(held);
+    return this.confirmedSeen();
+  }
+
+  /** `confirmedChangeNo` as last read; the listeners are told when it moves. */
+  confirmedSeen(): number {
+    const held = this.confirmed;
+    return held !== null && held.dbId === this.replica.getDbId() ? held.changeNo : 0;
   }
 
   /** Sends what waits, batch by batch. One at a time: a call during a flush runs one more after it. Never rejects. */
@@ -215,8 +232,11 @@ export class Outbox {
       return this.failed(batch, error, retryStale);
     }
     await this.replica.accept(reply);
+    // Kept with the removal, for every tab: the live state's `change_no` reaching it covers this write.
+    const changeNo = Math.max(0, ...reply.records.map((r) => r.change_no));
+    const confirmed = changeNo > 0 ? { dbId: reply.db_id, changeNo } : undefined;
     // A write merged since it was sent stays: its newer rev is still to be sent.
-    for (const p of batch) await this.store.removePending(p.id, p.rev);
+    for (const p of batch) await this.store.removePending(p.id, p.rev, confirmed);
     await this.storeChanged();
     return 'sent';
   }
@@ -297,9 +317,14 @@ export class Outbox {
   private async reload(): Promise<void> {
     const read = ++this.reads;
     try {
-      const [waiting, refused] = await Promise.all([this.store.outbox(), this.store.refused()]);
+      const [waiting, refused, confirmed] = await Promise.all([
+        this.store.outbox(),
+        this.store.refused(),
+        this.store.confirmed().catch(() => null),
+      ]);
       if (read !== this.reads) return; // a newer read lands instead
       this.readOnce = true;
+      this.takeConfirmed(confirmed);
       this.show(waiting, refused.length);
       this.changed();
     } catch (error) {
@@ -308,6 +333,12 @@ export class Outbox {
       this.readOnce = true;
       this.changed();
     }
+  }
+
+  private takeConfirmed(held: Confirmed | null): void {
+    if (JSON.stringify(held) === JSON.stringify(this.confirmed)) return;
+    this.confirmed = held;
+    for (const listener of this.listeners) listener();
   }
 
   private show(waiting: PendingWrite[], refused: number): void {
