@@ -45,6 +45,44 @@ impl TestApp {
         app
     }
 
+    /// A server on a file database in a temp data folder, with its change log (as `main` opens it); unseeded.
+    pub fn logged() -> (TestApp, PathBuf) {
+        let dir = temp_dir();
+        (TestApp::logged_in(&dir), dir)
+    }
+
+    /// `logged()` on an existing data folder (a restart).
+    pub fn logged_in(dir: &std::path::Path) -> TestApp {
+        let dir = dir.to_path_buf();
+        let clock = Arc::new(FixedClock::new(T0));
+        let store = Store::open_for_server(
+            &dir.join("workout.db"),
+            &dir.join("backup"),
+            &dir.join("changes"),
+            "2026-12-24",
+        )
+        .unwrap();
+        let state = AppState::new(store, clock.clone());
+        TestApp {
+            state,
+            clock,
+            seq: AtomicI64::new(0),
+        }
+    }
+
+    /// Every entry of the change log of a `logged()` server whose data folder is `dir`, voided ones left out.
+    pub fn logged_entries(&self, dir: &std::path::Path) -> Vec<workoutd::slices::db::LoggedChange> {
+        let log_id: String =
+            workoutd::slices::db::seams::with_connection(&self.state.slices.db, |c| {
+                c.query_row("SELECT log_id FROM change_log_state", [], |r| r.get(0))
+                    .unwrap()
+            });
+        workoutd::slices::db::change_log::LogReader::open_current(&dir.join("changes"), &log_id)
+            .unwrap()
+            .after(0)
+            .unwrap()
+    }
+
     pub fn unseeded() -> TestApp {
         let clock = Arc::new(FixedClock::new(T0));
         let store = Store::open_in_memory().unwrap();

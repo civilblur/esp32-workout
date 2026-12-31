@@ -229,7 +229,7 @@ fn a_symlink_named_like_a_backup_is_skipped() {
     }
     std::os::unix::fs::symlink(&outside, backups.join("workout-2026-12-02.db")).unwrap();
 
-    private_files(&dir.join("workout.db"), &backups).unwrap();
+    private_files(&dir.join("workout.db"), &backups, &dir.join("changes")).unwrap();
 
     assert_eq!((mode(&outside), mode(&other)), (0o644, 0o644));
 }
@@ -398,13 +398,67 @@ fn written(outcome: Backup) -> PathBuf {
     match outcome {
         Backup::Written(path) => path,
         Backup::Skipped { newest } => panic!("skipped, newest {newest}"),
+        Backup::Kept { today } => panic!("kept {today}"),
     }
+}
+
+fn kept(outcome: Backup) -> String {
+    match outcome {
+        Backup::Kept { today } => today,
+        other => panic!("not kept: {other:?}"),
+    }
+}
+
+fn sha_of(path: &std::path::Path) -> String {
+    workoutd::ids::sha256_hex(std::fs::read(path).unwrap())
+}
+
+#[test]
+fn a_second_backup_on_one_day_keeps_the_first() {
+    let dir = temp_dir();
+    let store = store_with_everything(&dir);
+    let backups = dir.join("backup");
+    log_one(&store, "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1", T0);
+    let path = written(backup_if_changed(&store, &backups, "2026-12-24").unwrap());
+    let before = sha_of(&path);
+    log_one(&store, "b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2b2", T0 + 1);
+    let today = kept(backup_if_changed(&store, &backups, "2026-12-24").unwrap());
+    assert_eq!(today, "workout-2026-12-24.db");
+    assert_eq!(sha_of(&path), before);
+}
+
+#[test]
+fn a_change_on_the_next_day_is_written() {
+    let dir = temp_dir();
+    let store = store_with_everything(&dir);
+    let backups = dir.join("backup");
+    written(backup_if_changed(&store, &backups, "2026-12-24").unwrap());
+    log_one(&store, "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1", T0);
+    kept(backup_if_changed(&store, &backups, "2026-12-24").unwrap());
+    let path = written(backup_if_changed(&store, &backups, "2026-12-25").unwrap());
+    assert_eq!(path, backups.join("workout-2026-12-25.db"));
+}
+
+#[test]
+fn a_restart_after_a_bad_change_keeps_the_days_copy() {
+    let dir = temp_dir();
+    let store = store_with_everything(&dir);
+    let backups = dir.join("backup");
+    let path = written(backup_if_changed(&store, &backups, "2026-12-24").unwrap());
+    let good = sha_of(&path);
+    // A bad change, then the owner restarts the server (the first backup runs at start).
+    log_one(&store, "badbadbadbadbadbadbadbadbadbad00", T0 + 5);
+    drop(store);
+    let store = Store::open(&dir.join("workout.db")).unwrap();
+    kept(backup_if_changed(&store, &backups, "2026-12-24").unwrap());
+    assert_eq!(sha_of(&path), good);
 }
 
 fn skipped(outcome: Backup) -> String {
     match outcome {
         Backup::Skipped { newest } => newest,
         Backup::Written(path) => panic!("written: {}", path.display()),
+        Backup::Kept { today } => panic!("kept {today}"),
     }
 }
 
@@ -431,8 +485,9 @@ fn nothing_changed_is_skipped() {
 
     let newest = skipped(backup_if_changed(&store, &backups, "2026-12-25").unwrap());
     assert_eq!(newest, "workout-2026-12-24.db");
-    // Also on the same day, and after a restart (a new connection to the same file).
-    skipped(backup_if_changed(&store, &backups, "2026-12-24").unwrap());
+    // On the same day the first copy is kept (before any digest); after a restart (a new connection to the same file)
+    // an unchanged database is still skipped.
+    kept(backup_if_changed(&store, &backups, "2026-12-24").unwrap());
     drop(store);
     let store = Store::open(&dir.join("workout.db")).unwrap();
     skipped(backup_if_changed(&store, &backups, "2026-12-26").unwrap());
@@ -514,25 +569,6 @@ fn an_unreadable_newest_backup_is_written() {
 }
 
 #[test]
-fn a_change_on_the_same_day_replaces_that_days_copy() {
-    let dir = temp_dir();
-    let store = store_with_everything(&dir);
-    let backups = dir.join("backup");
-    written(backup_if_changed(&store, &backups, "2026-12-24").unwrap());
-    log_one(&store, "a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1", T0);
-    written(backup_if_changed(&store, &backups, "2026-12-24").unwrap());
-
-    assert_eq!(backup_names(&backups), ["workout-2026-12-24.db"]);
-    let copy = Arc::new(Store::open(&backups.join("workout-2026-12-24.db")).unwrap());
-    assert!(
-        records_of(&copy)
-            .get("a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1a1")
-            .unwrap()
-            .is_some()
-    );
-}
-
-#[test]
 fn seven_different_states_are_kept() {
     let dir = temp_dir();
     let store = store_with_everything(&dir);
@@ -544,8 +580,8 @@ fn seven_different_states_are_kept() {
             T0 + day,
         );
         written(backup_if_changed(&store, &backups, &format!("2026-12-{day}")).unwrap());
-        // A quiet day between changes adds nothing.
-        skipped(backup_if_changed(&store, &backups, &format!("2026-12-{day}")).unwrap());
+        // A second run on the same day keeps the day's copy.
+        kept(backup_if_changed(&store, &backups, &format!("2026-12-{day}")).unwrap());
         prune(&backups, 7).unwrap();
     }
     let expected: Vec<String> = (21..=27)
@@ -573,4 +609,54 @@ fn a_new_token_makes_a_new_backup() {
     written(backup_if_changed(&store, &backups, "2026-12-24").unwrap());
     with_connection(&store, |c| mcp_tokens::create(c, "Claude", "mcp-hash", T0));
     written(backup_if_changed(&store, &backups, "2026-12-25").unwrap());
+}
+
+#[test]
+fn a_copy_carries_its_place_in_the_log() {
+    use workoutd::slices::db::change_log::{LogReader, Place, place_of_copy};
+    let dir = temp_dir();
+    let store = Store::open_for_server(
+        &dir.join("workout.db"),
+        &dir.join("backup"),
+        &dir.join("changes"),
+        "2026-12-30",
+    )
+    .unwrap();
+    let (id, n): (String, i64) = with_connection(&store, |c| {
+        c.query_row("SELECT log_id, n FROM change_log_state", [], |r| {
+            Ok((r.get(0)?, r.get(1)?))
+        })
+        .unwrap()
+    });
+    let copy = backup_once(&store, &dir.join("backup"), "2026-12-30").unwrap();
+    let reader = LogReader::open_current(&dir.join("changes"), &id).unwrap();
+    assert_eq!(
+        place_of_copy(&copy, &reader).unwrap(),
+        Some(Place { log_id: id, n })
+    );
+}
+
+#[test]
+fn the_state_table_does_not_count_as_a_change() {
+    let dir = temp_dir();
+    let backups = dir.join("backup");
+    let store = Store::open_for_server(
+        &dir.join("workout.db"),
+        &backups,
+        &dir.join("changes"),
+        "2026-12-30",
+    )
+    .unwrap();
+    assert!(matches!(
+        backup_if_changed(&store, &backups, "2026-12-30").unwrap(),
+        Backup::Written(_)
+    ));
+    with_connection(&store, |c| {
+        c.execute("UPDATE change_log_state SET n = n + 5", [])
+    })
+    .unwrap();
+    assert!(matches!(
+        backup_if_changed(&store, &backups, "2026-12-31").unwrap(),
+        Backup::Skipped { .. }
+    ));
 }

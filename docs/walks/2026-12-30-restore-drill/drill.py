@@ -4,7 +4,9 @@
 State (tokens, cookies, the board's journal) lives in ../state (0700). Never prints a secret.
 Usage: DRILL_STATE=<0700 dir> drill.py <base_url> <command> [args]
 Commands: setup (needs <state>/setup_token, the server's WORKOUTD_SETUP_TOKEN), populate, snapshot <name>, bookkeeping,
-real-change, change, board-sync, verify <before> <name>, board-view-diff, web-pending, mcp-check, device-check.
+real-change, change, board-sync, verify <before> <name>, board-view-diff [--expect-none], web-pending, mcp-check,
+device-check; for the change-log drill (2026-12-31): restore <copy> [flags…] (DRILL_BIN, DRILL_DATA), verify-full <snap>,
+security-check, crash-loop, crash-check.
 Used by docs/walks/2026-12-30-restore-drill.md. Only against a throwaway server, never port 8787.
 """
 import hashlib
@@ -521,7 +523,17 @@ def cmd_change():
     s, b = req("POST", "/api/v1/mcp-tokens", {"name": "after backup"}); ok(s, b, "mcp token 2")
     open(sp("mcp_token2"), "w").write(b["token"])
     made["mcp_token2_id"] = b["id"]
-    ok(*req("POST", "/api/v1/accounts", {"username": "late", "password": secrets.token_urlsafe(12)}), "account late")
+    late_old = secrets.token_urlsafe(12)
+    open(sp("late_old_password"), "w").write(late_old)
+    ok(*req("POST", "/api/v1/accounts", {"username": "late", "password": late_old}), "account late")
+    # `late` changes its own password through its own login (its own cookie, not the owner's).
+    late_new = secrets.token_urlsafe(12)
+    s, _ = own_login_call("late", late_old, "POST", "/api/v1/password",
+                          {"current_password": late_old, "new_password": late_new})
+    ok(s, _, "late changes its password")
+    open(sp("late_password"), "w").write(late_new)
+    # The owner's cookie before the restore: a restore ends every web login.
+    open(sp("old_cookie"), "w").write(json.dumps([(c.name, c.value) for c in jar]))
     # Revoke the first MCP token after the backup (does a restore bring it back?).
     meta = load("mcp_token_meta.json")
     ok(*req("DELETE", f"/api/v1/mcp-tokens/{meta['id']}"), "revoke mcp token 1")
@@ -592,7 +604,152 @@ def cmd_verify(before, after_name):
     return a, b
 
 
-def cmd_board_view_diff():
+def own_login_call(user, password, method, path, body=None):
+    """Logs `user` in with a cookie jar of its own and makes one call with it: (status, body); (login status, None) when the
+    login fails."""
+    j = http.cookiejar.CookieJar()
+    op = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(j))
+
+    def call(m, pth, b):
+        r = urllib.request.Request(BASE + pth, data=json.dumps(b).encode() if b is not None else None, method=m)
+        if b is not None:
+            r.add_header("content-type", "application/json")
+        try:
+            with op.open(r, timeout=30) as resp:
+                out = resp.read()
+                return resp.status, json.loads(out) if out else None
+        except urllib.error.HTTPError as e:
+            return e.code, None
+
+    s, _ = call("POST", "/api/v1/login", {"username": user, "password": password})
+    if s != 200:
+        return s, None
+    return call(method, path, body)
+
+
+def cmd_restore(copy, *flags):
+    """server/tools/restore.sh in plain-binary mode on the drill's data folder (the server must be stopped)."""
+    cmd = [os.path.join(REPO, "server", "tools", "restore.sh"), "--binary", os.environ["DRILL_BIN"], "--data",
+           os.environ["DRILL_DATA"], copy, "--yes", *flags]
+    r = subprocess.run(cmd, capture_output=True, text=True)
+    print(r.stdout.rstrip())
+    if r.stderr.strip():
+        print(r.stderr.rstrip())
+    print(f"restore.sh exit {r.returncode}")
+    sys.exit(r.returncode)
+
+
+def cmd_verify_full(before):
+    """Exit 1 on any difference between the snapshot `before` and now (bookkeeping and the db_id left out)."""
+    a = load(f"snap-{before}.json")
+    b = snapshot(before + "-after")
+    bad = []
+    ra, rb = a["records"], b["records"]
+    for i in sorted(set(ra) | set(rb)):
+        x, y = ra.get(i), rb.get(i)
+        key = lambda r: None if r is None else (r["kind"], r["hidden"], r["data"], r["writer"], r["changed_at_ms"])
+        if key(x) != key(y):
+            bad.append(f"record {i} ({(x or y)['kind']}): {'missing' if y is None else 'new' if x is None else 'differs'}")
+    if a["pictures"] != b["pictures"]:
+        bad.append(f"pictures differ: {a['pictures']} -> {b['pictures']}")
+    if a["accounts"] != b["accounts"]:
+        bad.append(f"accounts: {a['accounts']} -> {b['accounts']}")
+    strip = lambda ds: [{k: v for k, v in d.items() if k != "last_seen_ms"} for d in ds["devices"]]
+    if strip(a["devices"]) != strip(b["devices"]):
+        bad.append(f"devices: {strip(a['devices'])} -> {strip(b['devices'])}")
+    toks = lambda t: [(x["id"], x["name"]) for x in t["tokens"]]
+    if toks(a["mcp_tokens"]) != toks(b["mcp_tokens"]):
+        bad.append(f"mcp tokens: {toks(a['mcp_tokens'])} -> {toks(b['mcp_tokens'])}")
+    hao = lambda h: {k: v for k, v in (h or {}).items() if k not in ("updated_at_ms", "received_at_ms")}
+    if hao(a["ha_options"]) != hao(b["ha_options"]):
+        bad.append("ha options differ")
+    for line in bad[:30]:
+        print("  DIFF", line)
+    print(f"verify-full {before}: {len(ra)} records then, {len(rb)} now; {len(bad)} difference(s)")
+    sys.exit(1 if bad else 0)
+
+
+def cmd_security_check():
+    """Exit 1 unless the security state after the restore is the one before it."""
+    bad = []
+    ping = {"jsonrpc": "2.0", "id": 1, "method": "ping"}
+    hdr = {"mcp-protocol-version": "2025-11-25"}
+    s1, _ = req("POST", "/mcp", ping, auth=secret("mcp_token"), headers=hdr)
+    s2, _ = req("POST", "/mcp", ping, auth=secret("mcp_token2"), headers=hdr)
+    if s1 != 401:
+        bad.append(f"revoked MCP token: {s1}, want 401")
+    if s2 != 200:
+        bad.append(f"new MCP token: {s2}, want 200")
+    s, _ = own_login_call("guest", secret("guest_password"), "GET", "/api/v1/me")
+    if s != 401:
+        bad.append(f"removed guest logs in: {s}, want 401")
+    s, _ = own_login_call("late", secret("late_password"), "GET", "/api/v1/me")
+    if s != 200:
+        bad.append(f"late with its new password: {s}, want 200")
+    s, _ = own_login_call("late", secret("late_old_password"), "GET", "/api/v1/me")
+    if s != 401:
+        bad.append(f"late with its old password: {s}, want 401")
+    j = http.cookiejar.CookieJar()
+    for name, value in json.loads(open(sp("old_cookie")).read()):
+        j.set_cookie(http.cookiejar.Cookie(0, name, value, None, False, BASE.split("//")[1].split(":")[0], False, False,
+                                           "/", True, False, None, False, None, None, {}))
+    op = urllib.request.build_opener(urllib.request.HTTPCookieProcessor(j))
+    try:
+        with op.open(BASE + "/api/v1/me", timeout=30) as resp:
+            s = resp.status
+    except urllib.error.HTTPError as e:
+        s = e.code
+    if s != 401:
+        bad.append(f"the cookie from before the restore: {s}, want 401")
+    for line in bad:
+        print("  FAIL", line)
+    print(f"security-check: {6 - len(bad)}/6 as before the restore")
+    sys.exit(1 if bad else 0)
+
+
+def cmd_crash_loop():
+    """Web sessions with one set each, one batch per request, until a request fails (the server was killed). Every
+    batch answered 200 is recorded in crash.json as it is answered."""
+    day = time.strftime("%Y-%m-%d", time.gmtime())
+    done = []
+    while True:
+        sid, setid = hex32(), hex32()
+        t = now_ms()
+        recs = [{"id": sid, "kind": "session", "hidden": False, "base_change_no": 0,
+                 "data": {"routine_id": ROUTINE_A, "variant": 1, "started_at_ms": t, "day": day}},
+                {"id": setid, "kind": "set", "hidden": False, "base_change_no": 0,
+                 "data": {"session_id": sid, "exercise_id": EX[0], "set_no": 1, "weight_g": 20000, "reps": 5,
+                          "logged_at_ms": t}}]
+        save("crash_pending.json", [sid, setid])
+        try:
+            s, _ = req("POST", "/api/v1/records", {"records": recs})
+        except Exception:
+            break
+        if s != 200:
+            break
+        done.append([sid, setid])
+        save("crash.json", done)
+    print(f"crash-loop: {len(done)} batches answered 200 before the server went away")
+
+
+def cmd_crash_check():
+    """Exit 1 unless every batch answered 200 is there, and no set is there without its session."""
+    done = load("crash.json", [])
+    recs, _ = web_all()
+    lost = [p for p in done if p[0] not in recs or p[1] not in recs]
+    sessions = {i for i, r in recs.items() if r["kind"] == "session"}
+    orphans = [i for i, r in recs.items() if r["kind"] == "set" and r["data"].get("session_id") not in sessions]
+    pending = load("crash_pending.json", [])
+    half = False
+    if pending and pending not in done:
+        there = [i in recs for i in pending]
+        half = any(there) and not all(there)
+        print(f"crash-check: the batch without a reply: {'whole' if all(there) else 'half' if half else 'absent'}")
+    print(f"crash-check: {len(done)} answered batches, {len(lost)} missing; sets without their session: {len(orphans)}")
+    sys.exit(1 if lost or orphans or half else 0)
+
+
+def cmd_board_view_diff(*flags):
     """Board's view vs the server's: records the board shows that the server lacks, and hidden-state differences."""
     board = Board()
     bv = board.view()
@@ -609,6 +766,8 @@ def cmd_board_view_diff():
         print("  ", bv[i]["kind"], i, "board hidden", bv[i]["hidden"], "server hidden", sv[i]["hidden"],
               "board writer", bv[i]["writer"][:6], "server writer", sv[i]["writer"][:6])
     save("board_view_diff.json", {"only_board": only_board, "hidden_diff": hidden_diff, "data_diff": data_diff})
+    if "--expect-none" in flags and (only_board or hidden_diff or data_diff):
+        sys.exit(1)
 
 
 def cmd_mcp_check():

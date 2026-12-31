@@ -481,8 +481,8 @@ caw-ux-review before it is built; new words go into `docs/GLOSSARY.md` ("MCP end
   record, set and account stays. The order, since compose runs one tag (`sibyl-workoutd:local`): stop;
   `docker compose -f server/compose.yaml run --rm --no-deps workoutd --downgrade-to 2` with the current image;
   `server/tools/docker-build.sh` at the older commit; `docker compose -f server/compose.yaml up -d`. Restoring a
-  backup stays only for a damaged file (a backup can be a day old, and sets the board sent since are gone from its
-  journal).
+  backup now replays the change log on the copy, so nothing written since is lost (superseded by
+  `docs/superpowers/specs/2026-12-30-data-safety-design.md`, "Restore").
 
 ## Migration steps
 

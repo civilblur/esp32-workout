@@ -2,7 +2,7 @@
 //! credentials and values tests need. Nothing in `src/` uses them (boundary rule 6).
 
 use super::{Accounts, LoginLimiter, WebSession, password, store};
-use crate::slices::db::StoreError;
+use crate::slices::db::{Change, Owner, StoreError};
 
 /// The account id and password hash of a name.
 pub fn find(a: &Accounts, username: &str) -> Result<Option<(i64, String)>, StoreError> {
@@ -11,17 +11,40 @@ pub fn find(a: &Accounts, username: &str) -> Result<Option<(i64, String)>, Store
 
 /// Removes the account at once (its sessions go with it); false when there is none.
 pub fn remove_now(a: &Accounts, username: &str) -> Result<bool, StoreError> {
-    store::remove(&a.db.lock(), username)
+    a.db.lock().write(a.clock.now_ms(), |tx| {
+        let removed = store::remove(tx, username)?;
+        Ok::<_, StoreError>((removed, test_change(removed)))
+    })
+}
+
+/// A change log entry for a seam's write (the seams bypass the entry points, not the log).
+fn test_change(wrote: bool) -> Vec<Change> {
+    if !wrote {
+        return Vec::new();
+    }
+    vec![Change {
+        owner: Owner::Accounts,
+        kind: "test",
+        by: "test".into(),
+        body: serde_json::Value::Null,
+    }]
 }
 
 /// Makes an account at once with this password hash; `None` when the name is taken.
 pub fn create_now(a: &Accounts, username: &str, phc: &str) -> Result<Option<i64>, StoreError> {
-    store::create(&a.db.lock(), username, phc, a.clock.now_ms())
+    let now = a.clock.now_ms();
+    a.db.lock().write(now, |tx| {
+        let made = store::create(tx, username, phc, now)?;
+        Ok::<_, StoreError>((made, test_change(made.is_some())))
+    })
 }
 
 /// Sets an account's password hash at once.
 pub fn set_hash_now(a: &Accounts, account_id: i64, phc: &str) -> Result<(), StoreError> {
-    store::set_password(&a.db.lock(), account_id, phc)
+    a.db.lock().write(a.clock.now_ms(), |tx| {
+        store::set_password(tx, account_id, phc)?;
+        Ok::<_, StoreError>(((), test_change(true)))
+    })
 }
 
 /// Whether a live session has this token hash.

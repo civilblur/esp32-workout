@@ -10,7 +10,14 @@ use crate::slices::db::StoreError;
 pub fn apply_versions(r: &Records, records: &[Record]) -> Result<(usize, usize), StoreError> {
     let now = r.clock.now_ms();
     let mut conn = r.db.lock();
-    let out = store::apply_records(&mut conn, records, now)?;
+    let out = conn.write(now, |tx| {
+        let (stored, kept) = store::apply_records_in(tx, records, now)?;
+        let n = stored.len();
+        Ok::<_, StoreError>((
+            (n, kept),
+            super::versions_change(stored, "test".into(), now),
+        ))
+    })?;
     r.tell_changes(&conn);
     Ok(out)
 }

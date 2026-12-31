@@ -1,6 +1,6 @@
 //! Paired devices (R23). Only the SHA-256 of a device token is stored.
 
-use crate::slices::db::StoreError;
+use crate::slices::db::{Bookkeeping, StoreError, WriteTx};
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::Serialize;
 
@@ -14,7 +14,7 @@ pub struct DeviceRow {
 }
 
 pub(super) fn create(
-    c: &Connection,
+    c: &WriteTx<'_>,
     name: &str,
     token_hash: &str,
     now_ms: i64,
@@ -43,7 +43,7 @@ pub(super) fn name(c: &Connection, id: i64) -> Result<Option<String>, StoreError
     )
 }
 
-pub(super) fn touch(c: &Connection, id: i64, now_ms: i64) -> Result<(), StoreError> {
+pub(super) fn touch(c: &Bookkeeping<'_>, id: i64, now_ms: i64) -> Result<(), StoreError> {
     c.execute(
         "UPDATE devices SET last_seen_ms = ?1 WHERE id = ?2",
         params![now_ms, id],
@@ -77,15 +77,45 @@ pub(super) fn is_live(c: &Connection, id: i64) -> Result<bool, StoreError> {
     )? > 0)
 }
 
-/// False when no such device. Revoking twice keeps the first revocation time.
-pub(super) fn revoke(c: &Connection, id: i64, now_ms: i64) -> Result<bool, StoreError> {
-    c.execute(
+/// (the device exists, this call revoked it). Revoking twice keeps the first revocation time.
+pub(super) fn revoke(c: &WriteTx<'_>, id: i64, now_ms: i64) -> Result<(bool, bool), StoreError> {
+    let revoked = c.execute(
         "UPDATE devices SET revoked_at_ms = ?1 WHERE id = ?2 AND revoked_at_ms IS NULL",
         params![now_ms, id],
+    )? > 0;
+    let exists = c.query_row("SELECT COUNT(*) FROM devices WHERE id = ?1", [id], |r| {
+        r.get::<_, i64>(0)
+    })? > 0;
+    Ok((exists, revoked))
+}
+
+/// A replayed device, with the id it had.
+pub(super) fn insert_with_id(
+    c: &WriteTx<'_>,
+    id: i64,
+    name: &str,
+    token_hash: &str,
+    created_at_ms: i64,
+) -> Result<(), StoreError> {
+    c.execute(
+        "INSERT INTO devices (id, name, token_hash, created_at_ms) VALUES (?1, ?2, ?3, ?4)",
+        params![id, name, token_hash, created_at_ms],
     )?;
-    Ok(
-        c.query_row("SELECT COUNT(*) FROM devices WHERE id = ?1", [id], |r| {
-            r.get::<_, i64>(0)
-        })? > 0,
-    )
+    Ok(())
+}
+
+/// Every device row, for the replay tests.
+#[cfg(test)]
+pub(super) fn rows_for_tests(c: &Connection) -> Vec<(i64, String, String, i64, Option<i64>)> {
+    let mut st = c
+        .prepare(
+            "SELECT id, name, token_hash, created_at_ms, revoked_at_ms FROM devices ORDER BY id",
+        )
+        .unwrap();
+    st.query_map([], |r| {
+        Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))
+    })
+    .unwrap()
+    .map(|r| r.unwrap())
+    .collect()
 }

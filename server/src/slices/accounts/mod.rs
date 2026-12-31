@@ -14,8 +14,11 @@ pub use password::ARGON2_SLOTS;
 
 use crate::clock::Clock;
 use crate::ids::{random_hex, sha256_hex};
-use crate::slices::db::{Credential, Reader, Store, StoreError, sealed};
+use crate::slices::db::{
+    Change, Credential, LoggedChange, Owner, Reader, Store, StoreError, sealed,
+};
 use crate::slices::streams::Streams;
+use serde_json::json;
 use std::sync::{Arc, Mutex};
 
 /// How long a web session lasts: 30 days.
@@ -211,14 +214,14 @@ impl Accounts {
         }
         let name = model::check_credentials(&username, &password)?;
         let phc = password::hash_password_blocking(password).await?;
-        let id = {
-            let conn = self.db.lock();
-            if store::count(&conn)? > 0 {
+        let now = self.clock.now_ms();
+        let id = self.db.lock().write(now, |tx| {
+            if store::count(tx)? > 0 {
                 return Err(AccountError::AlreadySetUp);
             }
-            store::create(&conn, &name, &phc, self.clock.now_ms())?
-                .ok_or(AccountError::AlreadySetUp)?
-        };
+            let id = store::create(tx, &name, &phc, now)?.ok_or(AccountError::AlreadySetUp)?;
+            Ok((id, vec![created(id, &name, &phc, now, "setup".into())]))
+        })?;
         *self.setup_token.lock().unwrap_or_else(|e| e.into_inner()) = None;
         let (token, expires_at_ms) = self
             .open_session(old_cookie, id, &phc)?
@@ -247,8 +250,8 @@ impl Accounts {
         }
         let now = self.clock.now_ms();
         let found = {
-            let conn = self.db.lock();
-            for session in store::purge_expired_sessions(&conn, now)? {
+            let mut conn = self.db.lock();
+            for session in conn.bookkeeping(|b| store::purge_expired_sessions(b, now))? {
                 self.streams.close_session(&session);
             }
             store::find(&conn, &name)
@@ -299,16 +302,21 @@ impl Accounts {
     ) -> Result<Option<(String, i64)>, StoreError> {
         let token = random_hex(32);
         let expires = self.clock.now_ms() + SESSION_MS;
-        let conn = self.db.lock();
+        let mut conn = self.db.lock();
         if store::password_hash(&conn, account_id)?.as_deref() != Some(phc) {
             return Ok(None);
         }
-        store::create_session(&conn, account_id, &sha256_hex(&token), expires)?;
-        // The browser drops the old cookie for the new one, so nothing could log that session out.
-        if let Some(old) = old_cookie {
-            let old = sha256_hex(old);
-            store::delete_session(&conn, &old)?;
-            self.streams.close_session(&old);
+        let old = old_cookie.map(sha256_hex);
+        conn.bookkeeping(|b| {
+            store::create_session(b, account_id, &sha256_hex(&token), expires)?;
+            // The browser drops the old cookie for the new one, so nothing could log that session out.
+            if let Some(old) = &old {
+                store::delete_session(b, old)?;
+            }
+            Ok(())
+        })?;
+        if let Some(old) = &old {
+            self.streams.close_session(old);
         }
         Ok(Some((token, expires)))
     }
@@ -316,8 +324,8 @@ impl Accounts {
     /// Ends the session of this cookie's token, if there is one; its streams close.
     pub fn logout(&self, cookie_token: &str) -> Result<(), StoreError> {
         let hash = sha256_hex(cookie_token);
-        let conn = self.db.lock();
-        store::delete_session(&conn, &hash)?;
+        let mut conn = self.db.lock();
+        conn.bookkeeping(|b| store::delete_session(b, &hash))?;
         self.streams.close_session(&hash);
         Ok(())
     }
@@ -350,14 +358,17 @@ impl Accounts {
     ) -> Result<String, AccountError> {
         let name = model::check_credentials(&username, &password)?;
         let phc = password::hash_password_blocking(password).await?;
-        let made = {
-            let conn = self.db.lock();
-            let now = self.clock.now_ms();
-            if !who.is_live(&Reader::new(&conn), now)? {
+        let now = self.clock.now_ms();
+        let made = self.db.lock().write(now, |tx| {
+            if !who.is_live(&Reader::new(tx), now)? {
                 return Err(AccountError::Unauthorized);
             }
-            store::create(&conn, &name, &phc, now)?
-        };
+            let made = store::create(tx, &name, &phc, now)?;
+            let changes = made
+                .map(|id| vec![created(id, &name, &phc, now, who.id_scope())])
+                .unwrap_or_default();
+            Ok((made, changes))
+        })?;
         made.map(|_| name).ok_or(AccountError::UsernameTaken)
     }
 
@@ -395,18 +406,26 @@ impl Accounts {
         }
         model::check_password(&new)?;
         let new = password::hash_password_blocking(new).await?;
+        let now = self.clock.now_ms();
         let mut conn = self.db.lock();
-        let tx = store::begin(&mut conn)?;
-        // Removed, logged out or changed from another session while the hashes ran: nothing is written.
-        if !who.is_live(&Reader::new(&tx), self.clock.now_ms())? {
-            return Err(AccountError::Unauthorized);
-        }
-        if store::password_hash(&tx, who.account_id)?.as_deref() != Some(old.as_str()) {
-            return Err(AccountError::BadLogin);
-        }
-        store::set_password(&tx, who.account_id, &new)?;
-        let ended = store::delete_other_sessions(&tx, who.account_id, &who.session_hash)?;
-        store::commit(tx)?;
+        let ended = conn.write(now, |tx| {
+            // Removed, logged out or changed from another session while the hashes ran: nothing is written.
+            if !who.is_live(&Reader::new(tx), now)? {
+                return Err(AccountError::Unauthorized);
+            }
+            if store::password_hash(tx, who.account_id)?.as_deref() != Some(old.as_str()) {
+                return Err(AccountError::BadLogin);
+            }
+            store::set_password(tx, who.account_id, &new)?;
+            let ended = store::delete_other_sessions(tx, who.account_id, &who.session_hash)?;
+            let change = Change {
+                owner: Owner::Accounts,
+                kind: "password",
+                by: who.id_scope(),
+                body: json!({"id": who.account_id, "password_hash": new}),
+            };
+            Ok((ended, vec![change]))
+        })?;
         for session in ended {
             self.streams.close_session(&session);
         }
@@ -417,21 +436,84 @@ impl Accounts {
     /// server and stay. Under one lock: of two accounts removing each other, only one can win, so one always remains.
     pub fn remove(&self, who: &WebSession, username: &str) -> Result<(), AccountError> {
         let name = username.to_lowercase();
-        let conn = self.db.lock();
-        if !who.is_live(&Reader::new(&conn), self.clock.now_ms())? {
-            return Err(AccountError::Unauthorized);
-        }
-        if name == who.username {
-            return Err(AccountError::CannotRemoveSelf);
-        }
-        let ended = store::session_hashes(&conn, &name)?;
-        if !store::remove(&conn, &name)? {
-            return Err(AccountError::NotFound);
-        }
+        let now = self.clock.now_ms();
+        let ended = self.db.lock().write(now, |tx| {
+            if !who.is_live(&Reader::new(tx), now)? {
+                return Err(AccountError::Unauthorized);
+            }
+            if name == who.username {
+                return Err(AccountError::CannotRemoveSelf);
+            }
+            let ended = store::session_hashes(tx, &name)?;
+            let Some((id, _)) = store::find(tx, &name)? else {
+                return Err(AccountError::NotFound);
+            };
+            store::remove(tx, &name)?;
+            let change = Change {
+                owner: Owner::Accounts,
+                kind: "removed",
+                by: who.id_scope(),
+                body: json!({"id": id, "username": name}),
+            };
+            Ok((ended, vec![change]))
+        })?;
         for session in ended {
             self.streams.close_session(&session);
         }
         Ok(())
+    }
+
+    /// Replays an `accounts` change log entry (a restore): `created` with its id, `password`, `removed` by id.
+    pub(in crate::slices) fn replay(&self, e: &LoggedChange) -> Result<(), StoreError> {
+        let bad = |what: &str| StoreError::Internal(format!("change log entry {}: {what}", e.n));
+        let b = &e.body;
+        let id = b["id"].as_i64().ok_or_else(|| bad("no id"))?;
+        let text = |key: &str| {
+            b[key]
+                .as_str()
+                .map(str::to_string)
+                .ok_or_else(|| bad(&format!("no {key}")))
+        };
+        self.db
+            .lock()
+            .commit_replayed(e.n, |tx| match e.kind.as_str() {
+                "created" => store::insert_with_id(
+                    tx,
+                    id,
+                    &text("username")?,
+                    &text("password_hash")?,
+                    b["created_at_ms"].as_i64().unwrap_or(0),
+                ),
+                "password" => store::set_password(tx, id, &text("password_hash")?),
+                "removed" => store::remove_by_id(tx, id),
+                other => Err(bad(&format!("unknown kind {other}"))),
+            })
+    }
+
+    /// Ends every web login (a restore: everyone logs in again). Bookkeeping, not logged.
+    pub(in crate::slices) fn end_all_logins(&self) -> Result<usize, StoreError> {
+        self.db.lock().bookkeeping(store::delete_all_sessions)
+    }
+}
+
+/// An account with this id, logged, for other slices' tests that need one (an MCP token's holder, say).
+#[cfg(test)]
+pub(in crate::slices) fn insert_for_tests(db: &Store, id: i64, username: &str) {
+    db.lock()
+        .write(1, |tx| {
+            store::insert_with_id(tx, id, username, "phc", 1)?;
+            Ok::<_, StoreError>(((), vec![created(id, username, "phc", 1, "test".into())]))
+        })
+        .unwrap();
+}
+
+/// The change log entry of a new account (the hash, never the password).
+fn created(id: i64, username: &str, phc: &str, now_ms: i64, by: String) -> Change {
+    Change {
+        owner: Owner::Accounts,
+        kind: "created",
+        by,
+        body: json!({"id": id, "username": username, "password_hash": phc, "created_at_ms": now_ms}),
     }
 }
 
@@ -471,6 +553,117 @@ mod tests {
             .unwrap();
         let guest = a.authenticate(&guest.token).unwrap().unwrap();
         (owner, guest)
+    }
+
+    fn logged_fixture(name: &str) -> Fixture {
+        let db = crate::slices::db::test_support::logged_store(name);
+        let clock = Arc::new(FixedClock::new(T0));
+        let streams = Arc::new(Streams::new(db.clone(), clock.clone()));
+        let accounts = Accounts::new(db, clock.clone(), streams, Some("t".repeat(16))).unwrap();
+        Fixture { accounts, clock }
+    }
+
+    fn fresh() -> Accounts {
+        let db = Arc::new(Store::replaying_for_tests().unwrap());
+        let clock = Arc::new(FixedClock::new(T0));
+        let streams = Arc::new(Streams::new(db.clone(), clock.clone()));
+        Accounts::new(db, clock, streams, None).unwrap()
+    }
+
+    fn rows(a: &Accounts) -> Vec<(i64, String, String, i64)> {
+        store::rows_for_tests(&a.db.lock())
+    }
+
+    fn replay_all(from: &Accounts, to: &Accounts) {
+        for e in crate::slices::db::test_support::logged(&from.db) {
+            if e.owner == crate::slices::db::Owner::Accounts {
+                to.replay(&e).unwrap();
+            }
+        }
+    }
+
+    #[tokio::test]
+    async fn setup_logs_created() {
+        use crate::slices::db::{Owner, test_support::last_of};
+        let f = logged_fixture("setup");
+        two_sessions(&f.accounts).await;
+        let e = last_of(&f.accounts.db, Owner::Accounts, "created");
+        assert_eq!(e.body["username"], "guest");
+        assert!(
+            e.body["password_hash"]
+                .as_str()
+                .unwrap()
+                .starts_with("$argon2")
+        );
+        assert!(!e.body.to_string().contains("secret1"));
+        let first = crate::slices::db::test_support::logged(&f.accounts.db)
+            .into_iter()
+            .find(|e| e.owner == Owner::Accounts)
+            .unwrap();
+        assert_eq!(first.by, "setup");
+        assert_eq!(first.body["username"], "owner");
+    }
+
+    #[tokio::test]
+    async fn change_password_logs_password_and_remove_logs_removed() {
+        use crate::slices::db::{Owner, test_support::last_of};
+        let f = logged_fixture("password");
+        let (owner, guest) = two_sessions(&f.accounts).await;
+        f.accounts
+            .change_password(&guest, "secret1".into(), "secret2".into())
+            .await
+            .unwrap();
+        let e = last_of(&f.accounts.db, Owner::Accounts, "password");
+        assert_eq!(e.body["id"], guest.account_id());
+        assert!(!e.body.to_string().contains("secret2"));
+        f.accounts.remove(&owner, "guest").unwrap();
+        let e = last_of(&f.accounts.db, Owner::Accounts, "removed");
+        assert_eq!(e.body["username"], "guest");
+        assert_eq!(e.by, format!("web:{}", owner.account_id()));
+    }
+
+    #[tokio::test]
+    async fn replay_of_accounts_matches_the_original() {
+        let f = logged_fixture("replay");
+        let (owner, guest) = two_sessions(&f.accounts).await;
+        f.accounts
+            .change_password(&guest, "secret1".into(), "secret2".into())
+            .await
+            .unwrap();
+        f.accounts.remove(&owner, "guest").unwrap();
+        f.accounts
+            .create(&owner, "late".into(), "secret3".into())
+            .await
+            .unwrap();
+        let copy = fresh();
+        replay_all(&f.accounts, &copy);
+        assert_eq!(rows(&copy), rows(&f.accounts));
+    }
+
+    #[tokio::test]
+    async fn a_login_logs_nothing() {
+        let f = logged_fixture("login");
+        two_sessions(&f.accounts).await;
+        let before = crate::slices::db::test_support::logged(&f.accounts.db).len();
+        let s = f
+            .accounts
+            .login("owner".into(), "secret1".into(), None)
+            .await
+            .unwrap();
+        f.accounts.logout(&s.token).unwrap();
+        assert_eq!(
+            crate::slices::db::test_support::logged(&f.accounts.db).len(),
+            before
+        );
+    }
+
+    #[tokio::test]
+    async fn end_all_logins_ends_every_session() {
+        let f = logged_fixture("endall");
+        let (owner, guest) = two_sessions(&f.accounts).await;
+        assert_eq!(f.accounts.end_all_logins().unwrap(), 2);
+        assert!(!seams::session_exists(&f.accounts, owner.session_hash()).unwrap());
+        assert!(!seams::session_exists(&f.accounts, guest.session_hash()).unwrap());
     }
 
     #[tokio::test]

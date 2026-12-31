@@ -32,7 +32,7 @@ fn is_kind(s: &str) -> bool {
 }
 
 /// Checks a pushed batch in order: record count, batch writer, then each record in index order
-/// (id, kind, time, writer, seq, seq order, data); the first fault is returned.
+/// (id, kind, time, writer, seq, seq order, data, data size, data depth); the first fault is returned.
 pub(super) fn validate_push(req: &PushRequest) -> Result<(), Invalid> {
     if req.records.len() > MAX_BATCH {
         return Err(batch_fault(413, "batch_too_large", "more than 100 records"));
@@ -80,6 +80,14 @@ pub(super) fn validate_push(req: &PushRequest) -> Result<(), Invalid> {
         }
         if r.data.to_string().len() > MAX_DATA_BYTES {
             return Err(record_fault(i, "data_too_large", "data is over 16 KiB"));
+        }
+        // As on the web: what is stored is logged, and the change log must read it back (serde_json stops at 128).
+        if data_depth(&r.data) > MAX_DATA_DEPTH {
+            return Err(record_fault(
+                i,
+                "data_too_deep",
+                "data nests more than 16 deep",
+            ));
         }
     }
     Ok(())

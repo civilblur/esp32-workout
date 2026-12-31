@@ -45,12 +45,20 @@ pub fn private_or_safe_dir(dir: &Path) -> Result<(), String> {
 }
 
 #[cfg(unix)]
+unsafe extern "C" {
+    /// POSIX `geteuid(2)`; declared here because std has no call for it. It cannot fail.
+    safe fn geteuid() -> u32;
+}
+
+/// This process's effective user id.
+#[cfg(unix)]
+pub(in crate::slices) fn effective_uid() -> u32 {
+    geteuid()
+}
+
+#[cfg(unix)]
 fn only_owner_writes(dir: &Path) -> bool {
     use std::os::unix::fs::MetadataExt;
-    unsafe extern "C" {
-        /// POSIX `geteuid(2)`; declared here because std has no call for it. It cannot fail.
-        safe fn geteuid() -> u32;
-    }
     std::fs::metadata(dir).is_ok_and(|m| {
         m.is_dir() && (m.uid() == geteuid() || m.uid() == 0) && m.mode() & 0o022 == 0
     })
@@ -63,7 +71,7 @@ fn only_owner_writes(_dir: &Path) -> bool {
 
 /// Makes the database (with its `-wal`, `-shm` and `-journal`) and every backup that is already there 0600. An error
 /// means one of them may be readable by others: the server must not start. A missing file is fine.
-pub fn private_files(db: &Path, backups: &Path) -> Result<(), String> {
+pub fn private_files(db: &Path, backups: &Path, changes: &Path) -> Result<(), String> {
     let mut files = Vec::new();
     for suffix in ["", "-wal", "-shm", "-journal"] {
         let mut name = db.as_os_str().to_owned();
@@ -83,6 +91,22 @@ pub fn private_files(db: &Path, backups: &Path) -> Result<(), String> {
         }
         Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
         Err(e) => return Err(unreadable(e)),
+    }
+    // The change log: its folders 0700, its files 0600.
+    if let Ok(logs) = std::fs::read_dir(changes) {
+        private_dir(changes)
+            .map_err(|e| format!("cannot make {} private: {e}", changes.display()))?;
+        for log in logs.flatten() {
+            let path = log.path();
+            if !path.is_dir() {
+                continue;
+            }
+            private_dir(&path)
+                .map_err(|e| format!("cannot make {} private: {e}", path.display()))?;
+            if let Ok(entries) = std::fs::read_dir(&path) {
+                files.extend(entries.flatten().map(|e| e.path()));
+            }
+        }
     }
     for file in &files {
         private_file(file)
@@ -139,7 +163,10 @@ pub(super) fn copy_named(c: &Connection, dir: &Path, name: &str) -> Result<PathB
             "backup path is not UTF-8",
         ))
     })?;
-    c.execute("VACUUM INTO ?1", [target])?;
+    {
+        let _w = super::Writable::on(c)?;
+        c.execute("VACUUM INTO ?1", [target])?;
+    }
     // The copy carries no database id, so every restore of it makes a new one and devices notice.
     // The last close checkpoints, so no `-wal` stays beside the `.tmp`.
     Connection::open(&tmp)?.execute("DELETE FROM meta WHERE key = 'db_id'", [])?;
@@ -160,13 +187,23 @@ pub enum Backup {
     Skipped {
         newest: String,
     },
+    /// Today's copy exists already and stays as it is: the first copy of a day is never replaced (a restart after a
+    /// bad change must not overwrite the day's good copy); later changes are in the change log.
+    Kept {
+        today: String,
+    },
 }
 
-/// Writes today's copy (`backup_once`) unless the database holds the same as the newest backup in `dir`, so the
-/// copies kept are different states. The newest backup is read without the store lock; the lock is taken only for the
+/// Writes today's copy (`backup_once`) unless today's copy exists already (kept, decided before any digest) or the
+/// database holds the same as the newest backup in `dir`, so the copies kept are different states. The newest backup is read without the store lock; the lock is taken only for the
 /// digest of the live database and the copy, like the copy alone before. A newest backup that cannot be read counts
 /// as changed.
 pub fn backup_if_changed(s: &Store, dir: &Path, day: &str) -> Result<Backup, StoreError> {
+    let today = format!("workout-{day}.db");
+    // A file there that does not read as a copy (half written, not a database) is no good copy to keep: replaced.
+    if is_our_copy(&dir.join(&today)) {
+        return Ok(Backup::Kept { today });
+    }
     let newest = newest_backup(dir);
     let saved = newest
         .as_ref()
@@ -189,8 +226,8 @@ fn newest_backup(dir: &Path) -> Option<String> {
         .max()
 }
 
-/// The digest of a backup file, opened read-only and immutable: nothing is written beside it (no `-wal`, `-shm`).
-fn backup_digest(path: &Path) -> Result<[u8; 32], StoreError> {
+/// A copy opened read-only and immutable: nothing is written beside it (no `-wal`, `-shm`).
+pub(in crate::slices) fn open_immutable(path: &Path) -> Result<Connection, StoreError> {
     let path = path.to_str().ok_or_else(|| {
         StoreError::Io(std::io::Error::new(
             std::io::ErrorKind::InvalidInput,
@@ -202,12 +239,29 @@ fn backup_digest(path: &Path) -> Result<[u8; 32], StoreError> {
         .replace('%', "%25")
         .replace('?', "%3f")
         .replace('#', "%23");
-    let c = Connection::open_with_flags(
+    Ok(Connection::open_with_flags(
         format!("file:{path}?immutable=1"),
         OpenFlags::SQLITE_OPEN_READ_ONLY
             | OpenFlags::SQLITE_OPEN_URI
             | OpenFlags::SQLITE_OPEN_NO_MUTEX,
-    )?;
+    )?)
+}
+
+/// Whether `path` reads as a copy of this server's database (a schema version, a whole digest): not an empty file,
+/// another database or junk.
+fn is_our_copy(path: &Path) -> bool {
+    let Ok(c) = open_immutable(path) else {
+        return false;
+    };
+    let version: i64 = c
+        .query_row("PRAGMA user_version", [], |r| r.get(0))
+        .unwrap_or(0);
+    version >= 1 && content_digest(&c).is_ok()
+}
+
+/// The digest of a backup file, opened read-only and immutable: nothing is written beside it (no `-wal`, `-shm`).
+fn backup_digest(path: &Path) -> Result<[u8; 32], StoreError> {
+    let c = open_immutable(path)?;
     content_digest(&c)
 }
 
@@ -216,9 +270,12 @@ fn backup_digest(path: &Path) -> Result<[u8; 32], StoreError> {
 /// nobody in that matters). `devices.last_seen_ms`: set on every device request. `ha_options.updated_at_ms`: moves
 /// when a device sends the same options again (the options themselves, `body`, count). `mcp_tokens.last_used_ms`: set
 /// on every MCP call. The `meta` row `db_id` is
-/// left out too: a backup copy holds none.
-const BOOKKEEPING_TABLES: &[&str] = &["web_sessions"];
-const BOOKKEEPING_COLUMNS: &[(&str, &str)] = &[
+/// left out too: a backup copy holds none. These are also the only writes `Locked::bookkeeping` allows.
+pub const BOOKKEEPING_TABLES: &[&str] = &["web_sessions"];
+/// Left out of the digest but not bookkeeping: `change_log_state`, the change log's place, which only `db` moves (in
+/// the same transaction as a logged write). `Locked::bookkeeping` refuses it.
+pub const DIGEST_ONLY_TABLES: &[&str] = &["change_log_state"];
+pub const BOOKKEEPING_COLUMNS: &[(&str, &str)] = &[
     ("devices", "last_seen_ms"),
     ("ha_options", "updated_at_ms"),
     ("mcp_tokens", "last_used_ms"),
@@ -227,6 +284,11 @@ const BOOKKEEPING_COLUMNS: &[(&str, &str)] = &[
 /// A digest of what a restore of the database would bring back that matters: the schema version, then every table
 /// by name with its columns and its rows in primary key order, less the bookkeeping above. The same for the live
 /// database and its copy, whatever their pages look like.
+/// The content digest of a store (bookkeeping left out): equal content, equal digest.
+pub(in crate::slices) fn store_digest(s: &Store) -> Result<[u8; 32], StoreError> {
+    content_digest(&s.lock())
+}
+
 fn content_digest(c: &Connection) -> Result<[u8; 32], StoreError> {
     let mut h = Sha256::new();
     let field = |h: &mut Sha256, tag: u8, bytes: &[u8]| {
@@ -243,10 +305,9 @@ fn content_digest(c: &Connection) -> Result<[u8; 32], StoreError> {
         )?
         .query_map([], |r| r.get(0))?
         .collect::<Result<_, _>>()?;
-    for table in tables
-        .iter()
-        .filter(|t| !BOOKKEEPING_TABLES.contains(&t.as_str()))
-    {
+    for table in tables.iter().filter(|t| {
+        !BOOKKEEPING_TABLES.contains(&t.as_str()) && !DIGEST_ONLY_TABLES.contains(&t.as_str())
+    }) {
         field(&mut h, b't', table.as_bytes());
         // (name, place in the primary key or 0), in column order.
         let columns: Vec<(String, i64)> = c

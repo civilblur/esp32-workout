@@ -33,8 +33,9 @@ The general rules the firmware follows (feature slices, layers, purity, one main
 
 ## Server modules
 
-`server/src/` (crate `workoutd`; `main.rs`: config, open, the slices, seed, daily backup, serve until SIGTERM or
-Ctrl-C). Split into feature slices (GLOSSARY "Server slice"; design:
+`server/src/` (crate `workoutd`; `main.rs`: the command line (`--restore`, `--list-backups`, `--remove-copy`,
+`--downgrade-to`, else serve), the server lock, config, open, the slices, seed, daily backup and change log prune,
+serve until SIGTERM or Ctrl-C). Split into feature slices (GLOSSARY "Server slice"; design:
 `docs/superpowers/specs/2026-12-29-server-slices-and-mcp-design.md`): each slice owns its tables and is their only
 writer, through its entry points; the HTTP handlers only parse, call one entry point and map its answer.
 
@@ -51,7 +52,8 @@ SQL, `seams.rs` helpers for the integration tests only):
 
 | Slice | Owns | Entry points (writes **bold**) |
 | --- | --- | --- |
-| `db` | `meta`, the schema and migrations (version 3: `mcp_tokens`; each with a down file), the database file, the daily backups (`backup`: a copy only when something changed, 7 kept, oldest first; the private directories) | `Store::open`, `open_for_server` (a `workout-pre-v<N>-<day>.db` copy before a migration), `downgrade` (`--downgrade-to`), `open_in_memory`, `db_id`, `server_writer`, `backup_once`, `backup_if_changed`, `prune`; for slices only: `lock`, `Reader`, the sealed `Credential` |
+| `db` | `meta`, `change_log_state`, the schema and migrations (version 4: the change log's state; each with a down file), the database file, the daily backups (`backup`: a copy only when something changed, the first copy of a day kept, 7 kept, oldest first; the private directories), **the change log** (`change_log`: `<data>/changes/<log id>/<day>.jsonl` and its `GENERATION`, written before each commit, pruned with the backups), **the server lock** (`lock`: `<data>/workoutd.lock`), the restore's files (`files`) | `Store::open`, `open_for_server` (a `workout-pre-v<N>-<day>.db` copy before a migration; the change log's start check), `open_for_restore`, `downgrade` (`--downgrade-to`, takes the lock, several versions in one transaction), `ServerLock::take`, `open_in_memory`, `db_id`, `server_writer`, `log_id`, `backup_once`, `backup_if_changed`, `prune`, `change_log::{prune, LogReader, place_of_copy}`; for slices only: `lock`, `Reader`, the sealed `Credential`, `Locked::{write, commit_replayed, bookkeeping}` (the only writable paths: `query_only` elsewhere), `Change`, `files::{resolve_copy, check_copy, live_place, safety_copy, build_beside, swap_in, discard, remove_copy}` |
+| `restore` | nothing (writes only through the owners' `replay`) | `run` (`--restore`: the safety copy, the build beside the live database, the replay, the swap), `list_backups` (`--list-backups`), `remove_copy` (`--remove-copy`), `lock`; `model::plan` (what each mode replays) |
 | `records` | `records`, the changes channel | **`push`**, **`write_web`**, **`edit`**, **`apply_seed`**; `changes`, `get`, `all_of_kinds`, `max_change_no`, `count`, `subscribe_changes`. The conflict rule (`wins`, `Version`), the shape checks, the content rules (`model::check_content`: no control characters, the editors' limits; web and MCP writes only, never a board push), the seed |
 | `training` | nothing (writes through `records.edit`) | Views for the MCP tools: `exercises`, `routines`, `sessions`, `session`, `settings`; commands: **`log_set`**, **`correct_set`**, **`set_hidden`**, **`save_exercise`**, **`save_routine`**, **`save_rotation`**; the retry-safe created ids (`model::created_id`, `RETRY_WINDOW_MS`), the running session, `DAY_SLACK` (Q5) |
 | `mcp_access` | `mcp_tokens` | **`create`** (a web session, under the lock; ≤ 20 live, no name twice), `list`, **`revoke`**, `authenticate` → `McpAuth` (the exact token: its id and hash; its account's password stamp, so a password change or a removed account ends it) |
@@ -67,6 +69,7 @@ Who may use whom (arrows point down; checked by `server/tests/slice_boundaries.r
 
 ```
 adapters:  api ──► every slice              mcp ──► mcp_access, training, stats
+slices:    restore ──► db, records, pictures, accounts, devices, mcp_access, home_assistant, streams
 slices:    stats ──► records, db            home_assistant ──► records, accounts, sounds, db
            training ──► records, stats, db  mcp_access ──► accounts, db
            devices ──► accounts, streams, db accounts ──► streams, db
@@ -76,7 +79,11 @@ kernel:    names no slice and no adapter
 
 A write checks its shape before the lock; then, under one lock (and one transaction), the credential again
 (`Credential::is_live`: the web session or device still there, a session not expired), what is stored, the conflict
-rule, the save, and (records) the changes channel. Board `POST /sync` and `PUT /ha-options` keep no re-check. An MCP
+rule, the save, and (records) the changes channel. Every committed change goes through `Locked::write` (the change log line, then the commit); a restore
+replays it through each owner's `replay` (which commits through `Locked::commit_replayed`, refused outside a restore's
+build) (`records`, `accounts`, `devices`, `mcp_access`, `pictures`,
+`home_assistant`; called only from `restore`, boundary rule 12), with `accounts::end_all_logins` and
+`mcp_access::revoke_all`. Board `POST /sync` and `PUT /ha-options` keep no re-check. An MCP
 write is a few records in one `records.edit` under the token's `McpAuth`, written under the server's writer id.
 
 Lock order (also at the top of `slices/db/mod.rs`): Home Assistant's `pending` login slot → the store → one of {the
