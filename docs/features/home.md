@@ -8,7 +8,10 @@ heat map (as many weeks as reach the right margin), and the split bar with the n
 - The split bar shows the suggested routine and variant and, when it says more than NEXT, its reason (rotation with
   core added, else the most rested; core due). A tap on it opens the session; its chevron part opens OTHER ROUTINE.
   With a session running it is IN PROGRESS with the session's sets (no chevron part), and the status bar shows the
-  session pill; both lead back to the session screen.
+  session pill; both lead back to the session screen. The running session is the shown live state's
+  (`docs/features/sync.md`, "What the screens show"): online, the server's, another device's included before the board
+  pulled it, and the pill opens its routine and variant; its set count is the board's sets of it and its twins, plus
+  the shown last set when not pulled yet.
 - A running session whose routine is missing (deleted elsewhere, not synced yet) or has no exercise to show: the bar
   says IN PROGRESS with its sets over BACK TO SESSION, and the bar and the pill open the session screen with the
   exercises the session logged (at each exercise's own sets, reps and rest), so sets can still be added and undone;

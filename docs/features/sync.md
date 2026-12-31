@@ -98,13 +98,19 @@ start.
   (`get_confirmed_change_no`) and tells `on_confirmed(change_no, is_outbox_empty)`. A `live` message stamped at or above
   it holds every write of the board's the server has. A database change resets it to 0.
 - What the screens show (`app::ShownLiveState`, spec "Devices"): online (the stream open and a `live` message of the
-  paired database in), the `live` state with the board's pending own writes on top: its own records not acked yet, and
-  those of acked pushes whose reply `change_no` is above the last `live` one, dropped when a `live` message reaches it.
+  paired database in), the `live` state with the board's pending own writes on top (GLOSSARY "Pending own write"): its
+  own records not acked yet, and those of acked pushes whose reply `change_no` is above the last `live` one, dropped
+  when a `live` message reaches it (only while the stream is open: a reconnect keeps them until its first message).
+  Each record counts in its newest version. A `live` message that comes while a push is in flight
+  (`SyncService::is_pushing`) waits for that batch's reply (`on_push_ended`), so a write it already holds is not laid
+  on top again; one of a database the sync marks don't name yet (just paired, or the database changed) waits until they
+  do.
   A pending `+1 MIN` adds to the shown rest; a pending own set later than the last set takes over last set, rest and
   next; an earlier one, an undo of another set or a variant write work `next` out again; an undo of the shown last set
   shows the board's own decision until confirmed. Offline (the stream down, or no `live` message yet): the board's own
-  decision. The rest alarm and the session screen read it; `+1 MIN` names the shown rest's set and LOG SET joins the
-  shown session when the routine matches (`app::find_join_session`).
+  decision. The rest alarm, HOME (the pill, IN PROGRESS and the pill's tap) and the session screen (its readout is the
+  shown rest) read it; `+1 MIN` names the shown rest's set and LOG SET joins the shown session when the routine matches
+  (`app::find_join_session`). Every change of it redraws those three in a job of its own, also during a pull.
 
 - Link up: a try after 1 s; a drop or a refusal: again after 1, 2, 4, 8, 16, then 30 s. Only a connection that stayed
   open 30 s starts these waits over, so a socket that opens and drops cannot hammer the server.

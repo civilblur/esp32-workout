@@ -19,8 +19,9 @@ The web app's port of this screen and its rules: `web-session.md`.
   `docs/superpowers/specs/2026-12-30-shared-live-state-design.md`); an older app's session `rest.ends_at_ms` for that
   set counts only when it is later. +1 MIN writes one new `rest_change` record for the rest on screen (the session
   record is no longer written for it); the web app writes the same records, so every tap on every device counts, two
-  at once too. The rest on screen is the shown live state's (`docs/features/sync.md`, "What the screens show"): +1 MIN
-  names its set, and LOG SET joins its session when the routine matches, so a tap right after another device's set acts
+  at once too. The rest on screen is the shown live state's (`docs/features/sync.md`, "What the screens show"): the
+  readout shows its end and total (the server's while online, also before the set it names is pulled), +1 MIN names
+  its set, and LOG SET joins its session when the routine matches, so a tap right after another device's set acts
   on that set even before its pull lands. The readout uses the wall clock to the ms and redraws 15 ms after its turn of
   the second.
 - The open screen follows the shown live state (`app::SessionFollow`; spec "Following what was done on another
