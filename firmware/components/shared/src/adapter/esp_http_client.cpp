@@ -428,7 +428,9 @@ Result<HttpResponse> exchange(Connection& connection, const HttpRequest& request
 
   HttpResponse response;
   response.status_code = esp_http_client_get_status_code(client);
-  response.round_trip_ms = get_now_ms() - sent_ms;
+  const int64_t headers_at_ms = get_now_ms();
+  response.round_trip_ms = headers_at_ms - sent_ms;
+  response.received_uptime_ms = headers_at_ms;
   response.date_header = std::move(connection.headers.date);
   response.retry_after_s = connection.headers.retry_after_s;
   response.server_time_ms = connection.headers.server_time_ms;

@@ -111,11 +111,15 @@ void ClockService::apply_server_time(int64_t server_unix_s, int64_t round_trip_m
   offer_time(ClockSetBy::date_header, server_unix_s * 1000 + round_trip_ms / 2 + 500, false);
 }
 
-void ClockService::apply_workout_server_time(int64_t unix_ms, int64_t round_trip_ms) {
+void ClockService::apply_workout_server_time(int64_t unix_ms, int64_t round_trip_ms,
+                                             std::optional<int64_t> received_uptime_ms) {
   if (unix_ms < kPlausibleUnixS * 1000 || unix_ms >= kImplausibleUnixS * 1000) return;
+  const int64_t now_uptime_ms = clock_.get_uptime_ms();
+  // The estimate holds at the moment the reply arrived (never later than now).
+  const int64_t at_uptime_ms = std::min(received_uptime_ms.value_or(now_uptime_ms), now_uptime_ms);
   const int64_t estimate_ms = unix_ms + round_trip_ms / 2;
   if (is_recent(sntp_time_at_ms_)) {
-    const int64_t expected_ms = sntp_unix_ms_ + (clock_.get_uptime_ms() - *sntp_time_at_ms_);
+    const int64_t expected_ms = sntp_unix_ms_ + (at_uptime_ms - *sntp_time_at_ms_);
     const int64_t off_ms = std::llabs(estimate_ms - expected_ms);
     if (off_ms > kMaxServerOffsetMs) {
       if (!is_server_time_refused_ && log) {
@@ -128,8 +132,7 @@ void ClockService::apply_workout_server_time(int64_t unix_ms, int64_t round_trip
   }
   if (is_server_proof_needed_) return;
   is_server_time_refused_ = false;
-  const int64_t now_uptime_ms = clock_.get_uptime_ms();
-  server_samples_.push_back({estimate_ms, round_trip_ms, now_uptime_ms});
+  server_samples_.push_back({estimate_ms, round_trip_ms, at_uptime_ms});
   // The bound holds for whichever sample is offered: a stored one (from before SNTP answered) is checked again.
   if (is_recent(sntp_time_at_ms_)) {
     const int64_t expected_ms = sntp_unix_ms_ + (now_uptime_ms - *sntp_time_at_ms_);

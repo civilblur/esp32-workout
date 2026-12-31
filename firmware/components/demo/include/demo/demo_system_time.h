@@ -26,7 +26,8 @@ class DemoSystemTime final : public local_time::SystemTime, public shared::Clock
   void stop_sntp() override;
 
   int64_t get_unix_s() const override;
-  int64_t get_unix_ms() const override;  // to the ms, as the device's clock (the rest readout ticks on the second)
+  int64_t get_unix_ms() const override;
+  bool has_unix_ms() const override { return true; }  // to the ms, as the device's clock (the rest readout ticks on the second)
   int64_t get_uptime_ms() const override { return uptime_.get_uptime_ms(); }
 
   bool is_set() const { return is_set_; }

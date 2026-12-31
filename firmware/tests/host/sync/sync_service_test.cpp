@@ -820,7 +820,7 @@ TEST_CASE("sync.revoked_device_with_a_large_outbox_is_not_paired") {
 TEST_CASE("sync.a_reply_with_the_server_time_hands_it_on_once") {
   SyncRig rig;
   std::vector<int64_t> times;
-  rig.service->on_server_time = [&times](int64_t unix_ms, int64_t round_trip_ms) {
+  rig.service->on_server_time = [&times](int64_t unix_ms, int64_t round_trip_ms, std::optional<int64_t>) {
     CHECK(round_trip_ms == 0);  // the demo server's replies take none
     times.push_back(unix_ms);
   };
@@ -839,7 +839,7 @@ TEST_CASE("sync.a_reply_with_the_server_time_hands_it_on_once") {
 TEST_CASE("sync.only_a_genuine_reply_hands_on_the_time") {
   SyncRig rig;
   int call_count = 0;
-  rig.service->on_server_time = [&call_count](int64_t, int64_t) { ++call_count; };
+  rig.service->on_server_time = [&call_count](int64_t, int64_t, std::optional<int64_t>) { ++call_count; };
   rig.pair_and_sync();
   const std::string db_id = rig.server.get_db_id();
   const auto replace_db_id = [db_id](shared::HttpResponse& reply, const std::string& with) {
@@ -872,7 +872,7 @@ TEST_CASE("sync.only_a_genuine_reply_hands_on_the_time") {
 TEST_CASE("sync.a_pairing_reply_hands_on_the_time_only_with_no_database_known") {
   SyncRig rig;
   int call_count = 0;
-  rig.service->on_server_time = [&call_count](int64_t, int64_t) { ++call_count; };
+  rig.service->on_server_time = [&call_count](int64_t, int64_t, std::optional<int64_t>) { ++call_count; };
   rig.set_address();
   rig.link_up();
   rig.http.next_server_time_ms = sync_test::kStartMs;

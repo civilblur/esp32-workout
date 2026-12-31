@@ -534,7 +534,9 @@ void SyncService::finish_page() {
 
 void SyncService::hand_on_server_time(const shared::HttpResponse& reply, std::string_view reply_db_id) {
   if (!marks_.db_id.empty() && reply_db_id != marks_.db_id) return;
-  if (reply.server_time_ms && on_server_time) on_server_time(*reply.server_time_ms, reply.round_trip_ms);
+  if (reply.server_time_ms && on_server_time) {
+    on_server_time(*reply.server_time_ms, reply.round_trip_ms, reply.received_uptime_ms);
+  }
 }
 
 void SyncService::change_db(const std::string& db_id, std::function<void()> then) {

@@ -36,6 +36,9 @@ struct HttpResponse {
   std::string date_header;
   std::optional<int32_t> retry_after_s;
   int64_t round_trip_ms = 0;  // from the request written to the headers read: no connect or TLS handshake in it
+  // Uptime (ms) when the headers were read, where the adapter knows it: a server time is dated by it, not by when the
+  // main loop got to the reply (reading the body and the queue would otherwise lag the clock).
+  std::optional<int64_t> received_uptime_ms{};
   std::optional<int64_t> server_time_ms{};  // X-Server-Time-Ms (workoutd): Unix ms as the reply left
 };
 

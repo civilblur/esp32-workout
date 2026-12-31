@@ -50,3 +50,23 @@ TEST_CASE("record_time_source: the floor is taken at the first call, after the c
   clock.uptime_ms = 2000;
   CHECK(copy().unix_ms == midnight + 2000);
 }
+
+TEST_CASE("record_time_source: a known clock that reads ms stamps to the ms; a seconds-only one at its second") {
+  demo::MemoryJournalFiles files;
+  journal::Journal journal{files, false};
+  REQUIRE(journal.open([] { return journal::RecordId{}; }, [](const journal::Record&) {}));
+  FakeScheduler scheduler;
+  journal::InlineJournalWriter writer{journal, scheduler};
+  FakeClock clock;
+  clock.unix_s = 1'800'000'000;
+  FakeSystemTime system_time;
+  MemoryKvStore store;
+  local_time::ClockService clock_service{clock, scheduler, store, system_time};
+  clock_service.start();  // a system clock already set counts as known
+  REQUIRE(clock_service.is_known());
+  const auto record_time = app::make_record_time_source(clock_service, clock, writer);
+  CHECK(record_time().unix_ms == 1'800'000'000'000);  // whole seconds only: the start of the second
+  clock.exact_unix_ms = 1'800'000'000'437;
+  CHECK(record_time().unix_ms == 1'800'000'000'437);
+  CHECK_FALSE(record_time().is_approximate);
+}

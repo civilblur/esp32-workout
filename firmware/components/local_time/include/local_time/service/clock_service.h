@@ -41,7 +41,9 @@ class ClockService {
   void apply_server_time(int64_t server_unix_s, int64_t round_trip_ms);
   // The workout server's time (X-Server-Time-Ms): adds half the round trip, and goes among the last samples (above).
   // Only from a reply known to be the server's: it outranks every other source.
-  void apply_workout_server_time(int64_t unix_ms, int64_t round_trip_ms);
+  // received_uptime_ms: when the reply arrived (nullopt: now); the sample is dated by it.
+  void apply_workout_server_time(int64_t unix_ms, int64_t round_trip_ms,
+                                 std::optional<int64_t> received_uptime_ms = std::nullopt);
 
   // true: the server's database changed under the pairing, so its time is not taken until one agrees with a recent
   // SNTP answer. false: the owner paired, which vouches for the server. Kept in the clock's store over a restart.

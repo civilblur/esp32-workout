@@ -586,3 +586,15 @@ TEST_CASE("clock: pairing again drops the old server's samples") {
   rig.sample(200, 100);  // judged alone
   CHECK(rig.system_time.set_unix_ms_calls.size() == 1);
 }
+
+TEST_CASE("clock: a server sample handed on 80 ms after it arrived sets the same clock as one handed on at once") {
+  ExactRig rig;
+  const int64_t arrived_uptime = rig.clock.get_uptime_ms();
+  const int64_t read_at_arrival = rig.clock.get_unix_ms();
+  // The server is 100 ms ahead; its reply (a 20 ms round trip) is read on the main loop 80 ms later.
+  const int64_t server_ms = read_at_arrival + 100 - 10;
+  rig.clock.advance_ms(80);
+  rig.service.apply_workout_server_time(server_ms, 20, arrived_uptime);
+  REQUIRE(rig.system_time.set_unix_ms_calls.size() == 1);
+  CHECK(rig.system_time.set_unix_ms_calls[0] == read_at_arrival + 80 + 100);
+}

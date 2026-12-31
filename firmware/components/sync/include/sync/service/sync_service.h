@@ -81,7 +81,8 @@ class SyncService {
   std::function<void(bool is_needed)> on_server_proof_needed;
   // The server's time (X-Server-Time-Ms) of a genuine reply only, for the clock: an acked push or a pulled page of the
   // known database, or a pairing while none is known. Never an error, a refusal or a reply that doesn't parse.
-  std::function<void(int64_t unix_ms, int64_t round_trip_ms)> on_server_time;
+  // received_uptime_ms: when the reply's headers were read (nullopt: now).
+  std::function<void(int64_t unix_ms, int64_t round_trip_ms, std::optional<int64_t> received_uptime_ms)> on_server_time;
   // The confirmed change number (shared live state): after an acked push whose reply names the server's newest change
   // number, that number and whether the outbox is now empty; 0 and false when the server's database changed. A `live`
   // message stamped at or above it holds every write of this device's the server has.
