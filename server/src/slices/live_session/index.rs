@@ -111,9 +111,13 @@ fn int(v: &Value, key: &str) -> Option<i64> {
     v.get(key).and_then(Value::as_i64)
 }
 
-/// A rest in seconds, cut to what the records rules accept (0–600).
+/// What a routine item or an exercise without the key reads as, on every device and in `training`.
+const DEFAULT_SETS: i64 = 3;
+const DEFAULT_REST_S: i64 = 90;
+
+/// A rest in seconds, cut to what the records rules accept (0–600); absent: 90.
 fn rest_s(v: &Value) -> i64 {
-    int(v, "rest_s").unwrap_or(0).clamp(0, MAX_REST_S)
+    int(v, "rest_s").unwrap_or(DEFAULT_REST_S).clamp(0, MAX_REST_S)
 }
 
 fn text(v: &Value, key: &str) -> Option<String> {
@@ -123,7 +127,7 @@ fn text(v: &Value, key: &str) -> Option<String> {
 fn item(v: &Value) -> Option<Item> {
     Some(Item {
         exercise_id: text(v, "exercise_id")?,
-        sets: int(v, "sets").unwrap_or(0),
+        sets: int(v, "sets").unwrap_or(DEFAULT_SETS),
         rest_s: rest_s(v),
     })
 }
@@ -193,7 +197,8 @@ impl LiveIndex {
                             routine_id: text(&r.data, "routine_id").filter(|id| is_id(id)),
                             variant: int(&r.data, "variant")
                                 .filter(|v| (1..=MAX_VARIANTS as i64).contains(v)),
-                            started_at_ms: int(&r.data, "started_at_ms").unwrap_or(r.changed_at_ms),
+                            // Absent: 0, as the board and the web read it.
+                            started_at_ms: int(&r.data, "started_at_ms").unwrap_or(0),
                             hidden: r.hidden,
                             changed_at_ms: r.changed_at_ms,
                             has_day: session_day(&r.data).is_some(),
@@ -252,6 +257,10 @@ impl LiveIndex {
         {
             ids.remove(id);
         }
+        // Without a whole `add_ms` the change is none, on every device (a whole one is clamped).
+        let Some(add_ms) = int(data, "add_ms") else {
+            return;
+        };
         let set_id = text(data, "set_id");
         if let Some(s) = &set_id {
             self.by_set
@@ -263,9 +272,7 @@ impl LiveIndex {
             id.to_string(),
             RestChangeInfo {
                 set_id,
-                add_ms: int(data, "add_ms")
-                    .unwrap_or(0)
-                    .clamp(MIN_ADD_MS, MAX_ADD_MS),
+                add_ms: add_ms.clamp(MIN_ADD_MS, MAX_ADD_MS),
                 hidden,
             },
         );

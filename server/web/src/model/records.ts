@@ -134,7 +134,8 @@ export interface LoggedSet extends Base {
 
 /** GLOSSARY "Rest change": one `+1 MIN`, insert-only; `setId` alone decides which rest it moves. */
 export interface RestChange extends Base {
-  sessionId: string;
+  /** Information only; `null` on a record without one. */
+  sessionId: string | null;
   setId: string;
   addMs: number;
 }
@@ -409,10 +410,11 @@ export function parseRecord(r: PulledRecord): Parsed | null {
       return { kind: r.kind, value: { ...base, sessionId, exerciseId, setNo, weightG, reps, loggedAtMs, corrects } };
     }
     case 'rest_change': {
+      // `set_id` alone decides which rest it moves; without it or a whole `add_ms` it is none (as the server, the board).
       const sessionId = take('session_id', text, null);
       const setId = take('set_id', text, null);
       const addMs = take('add_ms', whole, null);
-      if (sessionId === null || setId === null || addMs === null) return null;
+      if (setId === null || addMs === null) return null;
       return { kind: r.kind, value: { ...base, sessionId, setId, addMs } };
     }
     case 'weight_chip':

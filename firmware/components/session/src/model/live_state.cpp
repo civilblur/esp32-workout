@@ -125,15 +125,17 @@ LiveState decide_live_state(const DecideInput& input, int64_t now_ms) {
 
   const routines::Routine* routine =
       canonical.routine_id ? find_routine(input.routines, *canonical.routine_id) : nullptr;
+  // As the server reads a session for the decision: a variant only 1-9 (index 0-8), else none.
+  const int32_t variant_index = canonical.variant_index < kMaxVariants ? canonical.variant_index : -1;
   std::vector<routines::SessionItem> items;
-  if (routine != nullptr) items = routines::get_session_items(*routine, canonical.variant_index);
+  if (routine != nullptr) items = routines::get_session_items(*routine, variant_index);
 
   LiveState::Session& out = state.session.emplace();
   out.id = canonical.id;
   for (auto it = group.begin() + 1; it != group.end(); ++it) out.twins.push_back((*it)->id);
   if (out.twins.size() > kMaxTwins) out.twins.erase(out.twins.begin(), out.twins.end() - kMaxTwins);
   out.routine_id = canonical.routine_id;
-  out.variant_index = canonical.variant_index;
+  out.variant_index = variant_index;
   out.started_at_ms = canonical.started_at_ms;
   out.ends_at_ms = run_end;
   out.last_set_id = last.id;

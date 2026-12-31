@@ -19,7 +19,7 @@ std::string encode_set_data(const LoggedSet& set);
 shared::Result<LoggedSet> decode_set(const journal::Record& record);
 
 std::string encode_rest_change_data(const RestChange& change);
-shared::Result<RestChange> decode_rest_change(const journal::Record& record);  // set_id, session_id, add_ms required
+shared::Result<RestChange> decode_rest_change(const journal::Record& record);  // set_id and add_ms required
 
 std::string encode_weight_plate_data(const WeightPlate& plate);
 shared::Result<WeightPlate> decode_weight_plate(const journal::Record& record);

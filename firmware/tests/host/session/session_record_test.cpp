@@ -220,7 +220,7 @@ TEST_CASE("session_record.rest_change_round_trips") {
   REQUIRE(change.has_value());
   CHECK(change->id == record.id);
   CHECK(change->set_id.to_hex() == "5e000000000000000000000000000001");
-  CHECK(change->session_id.to_hex() == "51000000000000000000000000000001");
+  CHECK(change->session_id.value().to_hex() == "51000000000000000000000000000001");
   CHECK(change->add_ms == 60'000);
   CHECK(change->is_hidden);
   CHECK(change->changed_at_ms == 7);

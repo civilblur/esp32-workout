@@ -36,7 +36,8 @@ struct Session {
 // GLOSSARY "Rest change": one `+1 MIN` tap, insert-only. It counts for the rest after `set_id` only.
 struct RestChange {
   journal::RecordId id;
-  journal::RecordId session_id;
+  // Information only: `set_id` alone decides which rest it moves; absent on a record that has none.
+  std::optional<journal::RecordId> session_id;
   journal::RecordId set_id;
   int32_t add_ms = 0;
   bool is_hidden = false;

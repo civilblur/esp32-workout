@@ -18,6 +18,8 @@ namespace session {
 
 inline constexpr int64_t kFutureSlackMs = 60'000;  // L1: a set at most this far ahead of now is a candidate
 inline constexpr size_t kMaxTwins = 8;             // L1: the most recently started twins kept
+// The most variants a session can name (the records rules' 1-9); a higher one reads as none.
+inline constexpr int32_t kMaxVariants = 9;
 
 struct LiveState {
   std::string db_id;

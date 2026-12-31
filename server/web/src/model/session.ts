@@ -4,7 +4,7 @@
  */
 import { isReadableExercise, isSetCounted } from './counted';
 import { localDay } from './days';
-import { newId } from './ids';
+import { isId, newId } from './ids';
 import type { Exercise, ExerciseItem, LoggedSet, RestChange, Routine, Session } from './records';
 import type { Snapshot } from './replica';
 import { sessionItems, variantName } from './suggestion';
@@ -267,6 +267,12 @@ export const FUTURE_SLACK_MS = 60_000;
 export const MAX_TWINS = 8;
 const DEFAULT_GAP_MIN = 120;
 
+/** As the server reads a session for the decision: a `routine_id` only as an id, a `variant` only 1–9. */
+const routineOf = (session: Session) => (isId(session.routineId) ? session.routineId : null);
+const variantOf = (session: Session) =>
+  session.variant !== null && session.variant >= 1 && session.variant <= MAX_VARIANTS ? session.variant : null;
+const MAX_VARIANTS = 9;
+
 /** L5: the last set's exercise while its row is open, else the first open row; null when none is open. */
 export function nextExerciseId(
   rows: Array<{ exerciseId: string; done: number; sets: number; hidden: boolean }>,
@@ -311,7 +317,7 @@ export function liveStateOf(s: Snapshot, nowMs: number): LiveState['session'] {
     if (seen.has(set.sessionId)) continue;
     seen.add(set.sessionId);
     const other = sessionOf(set.sessionId);
-    if (!other || other.routineId !== running.routineId) continue;
+    if (!other || routineOf(other) !== routineOf(running)) continue;
     if ((other.startedAtMs ?? 0) <= runEnd && runStart <= set.loggedAtMs + gapMs) group.push(other);
   }
   const started = (each: Session) => each.startedAtMs ?? 0;
@@ -323,8 +329,10 @@ export function liveStateOf(s: Snapshot, nowMs: number): LiveState['session'] {
   for (const set of sets) if (ids.has(set.sessionId)) done.set(set.exerciseId, (done.get(set.exerciseId) ?? 0) + 1);
   const doneOf = (exerciseId: string) => done.get(exerciseId) ?? 0;
 
-  const variantIndex = canonical.variant === null ? -1 : canonical.variant - 1;
-  const routine = canonical.routineId === null ? null : (s.routines.find((r) => r.id === canonical.routineId) ?? null);
+  const variant = variantOf(canonical);
+  const variantIndex = variant === null ? -1 : variant - 1;
+  const routineId = routineOf(canonical);
+  const routine = routineId === null ? null : (s.routines.find((r) => r.id === routineId) ?? null);
   const restS = restOf(s, routine, variantIndex, last.exerciseId);
   const end = restEndMs(last, running, restS, s.restChanges);
 
@@ -339,8 +347,8 @@ export function liveStateOf(s: Snapshot, nowMs: number): LiveState['session'] {
   return {
     id: canonical.id,
     twins: group.slice(1).map((each) => each.id).slice(-MAX_TWINS),
-    routineId: canonical.routineId,
-    variant: canonical.variant,
+    routineId,
+    variant,
     startedAtMs: canonical.startedAtMs ?? 0,
     endsAtMs: runEnd,
     lastSet: { id: last.id, exerciseId: last.exerciseId, loggedAtMs: last.loggedAtMs },

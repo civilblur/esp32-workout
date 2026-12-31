@@ -102,7 +102,7 @@ shared::Result<Session> decode_session(const journal::Record& record) {
 
 std::string encode_rest_change_data(const RestChange& change) {
   journal::DataWriter data;
-  data.add_string("session_id", change.session_id.to_hex());
+  if (change.session_id) data.add_string("session_id", change.session_id->to_hex());
   data.add_string("set_id", change.set_id.to_hex());
   data.add_int("add_ms", change.add_ms);
   return data.finish(change.other_keys);
@@ -114,9 +114,10 @@ shared::Result<RestChange> decode_rest_change(const journal::Record& record) {
   const auto session_id = data->take_id("session_id");
   const auto set_id = data->take_id("set_id");
   const auto add_ms = data->take_int("add_ms");
-  if (!session_id || !set_id || !add_ms) return std::unexpected(shared::Error::protocol_invalid);
+  // As on the server and the web: without a set or a whole `add_ms` it is none; a session is information only.
+  if (!set_id || !add_ms) return std::unexpected(shared::Error::protocol_invalid);
   return RestChange{.id = record.id,
-                    .session_id = *session_id,
+                    .session_id = session_id,
                     .set_id = *set_id,
                     .add_ms = *add_ms,
                     .is_hidden = record.is_hidden,
