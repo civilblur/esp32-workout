@@ -65,7 +65,9 @@ LogSetPlan plan_log_set(std::span<const Session> sessions, std::span<const Logge
   plan.set = {.id = make_id(),
               .session_id = session_id,
               .exercise_id = request.exercise_id,
-              .set_number = count_sets_done(sets, session_id, request.exercise_id) + 1,
+              .set_number = joined && request.set_number && *request.set_number >= 1
+                                ? *request.set_number
+                                : count_sets_done(sets, session_id, request.exercise_id) + 1,
               .weight_g = request.weight_g,
               .reps = request.reps,
               .logged_at_ms = now.unix_ms,

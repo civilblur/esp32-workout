@@ -67,11 +67,20 @@ void ShownLiveState::on_live(session::LiveState server) {
     return;
   }
   unmatched_.reset();
-  if (ports_.is_pushing && ports_.is_pushing()) {
-    held_ = std::move(server);
-    return;
-  }
+  if (ports_.is_pushing && ports_.is_pushing()) return hold(std::move(server));
   take(std::move(server));
+}
+
+// The limit counts from the hold's first message: a stream that goes on during a slow push still shows within it.
+void ShownLiveState::hold(session::LiveState server) {
+  const bool is_new_hold = !held_;
+  held_ = std::move(server);
+  if (!is_new_hold || !ports_.post_delayed) return;
+  ++hold_number_;  // an earlier hold's limit job (that hold ended) does nothing
+  ports_.post_delayed(kMaxHoldMs, [this, alive = std::weak_ptr<bool>(alive_), number = hold_number_] {
+    if (alive.expired() || !*alive.lock() || number != hold_number_ || !held_) return;
+    take(*std::exchange(held_, std::nullopt));
+  });
 }
 
 void ShownLiveState::take(session::LiveState server) {
@@ -84,6 +93,12 @@ void ShownLiveState::take(session::LiveState server) {
 // The batch in flight when it came is answered (and tagged): it holds none of a later batch's records.
 void ShownLiveState::on_push_ended() {
   if (held_) take(*std::exchange(held_, std::nullopt));
+}
+
+void ShownLiveState::on_marks_written() {
+  if (unmatched_ && ports_.get_db_id && unmatched_->db_id == ports_.get_db_id()) {
+    on_live(*std::exchange(unmatched_, std::nullopt));  // the marks name it now
+  }
 }
 
 void ShownLiveState::on_channel(bool is_open) {
@@ -155,9 +170,6 @@ bool ShownLiveState::is_online() const {
 }
 
 const session::LiveState& ShownLiveState::get(const history::TrainingState& state, int64_t now_ms) {
-  if (unmatched_ && ports_.get_db_id && unmatched_->db_id == ports_.get_db_id()) {
-    on_live(*std::exchange(unmatched_, std::nullopt));  // the marks name it now
-  }
   shown_ = is_online() ? predict(state, now_ms) : decide_live_state(state, now_ms);
   return shown_;
 }

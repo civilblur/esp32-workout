@@ -103,8 +103,10 @@ start.
   when a `live` message reaches it (only while the stream is open: a reconnect keeps them until its first message).
   Each record counts in its newest version. A `live` message that comes while a push is in flight
   (`SyncService::is_pushing`) waits for that batch's reply (`on_push_ended`), so a write it already holds is not laid
-  on top again; one of a database the sync marks don't name yet (just paired, or the database changed) waits until they
-  do.
+  on top again, but 2 s at most from the hold's first message (`kMaxHoldMs`: a slow POST does not freeze the screen);
+  one of a database the sync marks don't name yet (just paired, or the database changed) waits until they do
+  (`SyncService::on_marks_written`). The form's set number counts the server's next set too, and LOG SET writes the
+  number the form shows, so a set logged before the pull is not a second set 2.
   A pending `+1 MIN` adds to the shown rest; a pending own set later than the last set takes over last set, rest and
   next; an earlier one, an undo of another set or a variant write work `next` out again; an undo of the shown last set
   shows the board's own decision until confirmed. Offline (the stream down, or no `live` message yet): the board's own

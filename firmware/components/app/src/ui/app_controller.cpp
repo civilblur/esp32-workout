@@ -103,6 +103,7 @@ AppController::~AppController() {
   ports_.training.on_own_records = {};
   ports_.sync.on_confirmed = {};
   ports_.sync.on_push_ended = {};
+  ports_.sync.on_marks_written = {};
   if (ports_.changes != nullptr) {
     ports_.changes->on_live = {};
     ports_.changes->on_open_changed = {};
@@ -194,7 +195,11 @@ void AppController::start_normal() {
       ShownLiveStatePorts{.get_db_id = [&sync = ports_.sync] { return sync.get_marks().db_id; },
                           .get_acked_seq = [&sync = ports_.sync] { return sync.get_marks().acked_seq; },
                           .is_paired = [&sync = ports_.sync] { return sync.get_channel_target().has_value(); },
-                          .is_pushing = [&sync = ports_.sync] { return sync.is_pushing(); }});
+                          .is_pushing = [&sync = ports_.sync] { return sync.is_pushing(); },
+                          .post_delayed =
+                              [&scheduler = ports_.scheduler](uint32_t delay_ms, std::function<void()> job) {
+                                scheduler.post_delayed_job(delay_ms, std::move(job));
+                              }});
   // Its own job, never waiting for a pull (the server sends `changes`, then `live`: a pull is usually running): the
   // screens that show the live state redraw at once.
   shown_live_->on_changed = [this, alive] {
@@ -214,6 +219,9 @@ void AppController::start_normal() {
   };
   ports_.sync.on_push_ended = [this, alive] {
     if (!alive.expired()) shown_live_->on_push_ended();
+  };
+  ports_.sync.on_marks_written = [this, alive] {
+    if (!alive.expired()) shown_live_->on_marks_written();
   };
   ports_.sync.start();
   if (ports_.changes != nullptr) {

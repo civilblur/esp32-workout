@@ -91,6 +91,8 @@ class SyncService {
   // A push batch's reply handled (after on_confirmed; the next batch may be in flight already), or the cycle ended
   // under it.
   std::function<void()> on_push_ended;
+  // The sync marks were written, or kept in memory when the journal can't take them: get_marks() may name a new db_id.
+  std::function<void()> on_marks_written;
   int64_t get_confirmed_change_no() const { return confirmed_change_no_; }
   const journal::SyncMarks& get_marks() const { return marks_; }  // this run's: the ack and the database id
 

@@ -1041,3 +1041,12 @@ TEST_CASE("sync: a push is in flight until its reply is handled; it ends after t
   CHECK(events[1] == "ended");
   CHECK_FALSE(rig.service->is_pushing());
 }
+
+TEST_CASE("sync: the marks-written hook fires once a pull or push has written the marks, naming the database") {
+  SyncRig rig;
+  std::vector<std::string> named;
+  rig.service->on_marks_written = [&] { named.push_back(rig.service->get_marks().db_id); };
+  rig.pair_and_sync();
+  REQUIRE_FALSE(named.empty());
+  CHECK(named.back() == rig.server.get_db_id());
+}

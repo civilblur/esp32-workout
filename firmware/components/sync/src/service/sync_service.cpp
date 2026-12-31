@@ -569,6 +569,7 @@ void SyncService::change_db(const std::string& db_id, std::function<void()> then
 // read-only journal writes nothing.
 void SyncService::write_marks(std::function<void()> then) {
   if (ports_.journal.get_status().state != journal::JournalState::ok) {
+    if (on_marks_written) on_marks_written();
     then();
     return;
   }
@@ -581,6 +582,7 @@ void SyncService::write_marks(std::function<void()> then) {
         } else {
           log("sync: marks not saved: " + to_text(written.error()));
         }
+        if (on_marks_written) on_marks_written();
         if (number == cycle_number_ && is_cycle_running_) then();
       });
 }

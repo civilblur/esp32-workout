@@ -157,6 +157,8 @@ SessionController::Now SessionController::read() const {
     if (exercise == nullptr || exercise->is_hidden) return;
     int32_t done = 0;
     for (const journal::RecordId& id : group) done += session::count_sets_done(state.sets, id, exercise->id);
+    // The server's next set counts sets the board hasn't pulled yet: the form never shows one it has (walk F09).
+    if (shown != nullptr && shown->next_exercise_id == exercise->id) done = std::max(done, shown->next_set_no - 1);
     now.items.push_back({exercise, entry, is_variant, done});
   };
   if (now.routine != nullptr) {
@@ -420,7 +422,9 @@ void SessionController::log_set() {
        .weight_g = values.weight_g,
        .reps = values.reps,
        .is_join_decided = true,
-       .join_session_id = join},
+       .join_session_id = join,
+       // The number on the form, when the set joins the session the form counts.
+       .set_number = join && join == now.session_id ? std::optional(item.done + 1) : std::nullopt},
       now.time,
       [this, alive = std::weak_ptr<bool>(alive_), exercise_id, on_hold_off = hooks_.on_hold_off,
        clock = &ports_.wall_clock, is_first_of_session, triggers = &ports_.triggers, training = &ports_.training,

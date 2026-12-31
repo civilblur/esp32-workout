@@ -27,6 +27,9 @@ struct LogSetRequest {
   // start a new one. Unset: the running session's rule (plan_log_set).
   bool is_join_decided = false;
   std::optional<journal::RecordId> join_session_id;
+  // The set number the screen shows (it counts the shown session's twins and the server's next set, also before the
+  // pull). Unset: the joined session's sets of the exercise plus one (plan_log_set).
+  std::optional<int32_t> set_number;
 };
 
 // GLOSSARY "Counted" (R22). Days, counts, rules and stats use these, never is_hidden alone.

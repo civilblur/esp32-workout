@@ -290,7 +290,7 @@ void open_live_before_pull() {
   start.sync.is_paired = true;
   open_session(start);
   tap("Log set 1");
-  advance_sim_app(2'000);  // pushed: the sync marks name the server's database
+  advance_sim_app(10'000);  // the first sync done, the set with it: the server's message below covers it
   settle();
   demo::DemoWsClient& socket = *get_sim_changes_socket();
   expect(socket.is_started, "the changes channel did not connect");
@@ -322,7 +322,16 @@ void open_live_before_pull() {
   const int32_t left = read_rest_left();
   expect(std::abs(left - expected) <= 2, "the readout shows " + std::to_string(left) + " s, the server's rest " +
                                               std::to_string(expected) + " s");
+  // The server's next set is 3 (the iPad's set 2 not pulled): the form says so (re-review R1).
+  expect_text("Set 3 of 3");
   check_state("session live before pull");
+  // LOG SET in that window writes set 3, not a second set 2.
+  expect_text("Log set 3");
+  if (has_sim_failure()) return;
+  tap("Log set 3");
+  advance_sim_app(500);
+  const session::LoggedSet written = get_sim_training()->get_state().sets.back();
+  expect(written.set_number == 3, "LOG SET wrote set " + std::to_string(written.set_number));
 }
 
 // Another device's set pulled into the running session moves the selection to what comes next, without a tap.

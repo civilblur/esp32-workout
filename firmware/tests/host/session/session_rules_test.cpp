@@ -256,3 +256,26 @@ TEST_CASE("session_rules.a_set_logged_after_local_midnight_belongs_to_the_new_da
   REQUIRE(log.sessions.size() == 1);
   CHECK(session::get_session_day(log.sessions[0]) == calendar::Date{2026, 12, 24});
 }
+
+TEST_CASE("session_rules.a_set_logged_before_the_pull_takes_the_screens_number") {
+  // The server's next set is 3 (the iPad's set 2 is not pulled): LOG SET in that window writes 3, not a second 2.
+  Log log;
+  const LoggedSet first = log.log(kT);
+  const auto joined = log.plan({.routine_id = kRoutineA,
+                                .exercise_id = kCurl,
+                                .is_join_decided = true,
+                                .join_session_id = first.session_id,
+                                .set_number = 3},
+                               kT + 60'000);
+  CHECK_FALSE(joined.new_session.has_value());
+  CHECK(joined.set.set_number == 3);
+  // Without the screen's number: the board's count.
+  CHECK(log.plan({.routine_id = kRoutineA, .exercise_id = kCurl, .is_join_decided = true,
+                  .join_session_id = first.session_id},
+                 kT + 60'000)
+            .set.set_number == 2);
+  // A new session starts at 1, whatever number came along.
+  CHECK(log.plan({.routine_id = kRoutineA, .exercise_id = kCurl, .is_join_decided = true, .set_number = 3},
+                 kT + 60'000)
+            .set.set_number == 1);
+}

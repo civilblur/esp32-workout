@@ -4,6 +4,7 @@
 
 #include <doctest/doctest.h>
 
+#include <functional>
 #include <optional>
 #include <string>
 
@@ -100,7 +101,10 @@ struct Rig {
   std::string db_id = kDb;
   app::ShownLiveState shown{{.get_db_id = [this] { return db_id; },
                              .get_acked_seq = [this] { return acked_seq; },
-                             .is_pushing = [this] { return is_pushing; }}};
+                             .is_pushing = [this] { return is_pushing; },
+                             .post_delayed = [this](uint32_t delay_ms, std::function<void()> job) {
+                               world.scheduler.post_delayed_job(delay_ms, std::move(job));
+                             }}};
   int change_count = 0;
   int64_t now_ms = kT0 + 10'000;
 };
@@ -425,6 +429,8 @@ TEST_CASE("shown live state: a live message of a database the marks don't name y
   CHECK_FALSE(rig.shown.is_online());
   rig.db_id = kDb;  // the first pull names it
   rig.get();
+  CHECK_FALSE(rig.shown.is_online());  // reading changes nothing
+  rig.shown.on_marks_written();
   CHECK(rig.shown.is_online());
 }
 
@@ -454,4 +460,33 @@ TEST_CASE("shown live state: unpairing, the pending cap and another database's c
   fresh.shown.on_confirmed(0, false);
   fresh.shown.on_live(fresh.server_state(9));
   CHECK(fresh.shown.get_pending_count() == 1);
+}
+
+TEST_CASE("shown live state: a live message held for a slow push is taken after the hold's limit") {
+  Rig rig;
+  const auto s1 = rig.pull_session(1, kRoutineA, kT0);
+  rig.pull(rig.other_set(1, s1, kBench, kT0));
+  rig.go_online(7);
+  rig.is_pushing = true;  // the POST hangs; the stream goes on
+  session::LiveState later = rig.server_state(8);
+  later.session->rest_ends_at_ms += 30'000;
+  rig.shown.on_live(later);
+  rig.world.scheduler.advance_ms(app::ShownLiveState::kMaxHoldMs / 2);
+  session::LiveState newest = rig.server_state(9);
+  newest.session->rest_ends_at_ms += 45'000;
+  rig.shown.on_live(newest);  // the limit counts from the hold's first message
+  CHECK(rig.get().change_no == 7);
+  rig.world.scheduler.advance_ms(app::ShownLiveState::kMaxHoldMs / 2);
+  CHECK(rig.get().change_no == 9);
+  CHECK(rig.get().session->rest_ends_at_ms == newest.session->rest_ends_at_ms);
+  // A hold that ended by its push's reply: its limit job takes nothing of a later hold early.
+  rig.shown.on_live(rig.server_state(10));
+  rig.shown.on_push_ended();
+  REQUIRE(rig.get().change_no == 10);
+  rig.world.scheduler.advance_ms(app::ShownLiveState::kMaxHoldMs - 100);
+  rig.shown.on_live(rig.server_state(11));
+  rig.world.scheduler.advance_ms(200);
+  CHECK(rig.get().change_no == 10);
+  rig.world.scheduler.advance_ms(app::ShownLiveState::kMaxHoldMs);
+  CHECK(rig.get().change_no == 11);
 }
